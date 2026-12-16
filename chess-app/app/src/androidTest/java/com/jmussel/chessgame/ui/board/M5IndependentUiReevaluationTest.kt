@@ -1,7 +1,10 @@
 package com.jmussel.chessgame.ui.board
 
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.jmussel.chessgame.core.chess.Square
@@ -39,9 +42,11 @@ class M5IndependentUiReevaluationTest {
         composeRule.onNodeWithText("Resign as White").assertDoesNotExist()
         composeRule.onNodeWithText("Resign as Black").assertDoesNotExist()
 
-        // A terminal board remains clickable for presentation, but the interaction layer
-        // must ignore the tap and leave the final position and history unchanged.
-        tap("e2")
+        // A terminal board offers no taps at all since `M23.3`, and a touch on it still leaves the
+        // final position and history unchanged.
+        val squares = Square.ALL.map { hasTestTag(squareTag(it)) }.reduce { either, next -> either or next }
+        composeRule.onAllNodes(squares and hasClickAction()).assertCountEquals(0)
+        composeRule.onNodeWithTag(squareTag(Square.parse("e2"))).performClick()
         composeRule.onNodeWithText("Black won by checkmate").assertExists()
         composeRule.onNodeWithText("2. g4 Qh4#").assertExists()
     }

@@ -145,7 +145,7 @@ material".
 | -------- | ----------------------------------------- | ----------------------------- | ------ | --------- |
 | `M23.1`  | Captured pieces beside the board          | `M22.7`, `M22.11`             | —      | `DONE`    |
 | `M23.2`  | Move history follows the current position | `M22.7`, `M22.10`, `M23.1`    | —      | `DONE`    |
-| `M23.3`  | Board accessibility and large text        | `M22.6`, `M22.7`, `M22.11`    | `F40`  | `TODO`    |
+| `M23.3`  | Board accessibility and large text        | `M22.6`, `M22.7`, `M22.11`    | `F40`  | `DONE`    |
 | `M23.5`  | Settings foundation and navigation        | None                          | `F35`  | `TODO`    |
 | `M23.6`  | Custom themes                             | `M23.5` foundation checkpoint | `F8`   | `TODO`    |
 | `M23.7`  | Optional sound and haptic feedback        | `M23.6` Appearance checkpoint | `F42`  | `TODO`    |
@@ -772,7 +772,7 @@ usernames.
 
 ## M23.3 — Board accessibility and large text
 
-**Status:** TODO
+**Status:** DONE
 
 **Depends on:** M22.6, M22.7, M22.11
 
@@ -862,6 +862,82 @@ chess rules, board interaction or the visible feedback.
   change and restore `font_scale`. The Fire HD 8 ignores `font_scale` set by adb, so the
   Compose tests' forced font scales cover it.
 - The documented `.\gradlew.bat build` gate and `git diff --check`.
+
+
+### Completion Note — 2026-12-16
+
+The spoken format, focus order, which boards offer taps, and the two large-text layout rules
+are recorded as `D110`.
+
+**Squares.** `BoardRendering.descriptionOf` names a square by its coordinate and occupant in
+words ("e4, White pawn", "d5"). `ChessBoard` sets it as each square's content description, keeps
+`M21.17`'s words as the state description, and no longer sets a selected property, so
+"selected" is said once. Each glyph is cleared from the semantics tree and carries
+`PIECE_GLYPH_TAG` for tests only. The board is one traversal group, and each square's
+traversal index is its drawing position.
+
+**Taps.** `onSquareClick` is nullable. The local screen passes none once the game is over,
+the computer screen none unless it is the human's turn (so none while it searches or after the
+end), the online screen none unless `OnlineGame.canPlay`, and Review none. Long-press drag and
+scrolling are unchanged.
+
+**Large text.** The new device test found two problems at font scales 1.3 and 2.0, both fixed
+without changing the board's size (`D073`) or a captured row's 40 dp height (`D104`):
+
+- *A captured row's label was cut short* ("Computer (Easy) · Black" at 1.3 in the Pixel 7's
+  stock landscape window). It now gets the room its pieces do not need at their most compact
+  (`CapturedPieces.labelRoom`), never less than the old 42%, and is drawn smaller only where
+  it still does not fit, never below its font-scale-1.0 size (`CapturedPieces.labelSize`,
+  measured again at each size because letter spacing does not shrink with it). Only a label
+  too long even at 1.0 is ellipsized, as before.
+- *A control could be taller than the room below the board* ("Claim draw (threefold
+  repetition)" at 2.0 on a 360×640 phone, 202 px tall in a 170 px region). Above font scale 1.0,
+  `GameLayoutSpec.forWindow` makes a one-column screen scroll as a whole when the room below the
+  board is less than `MIN_CONTROLS_HEIGHT` times the font scale; board side and panes are still
+  decided at 1.0.
+
+**Existing tests updated.** Updated because they relied on what `M23.3` changes:
+
+- `GameLayoutUiTest`: `assertIsSelected` became `assertSquareSelected` (the state
+  description), and the king's glyph is found by its tag rather than its text.
+- `BoardCoordinatesUiTest`: a3 is now described as "a3"; its rank label is still not spoken.
+- `M5IndependentUiReevaluationTest`: a finished board now has no square with a click action,
+  and a touch on it still changes nothing.
+- `PastLocalGamesUiTest`: Review's board has no click action.
+- `OnlineGameLayoutUiTest`: the tap-mapping test plays Black on Black's turn, since a board
+  offers taps only to the player who may move.
+
+**Verification.**
+
+- JVM: `SquareDescriptionTest` (9) and `LargeTextLayoutTest` (10). The app's unit tests ran
+  854, 0 failures.
+- `.\gradlew.bat build`: green. `chess-core` 448 tests. The server reported 754, but its
+  database tests skipped themselves: Docker's engine could not start on the development machine
+  because the Windows hypervisor is not running. This change touches no server code, and CI
+  runs those tests against PostgreSQL.
+- Device: `BoardAccessibilityUiTest` (8) on the Pixel 7 (API 36), covering:
+  - descriptions with White at the bottom, Black at the bottom and face to face;
+  - no glyph text on any board;
+  - "selected" said once;
+  - the focus order;
+  - click actions on interactive boards only, across ten screen states;
+  - every local, online, computer and Review screen in all 13 windows at font scales 1.3 and
+    2.0: everything read scrolls wholly into view, no text is cut short, nothing read overlaps
+    another or the board, and the board keeps its `D073` side.
+- Full instrumented suite on the final code, every class except `LocalGameRotationTest` and
+  `EngineTimingDeviceTest`, installed with `adb install -r` (beta-key signed, versionCode 28)
+  and run with `am instrument`: 115 of 115 on the Pixel 7.
+- Not run: the Fire HD 8 was not attached. The `ChessGame-Light` emulator would not start
+  because x86_64 emulation lacks hardware acceleration on the machine now.
+- Physical, on the Pixel 7, under the owner's pre-authorization to change and restore
+  `font_scale` (0.85 before and after):
+  - the accessibility tree of a live pass-and-play game read "a8, Black rook" … "h1, White
+    rook";
+  - at font scales 1.3 and 2.0 the board kept its size and pieces, and Back, both captured
+    rows, the status and both Resign buttons were in view, the buttons wrapping onto two rows
+    at 2.0.
+- Stay-awake was set on for the run and restored to off.
+- `git diff --check`: clean.
 
 ---
 

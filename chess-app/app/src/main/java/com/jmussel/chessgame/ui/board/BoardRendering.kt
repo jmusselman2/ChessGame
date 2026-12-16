@@ -191,6 +191,21 @@ object BoardRendering {
     /** A piece's name, `"Queen"`, for a screen reader and wherever a glyph alone is not enough. */
     fun nameFor(type: PieceType): String = type.name.lowercase().replaceFirstChar { it.uppercase() }
 
+    /**
+     * What a square is called to a screen reader (`M23.3`): its coordinate, then what stands on
+     * it, as `"e4, White pawn"`, or the coordinate alone, `"d5"`, when it is empty.
+     *
+     * The side and the piece are named in words, never by the glyph, which is the same solid
+     * shape for both sides. It depends on the square alone: which side is at the bottom, and
+     * pass-and-play's upside-down pieces (`D087`), change nothing that is said.
+     */
+    fun descriptionOf(square: BoardSquare): String {
+        val coordinate = square.square.toString()
+        val piece = square.piece ?: return coordinate
+
+        return "$coordinate, ${GameControls.sideName(piece.side)} ${nameFor(piece.type).lowercase()}"
+    }
+
     /** The file letters, left to right, as [orientation] sees them. */
     fun fileLabels(orientation: Side = Side.WHITE): List<String> {
         val labels = (0 until Square.FILES).map { Square.of(it, 0).fileChar.toString() }

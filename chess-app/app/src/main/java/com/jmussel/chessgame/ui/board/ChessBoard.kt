@@ -42,11 +42,14 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.SemanticsPropertyKey
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.traversalIndex
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
@@ -115,6 +118,9 @@ object PieceStyle {
 /** The test tag on the whole board. */
 const val CHESS_BOARD_TAG = "chessBoard"
 
+/** The test tag on a piece's glyph, inside its square's node and read by nothing that speaks. */
+const val PIECE_GLYPH_TAG = "pieceGlyph"
+
 /** The test tag on one square of the board, e.g. `square-e4`. */
 fun squareTag(square: Square): String = "square-$square"
 
@@ -128,13 +134,20 @@ fun squareTag(square: Square): String = "square-$square"
  * no chess rules of its own. The board is drawn with [orientation]'s own side at the
  * bottom, and on a [faceToFace] board the other side's pieces are drawn upside down, for a
  * player sitting across from the device (`D087`). Tapping any square calls [onSquareClick] —
- * deciding what a tap means belongs to [BoardInteraction].
+ * deciding what a tap means belongs to [BoardInteraction]. A board that accepts no input — Review,
+ * a finished game, the opponent's turn, a command on its way, the computer's search — passes no
+ * [onSquareClick], and then no square offers a tap at all (`M23.3`).
  *
  * Every playable board marks the same things the same way (`M21.17`): [lastMove], the
  * [checkedKing], the [selectedSquare], and the [legalDestinations] as dots and capture
  * rings above them. [BoardRendering.feedbackFor] decides which apply and in what order;
  * each has its own shape as well as its colour, and each square says what it shows to a
  * screen reader.
+ *
+ * To a screen reader each square is its coordinate and occupant in words
+ * ([BoardRendering.descriptionOf]), then what it shows as its state; the glyph itself is never
+ * read. The board is one traversal group, visited in drawing order before anything beside it
+ * (`M23.3`).
  *
  * A piece may also be dragged (`M22.12`): held for a long press, then moved and dropped.
  * [dragDestinations] says where the piece on a square may go, or `null` where no drag may
@@ -156,7 +169,7 @@ fun ChessBoard(
     checkedKing: Square? = null,
     orientation: Side = Side.WHITE,
     faceToFace: Boolean = false,
-    onSquareClick: (Square) -> Unit = {},
+    onSquareClick: ((Square) -> Unit)? = null,
     dragDestinations: (Square) -> Set<Square>? = { null },
     onPieceDrop: (from: Square, to: Square) -> Unit = { _, _ -> },
 ) {
@@ -182,6 +195,8 @@ fun ChessBoard(
                 .size(side)
                 .clipToBounds()
                 .testTag(CHESS_BOARD_TAG)
+                // All 64 squares are visited before the controls, captured rows and move list.
+                .semantics { isTraversalGroup = true }
                 .pointerInput(Unit) {
                     fun squareUnder(at: Offset): Square? {
                         val cell = size.width.toFloat() / Square.FILES
@@ -253,7 +268,8 @@ fun ChessBoard(
                             isUpsideDown = square.piece?.let { BoardRendering.isUpsideDown(it, orientation, faceToFace) } == true,
                             // The held piece is drawn under the finger instead.
                             isLifted = drag?.from == square.square,
-                            onClick = { onSquareClick(square.square) },
+                            focusOrder = rowIndex * Square.FILES + columnIndex,
+                            onClick = onSquareClick?.let { click -> { click(square.square) } },
                             modifier =
                                 Modifier
                                     .weight(1f)
@@ -303,20 +319,24 @@ private fun SquareCell(
     feedback: SquareFeedback,
     isUpsideDown: Boolean,
     isLifted: Boolean,
-    onClick: () -> Unit,
+    focusOrder: Int,
+    onClick: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     Box(
         modifier =
             modifier
                 .testTag(squareTag(square.square))
-                .semantics {
-                    selected = SquareHighlight.SELECTED in feedback.highlights
+                .semantics(mergeDescendants = true) {
+                    contentDescription = BoardRendering.descriptionOf(square)
+                    // "selected" is said here alone, not also as a selected property, so it is
+                    // announced once (`M23.3`).
                     feedback.description?.let { stateDescription = it }
-                    // For tests only: a custom key no screen reader reads (board accessibility is F40).
+                    traversalIndex = focusOrder.toFloat()
+                    // For tests only: a custom key no screen reader reads.
                     if (!edgeLabels.isEmpty) this[EdgeLabelsKey] = edgeLabels
                 }.background(if (square.isLight) LightSquare else DarkSquare)
-                .clickable(onClick = onClick)
+                .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
                 .drawBehind {
                     // The coordinates first, so every highlight is drawn over them and the
                     // destination marks after them; none of those is ever hidden (`M22.11`).
@@ -351,7 +371,12 @@ private fun SquareCell(
     }
 }
 
-/** One piece's glyph, upside down for the player across a face-to-face board (`D087`). */
+/**
+ * One piece's glyph, upside down for the player across a face-to-face board (`D087`).
+ *
+ * The glyph is a picture, not text to read: its square already names the piece in words
+ * (`M23.3`), and the glyph is the same for both sides, so it is kept out of the semantics tree.
+ */
 @Composable
 private fun PieceGlyph(
     piece: Piece,
@@ -368,14 +393,18 @@ private fun PieceGlyph(
         textAlign = TextAlign.Center,
         onTextLayout = { layout -> turnAbout = inkCentre(layout) },
         modifier =
-            if (isUpsideDown) {
-                Modifier.graphicsLayer {
-                    rotationZ = UPSIDE_DOWN
-                    transformOrigin = turnAbout
-                }
-            } else {
-                Modifier
-            },
+            Modifier
+                .clearAndSetSemantics { this[SemanticsProperties.TestTag] = PIECE_GLYPH_TAG }
+                .then(
+                    if (isUpsideDown) {
+                        Modifier.graphicsLayer {
+                            rotationZ = UPSIDE_DOWN
+                            transformOrigin = turnAbout
+                        }
+                    } else {
+                        Modifier
+                    },
+                ),
     )
 }
 

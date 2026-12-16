@@ -131,7 +131,13 @@ private fun Game(
                 lastMove = BoardRendering.lastMoveSquares(board.game),
                 checkedKing = BoardRendering.checkedKing(board.game),
                 orientation = state.humanSide,
-                onSquareClick = { square -> if (state.humansTurn) actions.onUpdate(BoardInteraction.onSquareTapped(board, square)) },
+                // No taps while the computer searches or once the game is over (`M23.3`).
+                onSquareClick =
+                    if (state.humansTurn) {
+                        { square -> actions.onUpdate(BoardInteraction.onSquareTapped(board, square)) }
+                    } else {
+                        null
+                    },
                 // Only the human's pieces, and only on the human's turn (`M22.12`).
                 dragDestinations = { square -> if (state.humansTurn) BoardInteraction.dragDestinations(board, square) else null },
                 onPieceDrop = { from, to -> if (state.humansTurn) actions.onUpdate(BoardInteraction.onPieceDropped(board, from, to)) },

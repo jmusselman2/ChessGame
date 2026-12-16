@@ -9,7 +9,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
-import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasParent
 import androidx.compose.ui.test.hasTestTag
@@ -121,13 +120,13 @@ class GameLayoutUiTest {
             show(window, 1f)
 
             composeRule.tapSquareAt(Square.parse("e2"), Side.WHITE)
-            composeRule.onNodeWithTag(squareTag(Square.parse("e2"))).assertIsSelected()
+            composeRule.onNodeWithTag(squareTag(Square.parse("e2"))).assertSquareSelected()
             composeRule.tapSquareAt(Square.parse("e4"), Side.WHITE)
             composeRule.onNodeWithText("1. e4").assertExists()
 
             // The board does not turn for Black (`D087`): e7 is still drawn with White at the bottom.
             composeRule.tapSquareAt(Square.parse("e7"), Side.WHITE)
-            composeRule.onNodeWithTag(squareTag(Square.parse("e7"))).assertIsSelected()
+            composeRule.onNodeWithTag(squareTag(Square.parse("e7"))).assertSquareSelected()
         }
     }
 
@@ -227,7 +226,7 @@ class GameLayoutUiTest {
 
             // A square scrolled back into view can still be played.
             composeRule.onNodeWithTag(squareTag(Square.parse("g1"))).performScrollTo().performClick()
-            composeRule.onNodeWithTag(squareTag(Square.parse("g1"))).assertIsSelected()
+            composeRule.onNodeWithTag(squareTag(Square.parse("g1"))).assertSquareSelected()
             composeRule.runOnIdle { state = LocalGameUiState(boardState = position) }
         }
     }
@@ -258,7 +257,8 @@ class GameLayoutUiTest {
     @Test
     fun piecesKeepTheirSizeWhateverTheFontScale() {
         showLocalGame(LocalGameUiState())
-        val king = hasText(BoardRendering.glyphFor(PieceType.KING).toString()) and hasParent(hasTestTag(squareTag(Square.parse("e1"))))
+        // The glyph is found by its tag: since `M23.3` its text is kept out of the semantics tree.
+        val king = hasTestTag(PIECE_GLYPH_TAG) and hasParent(hasTestTag(squareTag(Square.parse("e1"))))
 
         val heights =
             FONT_SCALES.map { scale ->

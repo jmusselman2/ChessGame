@@ -74,10 +74,11 @@ class BoardCoordinatesUiTest {
     fun theLabelsAreNotSpoken() {
         composeRule.setContent { ChessGameTheme { ChessBoard(board = ChessGame.newGame().state.board, side = boardSide) } }
 
-        // a3 is empty and carries the rank label "3": nothing about it is text or a description.
+        // a3 is empty and carries the rank label "3": it is described by its name alone (`M23.3`),
+        // and its label is neither text nor part of a description.
         val labelled = composeRule.onNodeWithTag(squareTag(Square.parse("a3"))).fetchSemanticsNode()
         assertEquals(EdgeLabels(rank = "3"), labelled.config.getOrNull(EdgeLabelsKey))
-        assertNull(labelled.config.getOrNull(SemanticsProperties.ContentDescription))
+        assertEquals(listOf("a3"), labelled.config.getOrNull(SemanticsProperties.ContentDescription))
         assertNull(labelled.config.getOrNull(SemanticsProperties.Text))
         assertEquals(emptyList<Any>(), labelled.children)
     }

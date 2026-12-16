@@ -334,6 +334,13 @@ What they cover:
   kept through a recomposition or an unchanged refresh, a new move, Undo, Redo or an
   opponent's move scrolled into view, the current move kept in view when a request
   shortens the list, and nothing else moving when the list scrolls.
+- `BoardAccessibilityUiTest` checks board accessibility and large text (`M23.3`, `D110`):
+  each square's description and state description, no glyph text in the semantics tree,
+  "selected" said once, the focus order with White at the bottom, Black at the bottom and
+  face to face, and click actions only on boards that accept input. Its three large-text
+  tests walk every game screen in every window at font scales 1.3 and 2.0: everything read
+  scrolls wholly into view, no text is cut short, nothing read overlaps another or the
+  board, and the board keeps its `D073` size. They take several minutes.
 - `ReviewControlsUiTest` checks that Review's Start, Previous, Next and End keep the same
   bounds at every ply, in one-column, two-pane and short windows at font scales 1.0 and
   2.0 (`M23.14`).

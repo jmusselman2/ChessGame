@@ -20,6 +20,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
@@ -39,7 +40,8 @@ import androidx.compose.ui.unit.min
  *   on its own. Otherwise one column: the board, then the controls, then the move list.
  * - [scrolls]: the window is too short for a full-size board and the controls, so the
  *   whole screen scrolls instead (one column only). This is the only case in which the
- *   board may be taller than the window.
+ *   board may be taller than the window. At a large font scale a one-column screen also
+ *   scrolls as a whole, with its board the same size, when its controls need it (`D110`).
  * - [narrow]: the window is too narrow for a full-size board, so the board is as wide as
  *   the window and its squares are smaller than 48 dp. Nothing ever scrolls sideways.
  *
@@ -83,12 +85,30 @@ data class GameLayoutSpec(
 
         /**
          * How a game screen given [width] by [height] is laid out, with [captureRows] when it
-         * shows a live game's captured-piece rows.
+         * shows a live game's captured-piece rows, at [fontScale].
+         *
+         * The font scale never changes the board's side or the choice of panes. Above 1.0 it
+         * only makes a one-column screen scroll as a whole when its controls would get less than
+         * [MIN_CONTROLS_HEIGHT] scaled with the text, so a control taller than the room left
+         * below the board can still be scrolled wholly into view (`M23.3`, `D110`).
          */
         fun forWindow(
             width: Dp,
             height: Dp,
             captureRows: Boolean = false,
+            fontScale: Float = 1f,
+        ): GameLayoutSpec {
+            val spec = atFontScaleOne(width, height, captureRows)
+            if (spec.twoPane || spec.scrolls || fontScale <= 1f) return spec
+
+            val belowBoard = (if (captureRows) height - CapturedPieces.ROWS_HEIGHT else height) - spec.boardSide
+            return if (belowBoard < MIN_CONTROLS_HEIGHT * fontScale) spec.copy(scrolls = true) else spec
+        }
+
+        private fun atFontScaleOne(
+            width: Dp,
+            height: Dp,
+            captureRows: Boolean,
         ): GameLayoutSpec {
             val oneColumn = oneColumn(width, if (captureRows) height - CapturedPieces.ROWS_HEIGHT else height)
 
@@ -168,7 +188,7 @@ fun GameLayout(
     val reserve = if (moveHistory.rows.isEmpty()) 0.dp else oneMoveRowHeight(moveHistoryStyle)
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
-        val spec = GameLayoutSpec.forWindow(maxWidth, maxHeight, captureRows = captures != null)
+        val spec = GameLayoutSpec.forWindow(maxWidth, maxHeight, captureRows = captures != null, fontScale = LocalDensity.current.fontScale)
 
         when {
             spec.twoPane ->

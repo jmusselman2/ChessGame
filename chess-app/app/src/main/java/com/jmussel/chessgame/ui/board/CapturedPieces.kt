@@ -193,6 +193,57 @@ object CapturedPieces {
         return CapturedFit(compact = true, scale = if (counted <= width) 1f else width / counted)
     }
 
+    /** The least of a row its label is ever given, so the pieces always keep the rest. */
+    const val LABEL_SHARE: Float = 0.42f
+
+    /**
+     * The most of a row [rowWidth] wide its label may take (`M23.3`): whatever the row's pieces do
+     * not need at their most compact and unshrunk, beside [advantageWidth] for `+N` and the
+     * [gap]s between, and never less than [LABEL_SHARE] of the row. [innerWidth] is the row less
+     * its padding. A row with nothing captured gives its label everything but `+N`.
+     */
+    fun labelRoom(
+        row: CapturedRow,
+        rowWidth: Dp,
+        innerWidth: Dp,
+        advantageWidth: Dp,
+        gap: Dp,
+    ): Dp {
+        val gaps = gap * (if (row.advantageText != null) 2 else 1)
+        val pieces = if (row.captured.isEmpty()) 0.dp else minOf(individualWidth(row.captured.size), countedWidth(row.groups))
+        return maxOf(rowWidth * LABEL_SHARE, innerWidth - gaps - pieces - advantageWidth)
+    }
+
+    /**
+     * The font size, in dp, for a label that is [widthAt] a size wide, when it has [room]: the
+     * full size where it fits, otherwise as much smaller as it needs, but never below [floorSize],
+     * the size at font scale 1.0 (`M23.3`). Only a label too long even at that size is then cut
+     * short, as at font scale 1.0.
+     *
+     * The width is measured again at each smaller size rather than scaled, because a label's
+     * width does not shrink in step with its size: its letter spacing does not change.
+     */
+    fun labelSize(
+        room: Dp,
+        fullSize: Dp,
+        floorSize: Dp,
+        widthAt: (Dp) -> Dp,
+    ): Dp {
+        var size = fullSize
+        repeat(LABEL_FIT_TRIES) {
+            val width = widthAt(size)
+            if (width <= room || size <= floorSize) return size
+            size = maxOf(floorSize, size * (room / width) * LABEL_FIT_MARGIN)
+        }
+        return size
+    }
+
+    /** How many times [labelSize] measures before it settles: each try lands closer. */
+    private const val LABEL_FIT_TRIES = 6
+
+    /** Each smaller size aims a little under the room, so a try lands inside it rather than just over. */
+    private const val LABEL_FIT_MARGIN = 0.97f
+
     /** The width [count] individual glyphs take. */
     fun individualWidth(count: Int): Dp = GLYPH_STEP * (count - 1) + GLYPH
 

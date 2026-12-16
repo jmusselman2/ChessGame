@@ -107,7 +107,13 @@ fun LocalGameScreen(
                 checkedKing = BoardRendering.checkedKing(game.game),
                 orientation = game.orientation,
                 faceToFace = true,
-                onSquareClick = { square -> play(BoardInteraction.onSquareTapped(game, square)) },
+                // A finished game takes no taps, so its squares offer none (`M23.3`).
+                onSquareClick =
+                    if (game.game.isOver) {
+                        null
+                    } else {
+                        { square -> play(BoardInteraction.onSquareTapped(game, square)) }
+                    },
                 dragDestinations = { square -> BoardInteraction.dragDestinations(game, square) },
                 onPieceDrop = { from, to -> play(BoardInteraction.onPieceDropped(game, from, to)) },
             )

@@ -225,7 +225,8 @@ private fun Game(
                 lastMove = OnlineGame.lastMoveSquares(game),
                 checkedKing = OnlineGame.checkedKing(game),
                 orientation = OnlineGame.sideOf(game),
-                onSquareClick = onSquareTapped,
+                // No taps on the opponent's turn, with a command on its way, or once it is over (`M23.3`).
+                onSquareClick = onSquareTapped.takeIf { OnlineGame.canPlay(state) },
                 dragDestinations = { square -> OnlineGame.dragDestinations(state, square) },
                 onPieceDrop = onPieceDropped,
             )

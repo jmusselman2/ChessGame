@@ -46,6 +46,8 @@ class OnlineGameLayoutUiTest {
 
     @Test
     fun playingBlackEverySquareCentreTapsThatSquare() {
+        // Black's turn: a board offers taps only to the player who may move (`M23.3`).
+        state = OnlineGameState.Ready(game(yourSide = "BLACK", sideToMove = "BLACK"))
         val tapped = mutableStateListOf<Square>()
         show { OnlineGameScreen(state = state, onBack = {}, onSquareTapped = { tapped += it }) }
 
@@ -119,6 +121,7 @@ class OnlineGameLayoutUiTest {
 
     private fun game(
         yourSide: String,
+        sideToMove: String = "WHITE",
         result: String? = null,
         terminationReason: String? = null,
         canUndo: Boolean = false,
@@ -130,8 +133,8 @@ class OnlineGameLayoutUiTest {
         opponent = UserSummaryDto(userId = "user-1", username = "Alex"),
         version = 5,
         yourSide = yourSide,
-        sideToMove = "WHITE",
-        yourTurn = yourSide == "WHITE" && result == null,
+        sideToMove = sideToMove,
+        yourTurn = yourSide == sideToMove && result == null,
         board = listOf("rnbqkbnr", "pppppppp", "........", "........", "........", "........", "PPPPPPPP", "RNBQKBNR"),
         result = result,
         terminationReason = terminationReason,

@@ -16,6 +16,7 @@ import androidx.compose.ui.test.FontScale
 import androidx.compose.ui.test.ForcedSize
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
@@ -189,6 +190,20 @@ fun ComposeContentTestRule.tapSquareIn(
 
     onNodeWithTag(squareTag(square)).performScrollTo().performTouchInput { click() }
 }
+
+/**
+ * Asserts this board square is selected: since `M23.3` "selected" is said once, in its state
+ * description, and the square carries no separate selected property.
+ */
+fun SemanticsNodeInteraction.assertSquareSelected(): SemanticsNodeInteraction =
+    assert(
+        SemanticsMatcher("square is selected") { node ->
+            node.config
+                .getOrNull(SemanticsProperties.StateDescription)
+                ?.split(", ")
+                ?.contains("selected") == true
+        },
+    )
 
 /** Any node except a board square, whose merged text is a piece glyph like a promotion button's. */
 val isNotASquare: SemanticsMatcher =

@@ -8057,3 +8057,69 @@ user settings.
   `chess-core` state.
 - `M23.7` is no longer blocked. `M23.8` remains blocked on its separate animation-event
   decision and is not expanded by this decision.
+
+---
+
+## D110 — What a Board Square Says, the Order Squares Are Visited In, and Large Text
+
+**Date:** 2026-12-16
+
+**Status:** Accepted
+
+**Relates to:** `M21.17`, `M22.11`, `M23.3`, `M23.17`, `D073`, `D087`, `D104`, `D105`
+
+### Decision
+
+1. **A square says its coordinate, then what stands on it, in words.** `"e4, White pawn"`,
+   `"g8, Black knight"`, and the coordinate alone, `"d5"`, for an empty square
+   (`BoardRendering.descriptionOf`). The side is written as the status lines write it
+   (`M23.17`) and the piece in lower case. The glyph is never read: it is the same solid
+   shape for both sides, so its text is kept out of the semantics tree.
+2. **The square's state follows as its state description, in `M21.17`'s words** — "last
+   move", "king in check", "selected", "legal move", "legal capture", in drawing order and
+   separated by commas. "selected" is said there alone; the square carries no separate
+   selected property, so it is announced once.
+3. **What is said depends on the square alone.** Which side is at the bottom, and
+   pass-and-play's upside-down pieces (`D087`), change nothing that is said. `M22.11`'s edge
+   labels stay out of the semantics tree.
+4. **Only a board that accepts input offers taps.** Such a board keeps one click action per
+   square. Review, a finished game, an online game on the opponent's turn or while a
+   command is on its way, and a game against the computer while it searches pass no tap
+   handler, and none of their squares offers a click action. Tapping, the long-press drag
+   (`M22.12`) and the swipe that scrolls a short screen are unchanged.
+5. **Squares are visited in drawing order, as one group, first.** Rank by rank from the far
+   side, each rank left to right as drawn: a8 to h1 with White at the bottom, h1 to a8 with
+   Black at the bottom, and White's order face to face. The board is one traversal group,
+   so all 64 squares come before the controls, the captured rows and the move list.
+6. **Large text never changes the board or the panes.** `GameLayoutSpec` decides the board's
+   side and the choice of panes at font scale 1.0, as `D073` does. Above 1.0 the font scale
+   does one thing: a one-column screen whose controls would get less than
+   `MIN_CONTROLS_HEIGHT` times the font scale below the board scrolls as a whole, as `D073`'s
+   short windows already do, with its board the same size. A control taller than the room
+   left below the board can then still be scrolled wholly into view. The move list keeps its
+   own region (`D105`).
+7. **A captured-piece row keeps its height and fits its label** (`D104`). The label is given
+   the room the row's pieces do not need at their most compact and unshrunk, never less than
+   the 42% it had. Where it still does not fit, it is drawn smaller, but never below its size
+   at font scale 1.0. Only a label too long even at that size is cut short with an ellipsis, as
+   at font scale 1.0; the row's summary always says the whole name.
+
+### Rationale
+
+`M23.3` (formerly `F40`) asked for correct square descriptions, taps only where they do
+something, a written focus order, and every game screen usable at large text. Before it, a
+square's only text was its glyph, so a white rook was read as "black chess rook"; "selected"
+was said twice; and every board offered 64 click actions even where none did anything,
+which Switch Access and screen readers present as actions. The owner does not expect
+screen-reader play, so the words are the cheapest correct ones and no announcements, click
+labels or TalkBack device check were added (narrowed 2026-10-23).
+
+### Consequences
+
+- Of the tested windows, a 360×640 phone in portrait and a foldable's inner screen scroll as a
+  whole from font scale 1.3, and the Fire HD 8 in portrait at 2.0. The Pixel 7 in portrait,
+  every two-pane window and the tablet do not. At 1.0 nothing changes.
+- `ChessBoard`'s `onSquareClick` is nullable; a null handler is a board that takes no input.
+  Each game screen passes one only when its board can be played.
+- Device tests find a piece by `PIECE_GLYPH_TAG` rather than by its glyph, and a selected
+  square by its state description rather than a selected property.

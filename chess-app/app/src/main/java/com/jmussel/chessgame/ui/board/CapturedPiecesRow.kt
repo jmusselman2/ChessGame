@@ -26,6 +26,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -65,7 +66,44 @@ fun CapturedPiecesRow(
                 .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = TINT_ALPHA), ROW_SHAPE)
                 .clearAndSetSemantics { contentDescription = row.summary },
     ) {
-        val labelLimit = maxWidth * LABEL_SHARE
+        // The label gets the room the pieces do not need, and only then a smaller size, never below
+        // font scale 1.0's: at a large font scale the row keeps its height (`D104`) and stays
+        // readable (`M23.3`).
+        val density = LocalDensity.current
+        val measurer = rememberTextMeasurer()
+        val labelStyle = MaterialTheme.typography.labelMedium
+        val advantageStyle = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
+        val advantageWidth =
+            row.advantageText?.let {
+                with(density) {
+                    measurer
+                        .measure(it, advantageStyle, maxLines = 1)
+                        .size.width
+                        .toDp()
+                }
+            } ?: 0.dp
+        val labelLimit =
+            CapturedPieces.labelRoom(
+                row = row,
+                rowWidth = maxWidth,
+                innerWidth = maxWidth - ROW_PADDING * 2,
+                advantageWidth = advantageWidth,
+                gap = ROW_PADDING,
+            )
+        val labelSize =
+            with(density) {
+                CapturedPieces
+                    .labelSize(
+                        room = labelLimit,
+                        fullSize = labelStyle.fontSize.toDp(),
+                        floorSize = labelStyle.fontSize.value.dp,
+                    ) { size ->
+                        measurer
+                            .measure(row.label, labelStyle.copy(fontSize = size.toSp()), maxLines = 1)
+                            .size.width
+                            .toDp()
+                    }.toSp()
+            }
         Row(
             modifier = Modifier.fillMaxWidth().fillMaxHeight().padding(horizontal = ROW_PADDING),
             verticalAlignment = Alignment.CenterVertically,
@@ -73,7 +111,7 @@ fun CapturedPiecesRow(
         ) {
             Text(
                 text = row.label,
-                style = MaterialTheme.typography.labelMedium,
+                style = labelStyle.copy(fontSize = labelSize),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -85,8 +123,7 @@ fun CapturedPiecesRow(
             row.advantageText?.let { advantage ->
                 Text(
                     text = advantage,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
+                    style = advantageStyle,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                 )
@@ -190,9 +227,6 @@ private fun CapturedGlyph(
 
 /** How strong the theme tint behind a row is: enough to group it, not enough to look like a control. */
 private const val TINT_ALPHA = 0.6f
-
-/** The most of a row its label may take, so the pieces always keep most of it. */
-private const val LABEL_SHARE = 0.42f
 
 /** A glyph's outline width, as a share of its size. */
 private const val OUTLINE_SHARE = 0.1f

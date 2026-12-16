@@ -4,7 +4,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasNoClickAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -73,8 +75,9 @@ class PastLocalGamesUiTest {
         composeRule.onNodeWithText("After g4 (3 of 4)").assertExists()
         composeRule.onNodeWithText("Black to move").assertExists()
 
-        // A tap on the board does nothing: the game is finished and this is only a review.
-        composeRule.onNodeWithTag(squareTag(Square.parse("d8"))).performClick()
+        // The board offers no tap (`M23.3`), and a touch on it does nothing: the game is finished
+        // and this is only a review.
+        composeRule.onNodeWithTag(squareTag(Square.parse("d8"))).assert(hasNoClickAction()).performClick()
         composeRule.onNodeWithText("After g4 (3 of 4)").assertExists()
 
         composeRule.onNodeWithText("Start").performClick()

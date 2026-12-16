@@ -118,7 +118,11 @@ Endpoints: `/health`, `/me`, `/username`, `/users`, `/friends`, `/profiles/{user
   board passes the checked king, from `chess-core` locally and from the server's
   `inCheck` online (`M21.17`). Every board also draws its coordinates inside the edge
   squares (`BoardRendering.edgeLabels`, `M22.11`), beneath every highlight and mark, and
-  out of what a screen reader says. A piece may be dragged after a long press
+  out of what a screen reader says. Each square is named in words, its coordinate then its
+  occupant ("e4, White pawn"), with its marks as its state description and its glyph kept
+  out of the semantics tree; the board is one traversal group visited in drawing order, and
+  a board that takes no input passes no `onSquareClick`, so its squares offer no tap
+  (`D110`, `M23.3`). A piece may be dragged after a long press
   (`M22.12`): `ChessBoard` only reports where it was dropped, and
   `BoardInteraction.onPieceDropped` or `OnlineGame.onPieceDropped` treats a legal drop as
   the two taps it stands for and any other as nothing. The long press is what keeps a
