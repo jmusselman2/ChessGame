@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.max
 import androidx.compose.ui.unit.min
+import com.jmussel.chessgame.ui.theme.frameKeepOut
 
 /**
  * How a game screen divides the space it has between the board and everything else
@@ -197,7 +198,7 @@ fun GameLayout(
                         modifier = Modifier.width(spec.boardSide).fillMaxHeight(),
                         contentAlignment = Alignment.Center,
                     ) {
-                        board(spec.boardSide)
+                        Box(modifier = Modifier.frameKeepOut()) { board(spec.boardSide) }
                     }
 
                     // Controls first, then the move list in what is left, each scrolling apart.
@@ -331,11 +332,12 @@ private fun CentredBoard(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(CapturedPieces.ROW_GAP),
     ) {
-        captures?.let { CapturedPiecesRow(row = it.top, modifier = Modifier.width(side).testTag(CAPTURED_TOP_TAG)) }
+        // A theme's frame stops wherever these reach into the side margins (`D108`).
+        captures?.let { CapturedPiecesRow(row = it.top, modifier = Modifier.width(side).frameKeepOut().testTag(CAPTURED_TOP_TAG)) }
         Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-            board(side)
+            Box(modifier = Modifier.frameKeepOut()) { board(side) }
         }
-        captures?.let { CapturedPiecesRow(row = it.bottom, modifier = Modifier.width(side).testTag(CAPTURED_BOTTOM_TAG)) }
+        captures?.let { CapturedPiecesRow(row = it.bottom, modifier = Modifier.width(side).frameKeepOut().testTag(CAPTURED_BOTTOM_TAG)) }
     }
 }
 

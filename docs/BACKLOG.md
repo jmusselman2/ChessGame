@@ -203,7 +203,7 @@ amended and corrected 2026-12-17, `D112`, which superseded `D111`, `D113` and
 | `M23.2`  | Move history follows the current position | `M22.7`, `M22.10`, `M23.1`    | —      | `DONE`    |
 | `M23.3`  | Board accessibility and large text        | `M22.6`, `M22.7`, `M22.11`    | `F40`  | `DONE`    |
 | `M23.5`  | Settings foundation and navigation        | None                          | `F35`  | `IN PROGRESS` |
-| `M23.6`  | Custom themes                             | `M23.5` foundation checkpoint | `F8`   | `TODO`    |
+| `M23.6`  | Custom themes                             | `M23.5` foundation checkpoint | `F8`   | `IN PROGRESS` |
 | `M23.7`  | Optional sound and haptic feedback        | `M23.6`                       | `F42`  | `TODO`    |
 | `M23.8`  | Elaborate animations                      | `M23.7`                       | `F9`   | `TODO`    |
 | `M23.9`  | Online Review has one Back                | `M22.10`                      | —      | `DONE`    |
@@ -1114,15 +1114,18 @@ DONE with `M23.7`.
   replace them; the run uninstalls its own build afterwards. That device's data is
   disposable. No device setting was changed.
 - `.\gradlew.bat build`: still running locally when this was committed; the owner asked
-  for the commit and push at once. CI runs the same command on the pushed commit, and
-  `M23.6` waits for that run to be green.
+  for the commit and push at once. That local run then failed only in `:server:test`: the
+  development machine's user environment sets `TEST_DATABASE_URL`, and the Docker
+  PostgreSQL it names cannot start while the Windows hypervisor is off, so 655 database
+  tests could not connect. No server code changed. CI ran the full build, database tests
+  included, on the pushed commit `b20d95f`: run 50246270974, green.
 - `git diff --check`: clean.
 
 ---
 
 ## M23.6 — Custom themes
 
-**Status:** TODO
+**Status:** IN PROGRESS
 
 **Depends on:** the implemented, pushed and green-CI `M23.5` foundation checkpoint.
 That checkpoint meets this dependency while `M23.5` is still IN PROGRESS (Task
@@ -1264,11 +1267,115 @@ report, and wait for the owner.
 `M23.5` stays IN PROGRESS throughout. `M23.7` does not start until `M23.6` is DONE and
 its CI is green.
 
+### Stage (a) Note — 2026-12-18
+
+Stage (a) only: `M23.6` stays IN PROGRESS, and stage (b) waits for the owner's approval
+under *Owner approvals*.
+
+**The theme system.**
+
+- `ThemePreset` lists the six presets in `D108`'s order, each with a stable stored id;
+  `ThemePreset.AVAILABLE` is what Settings offers until stage (b): Classic and Marble &
+  Basalt. An unknown or not-offered stored id reads as nothing, so the app shows Classic.
+- `SettingsStore` is a DataStore named `settings`, separate from `anonymous_session`.
+  `preferencesStoreFile(SETTINGS_STORE_NAME)` gives the path both backup rule files
+  exclude (`datastore/settings.preferences_pb`), so renaming the store fails a test.
+- `Appearance`, owned by the view model, reads the saved theme once, as the model is made.
+  `LaunchSplash.keepsOnScreen` now also waits for that read, within the same 3-second
+  limit from the same start. A failed or late read shows Classic and never writes; a late
+  read is applied when it arrives, unless the player chose a theme first. Only the
+  player's choice is written.
+- `ChessGameTheme(preset)` gives Classic exactly the old colour path (dynamic colour, the
+  system's light or dark mode) and the other presets one fixed scheme each, and provides
+  `LocalChessStyle`. `ChessStyle.CLASSIC` holds the board's values from before themes,
+  and a test pins them; Classic still draws the font's glyphs and has no frame.
+- Every piece a preset with pictures shows uses `PieceImage`: on the board, upside down
+  on the face-to-face board, in the captured rows, on the promotion buttons (which now
+  know the promoting side) and as a dragged piece. Pictures, like glyphs, are cleared from
+  the semantics tree. Marks keep `BoardRendering.feedbackFor`'s order and shapes; only
+  their colours come from the preset, and a preset may give the destination dot and ring
+  a thin edge.
+- `ThemeBackground` draws a preset's backdrop edge to edge and `ThemeFrameLayer` its frame
+  behind the content, inside the 16 dp side margins, with no semantics and no input.
+  Content that reaches into a margin marks itself `frameKeepOut()`; `GameLayout` marks the
+  board and its captured rows, so where a one-column board drops its side margins (a stock
+  Pixel 7 at 411 dp), or a two-pane board starts at the edge, the frame stops at the
+  board's top and bottom edges. The board's size does not change. In landscape and above
+  font scale 1.3 the frame drops its laurel.
+- System bars: a fixed preset asks for dark bar icons through `enableEdgeToEdge`. Below
+  API 23, where edge-to-edge makes both bars translucent grey and dark icons are not
+  possible, the translucent flags are cleared and both bars get a deep-green backing.
+  Classic calls `enableEdgeToEdge()` as before.
+- Settings' Appearance section is a one-column list of cards on narrow phones and a
+  two-column grid of tiles from 560 dp. Each option is one radio choice named by its
+  title; its thumbnail, a corner of that preset's board with four of its pieces, is not
+  read aloud. Choosing applies at once, Settings included, with no Save or Apply.
+
+**Marble & Basalt.** Cream marble surfaces, deep-green stone for filled buttons, gold for
+outlines, and a polished-stone board: Carrara-white and deep-green marble squares with
+restrained veining and a faint glare, each square showing a different part of its stone.
+The pieces are a sculpted Staunton-style set, ivory Carrara for White and polished basalt
+for Black, lit from the upper left with a specular highlight, carved collar grooves and a
+soft contact shadow. Marks are a gold last-move fill with darker gold corners, a red check
+glow, blue selection, and gold destination dots and rings with a dark edge, so each shows
+on both stones. The frame is a fluted gold column in each side margin, with a capital
+and volutes, a base, and olive leaves at its foot.
+
+All of its art comes from `scripts/themes/generate_marble_basalt.py`, original and drawn
+from fixed seeds; the script and its 27 output files are committed together as the art's
+recorded provenance, and running it again reproduces them byte for byte. Nothing was
+downloaded or generated by an outside tool.
+
+**Against the mockup.** The board, pieces and palette reach the mockup's mood, materials
+and finish. Two differences, stated rather than lowered silently:
+
+- The mockup's olive branch spreads across the bottom-right corner, behind the move list.
+  A frame may not sit behind text, so the leaves are kept to the foot of each column,
+  inside the side margin.
+- The mockup's frame and buttons carry engraved gold borders. Here, filled buttons are
+  deep green and outlined ones gold-edged through the colour scheme. Ornamental borders on
+  individual controls would need per-control drawing, which stage (a) does not add.
+
+**Verification.**
+
+- JVM: `ThemePresetTest` (7, including Classic's board values pinned), `AppearanceTest` (7:
+  a new installation, a saved theme, a failed read, a stalled read that arrives later, a
+  choice, a choice before a slow read, one read only), `SettingsBackupRulesTest` (4), and
+  three new `LaunchSplashTest` cases for the theme read. The app's unit tests ran 883, 0
+  failures.
+- Device, Fire HD 8 (API 22): the whole instrumented suite ran 129 tests, 3 skipped by
+  their own guards and 1 failure, in the new `ThemeUiTest`. The test was wrong, not the
+  app: it measured the board in the activity's dp inside a forced window that rescales
+  density. It was corrected, and `ThemeUiTest` (7) and `SettingsUiTest` (5) then ran 12 of
+  12. Every existing class passed with the theme system in place.
+- `.\gradlew.bat build`: green, with `TEST_DATABASE_URL` cleared for the run because the
+  development machine's Docker PostgreSQL cannot start (Windows hypervisor off); the
+  server's database tests skip themselves then, and CI runs them.
+- Art: a second run of the generator reproduced all 27 files byte for byte.
+- APK: the release APK grew from 10,053,485 bytes at checkpoint 1 (`b20d95f`) to
+  10,374,272 bytes, +320,787 bytes (3.2%), nearly all of it the 271 KB of art.
+- Memory, Fire HD 8, a fresh process with a local game on screen: 56.9 MB PSS in Classic,
+  67.5 MB in Marble & Basalt (+6.2 MB of GPU textures, +4.5 MB of decoded bitmaps).
+- Physical, Fire HD 8, a beta-key build (`0.1.15-m23.6a-test`, versionCode 29, beta
+  server) on the owner's own device: portrait and landscape screenshots of the dashboard,
+  Settings, the board with captured rows on both sides, last move, check, selection,
+  destination dots and capture rings, the promotion prompt and a piece held mid-drag. The
+  theme was restored after the process was killed, and changed with a game in progress.
+  The Pixel 7 was not attached; its screenshots, including the 411 × 914 dp portrait, are
+  still to come.
+- Device settings changed and restored on the Fire HD 8: `accelerometer_rotation` (1) and
+  `user_rotation` (0) for landscape, both restored; `stay_on_while_plugged_in` (0) during the
+  run.
+- `git diff --check`: clean.
+
 ### Owner approvals
 
-None recorded yet. Each stop (at stage (a), or waiting for replacement art), each
-approval or rejection, and each arrival of files is added here in order, one line each
-with its date.
+Each stop (at stage (a), or waiting for replacement art), each approval or rejection,
+and each arrival of files is added here in order, one line each with its date.
+
+- 2026-12-18 — Start: the owner told the autopilot to start `M23.6` at once, before
+  checkpoint 1's required CI run (50246270974, for `b20d95f`) had finished. This waives
+  only that wait; the stage (a) stop is unchanged.
 
 ---
 

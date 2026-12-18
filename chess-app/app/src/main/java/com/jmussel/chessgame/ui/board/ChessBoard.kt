@@ -4,6 +4,7 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Typeface
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -34,6 +35,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -42,6 +45,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.SemanticsPropertyKey
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -59,6 +63,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import com.jmussel.chessgame.core.chess.Board
@@ -67,22 +72,30 @@ import com.jmussel.chessgame.core.chess.PieceType
 import com.jmussel.chessgame.core.chess.Side
 import com.jmussel.chessgame.core.chess.Square
 import com.jmussel.chessgame.core.chess.StandardPosition
+import com.jmussel.chessgame.ui.theme.BoardMarks
 import com.jmussel.chessgame.ui.theme.ChessGameTheme
+import com.jmussel.chessgame.ui.theme.ChessStyle
+import com.jmussel.chessgame.ui.theme.LocalChessStyle
+import com.jmussel.chessgame.ui.theme.PieceArt
+import com.jmussel.chessgame.ui.theme.SquarePaint
 import kotlin.math.floor
 import kotlin.math.roundToInt
 import androidx.compose.ui.graphics.Path as ComposePath
 
-private val LightSquare = Color(0xFFF0D9B5)
-private val DarkSquare = Color(0xFFB58863)
-private val SelectedSquare = Color(0x8046A5FF)
-private val SelectedOutline = Color(0xFF1565C0)
-private val LastMoveSquare = Color(0x66FFD54F)
-private val LastMoveCorner = Color(0xCC8D6E00)
-private val CheckGlow = Color(0xE6D32F2F)
-private val DestinationMarker = Color(0x9925691E)
-
 /** How much of a square's width a piece glyph fills. */
 private const val GLYPH_SCALE = 0.72f
+
+/** How much of a square a piece picture fills: the picture already has its own margin. */
+private const val IMAGE_SCALE = 1f
+
+/** Below this many pixels a piece picture is drawn from its small version. */
+private const val SMALL_IMAGE_PIXELS = 72f
+
+/** The part of a square texture one square shows, in the texture's pixels. */
+private const val TEXTURE_SAMPLE = 160
+
+/** The width of the edge round a destination mark, where the board has one. */
+private val DESTINATION_EDGE = 1.dp
 
 /** The turn, in degrees, that stands a piece on its head. */
 private const val UPSIDE_DOWN = 180f
@@ -174,6 +187,8 @@ fun ChessBoard(
     onPieceDrop: (from: Square, to: Square) -> Unit = { _, _ -> },
 ) {
     val cellSize = side / Square.FILES
+    val style = LocalChessStyle.current
+    val textures = rememberSquareTextures(style.squares)
     var drag by remember { mutableStateOf<PieceDrag?>(null) }
     val currentBoard by rememberUpdatedState(board)
     val currentOrientation by rememberUpdatedState(orientation)
@@ -261,8 +276,14 @@ fun ChessBoard(
                             square = square,
                             cellSize = cellSize,
                             glyphSize = glyphSize,
+                            style = style,
+                            textures = textures,
                             edgeLabels = BoardRendering.edgeLabels(rowIndex, columnIndex, orientation),
-                            labelStyle = TextStyle(fontSize = labelSize, color = if (square.isLight) DarkSquare else LightSquare),
+                            labelStyle =
+                                TextStyle(
+                                    fontSize = labelSize,
+                                    color = if (square.isLight) style.labelOnLight else style.labelOnDark,
+                                ),
                             labels = labels,
                             feedback = BoardRendering.feedbackFor(square, shownSelection, shownDestinations, lastMove, checkedKing),
                             isUpsideDown = square.piece?.let { BoardRendering.isUpsideDown(it, orientation, faceToFace) } == true,
@@ -290,9 +311,11 @@ fun ChessBoard(
                         }.size(cellSize),
                 contentAlignment = Alignment.Center,
             ) {
-                PieceGlyph(
+                PieceArtwork(
                     piece = held.piece,
+                    art = style.pieces,
                     glyphSize = glyphSize,
+                    cellSize = cellSize,
                     isUpsideDown = BoardRendering.isUpsideDown(held.piece, orientation, faceToFace),
                 )
             }
@@ -313,6 +336,8 @@ private fun SquareCell(
     square: BoardSquare,
     cellSize: Dp,
     glyphSize: TextUnit,
+    style: ChessStyle,
+    textures: SquareTextures?,
     edgeLabels: EdgeLabels,
     labelStyle: TextStyle,
     labels: TextMeasurer,
@@ -335,17 +360,19 @@ private fun SquareCell(
                     traversalIndex = focusOrder.toFloat()
                     // For tests only: a custom key no screen reader reads.
                     if (!edgeLabels.isEmpty) this[EdgeLabelsKey] = edgeLabels
-                }.background(if (square.isLight) LightSquare else DarkSquare)
+                }.drawBehind { paintSquare(square, style.squares, textures) }
                 .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
                 .drawBehind {
                     // The coordinates first, so every highlight is drawn over them and the
                     // destination marks after them; none of those is ever hidden (`M22.11`).
                     coordinates(edgeLabels, labels, labelStyle)
-                    feedback.highlights.forEach { highlight(it) }
+                    feedback.highlights.forEach { highlight(it, style.marks) }
                 },
         contentAlignment = Alignment.Center,
     ) {
-        square.piece?.takeUnless { isLifted }?.let { piece -> PieceGlyph(piece, glyphSize, isUpsideDown) }
+        square.piece?.takeUnless { isLifted }?.let { piece ->
+            PieceArtwork(piece = piece, art = style.pieces, glyphSize = glyphSize, cellSize = cellSize, isUpsideDown = isUpsideDown)
+        }
 
         // Drawn after the piece and the square treatments, so neither hides it: a dot marks an
         // empty destination, and a ring around the piece marks a capture.
@@ -355,7 +382,8 @@ private fun SquareCell(
                     modifier =
                         Modifier
                             .size(cellSize * DOT_SCALE)
-                            .background(DestinationMarker, CircleShape),
+                            .then(style.marks.destinationEdge?.let { Modifier.border(DESTINATION_EDGE, it, CircleShape) } ?: Modifier)
+                            .background(style.marks.destination, CircleShape),
                 )
 
             DestinationMark.CAPTURE ->
@@ -363,10 +391,104 @@ private fun SquareCell(
                     modifier =
                         Modifier
                             .size(cellSize * CAPTURE_RING_SCALE)
-                            .border(cellSize * CAPTURE_RING_WIDTH, DestinationMarker, CircleShape),
+                            .then(style.marks.destinationEdge?.let { Modifier.border(DESTINATION_EDGE, it, CircleShape) } ?: Modifier)
+                            .border(cellSize * CAPTURE_RING_WIDTH, style.marks.destination, CircleShape),
                 )
 
             null -> Unit
+        }
+    }
+}
+
+/**
+ * One piece as [art] draws it, upside down for the player across a face-to-face board
+ * (`D087`). A picture, like a glyph, is never read: its square names the piece (`M23.3`).
+ */
+@Composable
+private fun PieceArtwork(
+    piece: Piece,
+    art: PieceArt,
+    glyphSize: TextUnit,
+    cellSize: Dp,
+    isUpsideDown: Boolean,
+) {
+    when (art) {
+        PieceArt.Glyphs -> PieceGlyph(piece, glyphSize, isUpsideDown)
+        is PieceArt.Images -> PieceImage(piece, art, cellSize * IMAGE_SCALE, isUpsideDown)
+    }
+}
+
+/**
+ * One piece's picture, [size] square, kept out of the semantics tree like a glyph and turned
+ * about its middle when upside down. The picture is lit and shadowed as it stands, so upside
+ * down it is lit as the player across sees it.
+ */
+@Composable
+fun PieceImage(
+    piece: Piece,
+    art: PieceArt.Images,
+    size: Dp,
+    isUpsideDown: Boolean = false,
+    modifier: Modifier = Modifier,
+) {
+    val small = with(LocalDensity.current) { size.toPx() } < SMALL_IMAGE_PIXELS
+    Image(
+        bitmap = ImageBitmap.imageResource(art.image(piece, small)),
+        contentDescription = null,
+        filterQuality = FilterQuality.High,
+        modifier =
+            modifier
+                .size(size)
+                .clearAndSetSemantics { this[SemanticsProperties.TestTag] = PIECE_GLYPH_TAG }
+                .then(if (isUpsideDown) Modifier.graphicsLayer { rotationZ = UPSIDE_DOWN } else Modifier),
+    )
+}
+
+/** The two square textures, decoded once for the board, or `null` for flat colours. */
+private class SquareTextures(
+    val light: ImageBitmap,
+    val dark: ImageBitmap,
+)
+
+@Composable
+private fun rememberSquareTextures(paint: SquarePaint): SquareTextures? {
+    if (paint !is SquarePaint.Textured) return null
+    val light = ImageBitmap.imageResource(paint.light)
+    val dark = ImageBitmap.imageResource(paint.dark)
+    return remember(light, dark) { SquareTextures(light, dark) }
+}
+
+/**
+ * Fills one square: its flat colour, or a part of its stone's texture chosen by where the square
+ * is on the board, so the stone does not visibly repeat from square to square.
+ */
+private fun DrawScope.paintSquare(
+    square: BoardSquare,
+    paint: SquarePaint,
+    textures: SquareTextures?,
+) {
+    when (paint) {
+        is SquarePaint.Plain -> drawRect(if (square.isLight) paint.light else paint.dark)
+        is SquarePaint.Textured -> {
+            val texture = textures?.let { if (square.isLight) it.light else it.dark }
+            if (texture == null) {
+                drawRect(if (square.isLight) paint.lightTone else paint.darkTone)
+                return
+            }
+            val sample = minOf(TEXTURE_SAMPLE, texture.width, texture.height)
+            val file = square.square.file
+            val rank = square.square.rank
+            drawImage(
+                image = texture,
+                srcOffset =
+                    IntOffset(
+                        (file * 53 + rank * 97) % (texture.width - sample + 1),
+                        (rank * 61 + file * 29) % (texture.height - sample + 1),
+                    ),
+                srcSize = IntSize(sample, sample),
+                dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()),
+                filterQuality = FilterQuality.High,
+            )
         }
     }
 }
@@ -430,10 +552,13 @@ val EdgeLabelsKey = SemanticsPropertyKey<EdgeLabels>("EdgeLabels")
  * apart without their colours: corner triangles for the last move, a glow for a check, an
  * outline for the selected square.
  */
-private fun DrawScope.highlight(highlight: SquareHighlight) {
+private fun DrawScope.highlight(
+    highlight: SquareHighlight,
+    marks: BoardMarks,
+) {
     when (highlight) {
         SquareHighlight.LAST_MOVE -> {
-            drawRect(LastMoveSquare)
+            drawRect(marks.lastMoveFill)
             val corner = size.minDimension * LAST_MOVE_CORNER
             listOf(
                 Offset(0f, 0f) to Offset(1f, 1f),
@@ -448,21 +573,21 @@ private fun DrawScope.highlight(highlight: SquareHighlight) {
                         lineTo(at.x, at.y + inwards.y * corner)
                         close()
                     }
-                drawPath(triangle, LastMoveCorner)
+                drawPath(triangle, marks.lastMoveCorner)
             }
         }
 
         SquareHighlight.CHECK ->
             drawCircle(
-                brush = Brush.radialGradient(listOf(CheckGlow, Color.Transparent), center = center, radius = size.minDimension / 2),
+                brush = Brush.radialGradient(listOf(marks.check, Color.Transparent), center = center, radius = size.minDimension / 2),
                 radius = size.minDimension / 2,
             )
 
         SquareHighlight.SELECTED -> {
-            drawRect(SelectedSquare)
+            drawRect(marks.selectedFill)
             val width = size.minDimension * SELECTED_OUTLINE_WIDTH
             drawRect(
-                color = SelectedOutline,
+                color = marks.selectedOutline,
                 topLeft = Offset(width / 2, width / 2),
                 size = Size(size.width - width, size.height - width),
                 style = Stroke(width = width),
@@ -511,8 +636,11 @@ fun PromotionChoice(
     type: PieceType,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    /** The side promoting, whose piece a preset with pictures shows. */
+    side: Side = Side.WHITE,
 ) {
     val glyphSize = with(LocalDensity.current) { PROMOTION_GLYPH.toSp() }
+    val art = LocalChessStyle.current.pieces
 
     // Named for a screen reader, which would otherwise have only a chess glyph to read (`M21.17`).
     val name = BoardRendering.nameFor(type)
@@ -521,13 +649,17 @@ fun PromotionChoice(
         modifier = modifier.size(PROMOTION_BUTTON).semantics { contentDescription = name },
         contentPadding = PaddingValues(0.dp),
     ) {
-        Text(text = BoardRendering.glyphFor(type).toString(), fontSize = glyphSize, lineHeight = glyphSize)
+        when (art) {
+            PieceArt.Glyphs -> Text(text = BoardRendering.glyphFor(type).toString(), fontSize = glyphSize, lineHeight = glyphSize)
+            is PieceArt.Images -> PieceImage(piece = Piece(side, type), art = art, size = PROMOTION_IMAGE)
+        }
     }
 }
 
 /** A promotion button's side, and the piece drawn on it. */
 private val PROMOTION_BUTTON = 52.dp
 private val PROMOTION_GLYPH = 32.dp
+private val PROMOTION_IMAGE = 44.dp
 
 @Preview(showBackground = true)
 @Composable

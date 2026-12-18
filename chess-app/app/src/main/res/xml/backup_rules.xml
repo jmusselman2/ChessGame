@@ -10,4 +10,7 @@
     <exclude domain="database" path="local_games.db-journal" />
     <exclude domain="database" path="local_games.db-wal" />
     <exclude domain="database" path="local_games.db-shm" />
+    <!-- This installation's own settings stay on it (D108): the settings DataStore,
+         SETTINGS_STORE_NAME, is never backed up. -->
+    <exclude domain="file" path="datastore/settings.preferences_pb" />
 </full-backup-content>

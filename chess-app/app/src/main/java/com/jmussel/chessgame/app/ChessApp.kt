@@ -65,6 +65,7 @@ import com.jmussel.chessgame.ui.review.GameReviewScreen
 import com.jmussel.chessgame.ui.review.OnlineReviewState
 import com.jmussel.chessgame.ui.settings.SettingsScreen
 import com.jmussel.chessgame.ui.theme.ChessGameTheme
+import com.jmussel.chessgame.ui.theme.ThemePreset
 
 /**
  * The whole application: whichever screen [navigation] says, and the way between them.
@@ -78,6 +79,9 @@ fun ChessApp(
     navigation: AppNavigation,
     modifier: Modifier = Modifier,
     startup: StartupState = StartupState.Loading,
+    /** The theme the app is drawn in, which Settings shows as chosen (`M23.6`). */
+    theme: ThemePreset = ThemePreset.DEFAULT,
+    onChooseTheme: (ThemePreset) -> Unit = {},
     /** The player's own username, once the account has one. */
     username: String? = null,
     /** The player's own user id, which marks them in a group's members. */
@@ -193,7 +197,7 @@ fun ChessApp(
                     onRetry = onRetryHistory,
                     onOpenPastLocalGames = onOpenPastLocalGames,
                 )
-            Destination.Settings -> SettingsScreen()
+            Destination.Settings -> SettingsScreen(theme = theme, onChooseTheme = onChooseTheme)
             Destination.ComputerGame ->
                 ComputerGameScreen(
                     state = computerGame,

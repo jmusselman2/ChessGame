@@ -150,8 +150,23 @@ Endpoints: `/health`, `/me`, `/username`, `/users`, `/friends`, `/profiles/{user
   dashboard's username at the right of the top row opens it, and so does the startup
   screen's Settings action in every state short of `Ready`; onboarding and the game
   screens have no way in. Back follows the startup hand-over (`arriveAt`/`rebasedOn`).
-  Its sections, Appearance then Feedback, are headings only until `M23.6` (themes) and
-  `M23.7` (Sound and Haptics) fill them.
+  Its sections are Appearance, which offers the themes, then Feedback, a heading only
+  until `M23.7` (Sound and Haptics) fills it.
+- `settings/` and `ui/theme/` — themes (`M23.6`, `D108`). `ThemePreset` lists the six
+  presets; `ThemePreset.AVAILABLE` is what Settings offers (Classic and Marble & Basalt
+  until stage (b)). `SettingsStore` is the `settings` DataStore, separate from
+  `anonymous_session` and excluded from backup; `Appearance`, which the view model owns,
+  reads the saved theme once at launch (the splash waits for it, `LaunchSplash`) and
+  saves the player's choice. `ChessGameTheme(preset)` provides the colour scheme and
+  `LocalChessStyle`: squares, piece art, coordinate colours, mark colours and frame.
+  `ChessStyle.CLASSIC` holds the board's values from before themes, and Classic still
+  draws the font's glyphs. Other presets draw `PieceImage` bitmaps on the board, in the
+  captured rows, the promotion choices and a dragged piece. `ThemeBackground` and
+  `ThemeFrameLayer` (in `MainActivity`) draw a preset's backdrop and its frame in the
+  side margins; content that reaches into a margin marks itself `frameKeepOut()`, as
+  `GameLayout`'s board and captured rows do, and the frame stops there. The art comes
+  from `scripts/themes/generate_marble_basalt.py`, committed with its output in
+  `res/drawable-nodpi/theme_marble_*`.
 - `ui/review/` — the read-only ply-by-ply review every finished game shares (`M22.10`):
   `GameReview`, which `GameReviews.ofLocal` builds from a local game's stored positions
   and `GameReviews.ofOnline` from the server's `GET /games/{id}/review` projection, and

@@ -17,6 +17,9 @@ import com.jmussel.chessgame.auth.SupabaseAuthClient
 import com.jmussel.chessgame.auth.SupabaseConfig
 import com.jmussel.chessgame.local.LocalGameStore
 import com.jmussel.chessgame.local.openLocalGameStore
+import com.jmussel.chessgame.settings.DataStoreSettingsStore
+import com.jmussel.chessgame.settings.InMemorySettingsStore
+import com.jmussel.chessgame.settings.SettingsStore
 import io.ktor.client.HttpClient
 import io.ktor.client.HttpClientConfig
 import io.ktor.client.engine.okhttp.OkHttp
@@ -75,6 +78,8 @@ class ChessAppDependencies(
     val chessEngine: ChessEngine = AlphaBetaEngine(seed = Random.nextLong()),
     /** Where the engine thinks: never the main thread. */
     val engineDispatcher: CoroutineDispatcher = Dispatchers.Default,
+    /** This installation's own choices, the theme first (`D108`). Tests keep them in memory. */
+    val settingsStore: SettingsStore = InMemorySettingsStore(),
 ) : AutoCloseable {
     /** Keeps one anonymous account alive across launches (`D006`). */
     val authenticator: AnonymousAuthenticator =
@@ -141,6 +146,7 @@ class ChessAppDependencies(
                 httpClient = defaultHttpClient(),
                 sessionStore = DataStoreSessionStore(context.applicationContext),
                 localGameStore = openLocalGameStore(context),
+                settingsStore = DataStoreSettingsStore(context.applicationContext),
             )
 
         /**

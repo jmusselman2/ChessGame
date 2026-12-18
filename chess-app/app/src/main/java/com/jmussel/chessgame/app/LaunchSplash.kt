@@ -13,6 +13,11 @@ package com.jmussel.chessgame.app
  * take a long time to fail — that failure is what reports [StartupState.Waking] — and a
  * logo that sits there for it reads as a frozen app. Past the limit the startup screen says
  * "Starting…" instead, which is the same wait with words on it.
+ *
+ * It also waits for the saved theme (`M23.6`, `D108` amended 2026-12-17), so the first frame
+ * the player sees is already in their theme: the app is not shown in Classic and then
+ * repainted. That wait has the same limit, timed from the same start. A theme read that is
+ * slower than that is drawn in Classic until it arrives.
  */
 object LaunchSplash {
     /**
@@ -24,9 +29,13 @@ object LaunchSplash {
      */
     const val LIMIT_MILLIS: Long = 3_000L
 
-    /** Whether the splash should still cover the app after [shownForMillis]. */
+    /**
+     * Whether the splash should still cover the app after [shownForMillis], with startup at
+     * [startup] and the saved theme's read finished or not ([themeSettled]).
+     */
     fun keepsOnScreen(
         startup: StartupState,
+        themeSettled: Boolean,
         shownForMillis: Long,
-    ): Boolean = startup is StartupState.Loading && shownForMillis < LIMIT_MILLIS
+    ): Boolean = (startup is StartupState.Loading || !themeSettled) && shownForMillis < LIMIT_MILLIS
 }
