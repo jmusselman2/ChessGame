@@ -1854,6 +1854,11 @@ class ChessAppTest {
             viewModel.openOnlineGame("game-7")
             viewModel.gameJob?.join()
             val showing = viewModel.game
+            // With either feedback switch on, the other game is also read once, for its cue, and the
+            // open game is still untouched (`M23.7`, `D109` amended 2026-12-17, rule 5;
+            // `FeedbackTriggersTest`). With both off, it is not read at all.
+            viewModel.feedbackSettings.turnSound(false)
+            viewModel.feedbackSettings.turnHaptics(false)
 
             viewModel.onRealtimeMessage(
                 RealtimeMessageDto(type = RealtimeMessageDto.GAME_UPDATED, gameId = "game-other", version = 3),

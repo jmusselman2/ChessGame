@@ -202,9 +202,9 @@ amended and corrected 2026-12-17, `D112`, which superseded `D111`, `D113` and
 | `M23.1`  | Captured pieces beside the board          | `M22.7`, `M22.11`             | —      | `DONE`    |
 | `M23.2`  | Move history follows the current position | `M22.7`, `M22.10`, `M23.1`    | —      | `DONE`    |
 | `M23.3`  | Board accessibility and large text        | `M22.6`, `M22.7`, `M22.11`    | `F40`  | `DONE`    |
-| `M23.5`  | Settings foundation and navigation        | None                          | `F35`  | `IN PROGRESS` |
+| `M23.5`  | Settings foundation and navigation        | None                          | `F35`  | `DONE`    |
 | `M23.6`  | Custom themes                             | `M23.5` foundation checkpoint | `F8`   | `DONE`    |
-| `M23.7`  | Optional sound and haptic feedback        | `M23.6`                       | `F42`  | `IN PROGRESS` |
+| `M23.7`  | Optional sound and haptic feedback        | `M23.6`                       | `F42`  | `DONE`    |
 | `M23.8`  | Elaborate animations                      | `M23.7`                       | `F9`   | `TODO`    |
 | `M23.9`  | Online Review has one Back                | `M22.10`                      | —      | `DONE`    |
 | `M23.10` | Leaving says what the leave did           | `M22.1`                       | —      | `DONE`    |
@@ -1003,7 +1003,7 @@ without changing the board's size (`D073`) or a captured row's 40 dp height (`D1
 
 ## M23.5 — Settings foundation and navigation
 
-**Status:** IN PROGRESS
+**Status:** DONE (with `M23.7`, 2026-12-18)
 
 **Depends on:** None. This is the first checkpoint in the owner-authorized
 `M23.5`–`M23.7` implementation group.
@@ -1076,6 +1076,52 @@ DONE, `M23.19` included, and the code is merged into `main` (see the `M23`
 introduction). Builds on the owner's own devices are allowed. An urgent tester fix is
 built from the last commit before checkpoint 1, plus that fix (`D109`, amended
 2026-12-17).
+
+### Checkpoint 1 Note — 2026-12-18
+
+Checkpoint 1 only: `M23.5` stays IN PROGRESS and is not resumed on its own. It becomes
+DONE with `M23.7`.
+
+**Built.**
+
+- `Destination.Settings` and `ui/settings/SettingsScreen.kt`. The screen is titled
+  **Settings** and has the headings **Appearance** and **Feedback**, in that order
+  (`SettingsSections.ALL`). All three are marked as headings for a screen reader. There is
+  no placeholder text and no control yet, so there is no disabled control either.
+- The dashboard's username, at the right-hand end of the top row, is now a text button
+  that opens Settings. A screen reader hears "<name>, Settings". It stays one line,
+  ellipsized; a name too long for the rest of the row moves to a line of its own, so the
+  navigation never moves.
+- The startup screen offers **Settings** in every state short of `Ready` (starting,
+  waking the server, failed with or without Try again), below the games on this phone.
+- Settings has the top row with Back only. Back follows the existing hand-over
+  (`ChessAppViewModel.arriveAt`, `AppNavigation.rebasedOn`), with no Settings-specific
+  navigation. Username onboarding, the local-game screens and the computer screens are
+  unchanged.
+
+**Verification.**
+
+- JVM: six new `ChessAppTest` cases cover Back from Settings opened on the dashboard, and
+  opened on the startup screen when startup arrives at the dashboard, arrives at username
+  onboarding, is still waiting, is waking the server, or has failed. Two new
+  `ShellChromeContentTest` cases cover Settings' top row and the name's spoken label.
+  `ChessAppTest` ran 144 and `ShellChromeContentTest` 8, with 0 failures.
+- Device: `SettingsUiTest` (5) on the Fire HD 8 (API 22), 5 of 5. It covers the
+  dashboard name opening Settings; the startup action while starting, waking, failed
+  with Try again and failed without; onboarding offering no Settings; the section order,
+  the headings, Back, no "coming soon" and no disabled control; and a long name staying
+  one line with all four navigation entries shown. The Pixel 7 was not attached. Before
+  the run, the Fire HD 8's installed build (0.1.14-m23-fixes, versionCode 28) and a stale
+  test package signed with another key were uninstalled, because a debug build cannot
+  replace them; the run uninstalls its own build afterwards. That device's data is
+  disposable. No device setting was changed.
+- `.\gradlew.bat build`: still running locally when this was committed; the owner asked
+  for the commit and push at once. That local run then failed only in `:server:test`: the
+  development machine's user environment sets `TEST_DATABASE_URL`, and the Docker
+  PostgreSQL it names cannot start while the Windows hypervisor is off, so 655 database
+  tests could not connect. No server code changed. CI ran the full build, database tests
+  included, on the pushed commit `b20d95f`: run 50246270974, green.
+- `git diff --check`: clean.
 
 ---
 
@@ -1445,7 +1491,7 @@ and each arrival of files is added here in order, one line each with its date.
 
 ## M23.7 — Optional sound and haptic feedback
 
-**Status:** IN PROGRESS
+**Status:** DONE
 
 **Depends on:** `M23.6` DONE, with its CI green (`D109`, amended 2026-12-17). This is
 the final task in the owner-authorized `M23.5`–`M23.7` Settings group.
@@ -1576,6 +1622,92 @@ final commit.
 When the automated and device checks pass, mark both `M23.7` and `M23.5` DONE, then
 commit and push with green required CI. List hearing and feeling each cue as pending
 owner review, and do not claim it as passed.
+
+### Completion Note — 2026-12-18
+
+`M23.7` is DONE, and with it `M23.5` (`D109`, amended 2026-12-17): Settings now has its
+Appearance themes (`M23.6`) and its Feedback switches.
+
+**Built.**
+
+- *Sounds.* `scripts/sounds/generate_sounds.py` synthesises the seven sounds from fixed
+  numbers: soft wooden taps for move, capture, check and request, and brief gentle notes for
+  win (rising), loss (falling) and draw (level). It and its seven WAV files (279 KB) are
+  committed together as their recorded provenance; a second run reproduces them byte for
+  byte. Nothing was downloaded or recorded.
+- *Cues.* `feedback/Cues` decides, with no Android, which cue a change deserves, by
+  comparing the last-known state with the new one: two online views (the move lists compared,
+  not their lengths, so a takeback and a different move in one read play the new move; nothing
+  at or below a known version), a dashboard entry and a read (a ply of 2 × (`moveNumber` − 1)
+  plus 1 with Black to move; only a longer history plays a move), or two local games. Check and
+  capture come from the server's SAN and `captured` online and from `chess-core` locally.
+  Precedence is game end, check, capture, move, request; a request plays only when one of its
+  kind newly waits on this player.
+- *Triggers.* `ChessAppViewModel.cue` plays a cue only in the foreground with a switch on.
+  Online, only a command's answer (a refusal bringing a newer game included), a read a
+  game-updated hint prompted (`loadGame(audible = true)`) and the read after the player's own
+  Leave can play one. `knownVersions` records the highest version known per game, on its screen
+  or off it, so the player's own move, heard again as a hint, plays once. Off the game screen
+  a hint reads `GET /games/{id}` once and compares it with the entry from before the refresh it
+  triggers; no read is made with both switches off or in the background, and a `404` or a
+  failed read is silent. Pass-and-play cues from `updateLocalGame`, and the computer from
+  `ComputerGame`'s new `onChange`, which its reply goes through at once.
+- *Output.* `AndroidFeedbackOutput` plays through a `SoundPool` with game usage, at media
+  volume, never requesting audio focus, and not in silent or vibrate ringer mode or under Do
+  Not Disturb (ringer mode alone below API 23). Haptics use a distinct pattern per cue, only
+  while the system's touch feedback is on; the `VIBRATE` permission is declared.
+- *Switches.* `FeedbackSettings` keeps Sound and Haptics, both on by default, in the settings
+  store; a failed read leaves them on and writes nothing. Settings' Feedback section shows them
+  as two rows; without a vibrator Haptics is disabled and says "This device cannot vibrate."
+
+**Existing tests updated.** `ChessAppTest.anUpdateForAnotherGameLeavesTheOpenGameAlone` and
+`TurnSectionsRefreshTest.anUpdateAfterBackRefreshesTheDashboardAndNotTheGameNobodyCanSee`
+asserted that a hint for a game off screen never reads it. Rule 5 of `D109`'s amendment now
+reads it once when a switch is on, so both tests turn the switches off first and keep their
+assertions; the new read is tested in `FeedbackTriggersTest`.
+
+**Verification.**
+
+- JVM: `CuesTest` (18), `FeedbackTriggersTest` (12: opening silent, the own move on acceptance
+  and its hint, the opponent's move by hint, a command's game end, refresh, reconnect and
+  returning silent, a background arrival never played, the off-screen read and its repeat,
+  no read with both switches off, a gone or unknown game silent, the read after the own Leave
+  and its hint, Leave deleting an unstarted game, pass-and-play with takeback and new game),
+  `ComputerFeedbackTest` (3: the human's move and the reply each, the computer's win as a loss,
+  a silent takeback and a recorded reply restored with no search playing once) and
+  `FeedbackSettingsTest` (5). The app's unit tests ran 925, 0 failures.
+- Device, Fire HD 8: the whole instrumented suite ran 132 tests, 0 failures, 3 skipped by their
+  own guards, `FeedbackSettingsUiTest` (2) included.
+- `.\gradlew.bat build`: green, with `TEST_DATABASE_URL` cleared for the run as before.
+- APK: 11,597,426 bytes, +293,293 over `M23.6`.
+- Physical, Pixel 7 (API 37), beta-key build `0.1.17-m23.7-test` (versionCode 31), each cue read
+  back from the system: every sound start from the audio service's player events (`SoundPool`,
+  usage game), and every vibration, its pattern and whether it played, from the vibrator
+  service. Each case below gave exactly one cue, or none where it should be silent:
+  - *Pass-and-play:* move, capture and check (Bb5+), each with its own pattern; resignation the
+    win; Undo silent; Bxf7+ (a capture with check) check; Qh4# the game end, not check.
+  - *Ringer and system settings:* silent ringer, vibrate ringer and Do Not Disturb each
+    vibrated without sound; the system's touch feedback off played sound without vibration.
+  - *Switches:* both on by default; Sound off vibrated only; both off played nothing; both off
+    survived a force-stop and relaunch.
+  - *Online,* against the Fire HD 8 as `test2345`: opening the game and the opponent declining a
+    draw silent; the opponent's move on the game screen a move; the Pixel's own move once,
+    with its hint silent; the opponent's draw offer a request; the opponent's check arriving
+    while the Pixel was on the dashboard a check; the opponent's capture with check arriving
+    in the background (socket open) silent, and silent again on return; resignation a loss.
+  - *Computer:* the human's move and the computer's reply each played at once.
+  - *Fire HD 8 (no vibrator):* Haptics shown disabled with its explanation.
+- Device settings changed and restored, each read back: Pixel 7 `haptic_feedback_enabled` (0)
+  and `haptic_feedback_intensity` (0), raised so vibrations would play; ringer mode (NORMAL),
+  set to SILENT and VIBRATE; Do Not Disturb (off), set on; `stay_on_while_plugged_in` (0).
+  Fire HD 8 `stay_on_while_plugged_in` (0). Media volume (8), font scale, density, rotation,
+  night mode and navigation mode were not changed.
+- `git diff --check`: clean.
+
+- CI: the commit `0f0fc52`, run 50296012225, green.
+
+**Pending owner review, not claimed as passed:** hearing each of the seven sounds and feeling
+each haptic pattern.
 
 ---
 

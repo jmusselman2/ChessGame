@@ -18,6 +18,7 @@ import androidx.compose.ui.test.isNotEnabled
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import com.jmussel.chessgame.navigation.AppNavigation
@@ -26,13 +27,14 @@ import com.jmussel.chessgame.ui.board.keepScreenOn
 import com.jmussel.chessgame.ui.settings.SettingsSections
 import com.jmussel.chessgame.ui.theme.ChessGameTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 
 /**
  * Settings' foundation (`M23.5`, checkpoint 1): its two entry points, the one place that
- * must not offer it, and its headings. Where Back leads is the view model's, and
+ * must not offer it, and its sections in order. Where Back leads is the view model's, and
  * is tested on the JVM in `ChessAppTest`. Not run by CI: see `docs/DEVELOPMENT.md`.
  */
 class SettingsUiTest {
@@ -83,13 +85,20 @@ class SettingsUiTest {
     }
 
     @Test
-    fun settingsHasAppearanceAndNothingUnfinished() {
+    fun settingsHasAppearanceThenFeedbackAndNothingUnfinished() {
         show { ChessApp(navigation = dashboard.open(Destination.Settings), username = "Jordan") }
 
-        listOf(SettingsSections.TITLE, SettingsSections.APPEARANCE).forEach { heading ->
+        composeRule.onNodeWithText(SettingsSections.TITLE).assertIsDisplayed()
+        val appearance = composeRule.onNodeWithText(SettingsSections.APPEARANCE).assertIsDisplayed()
+        // Below the preview and the options, so it may need scrolling to (`M23.22`).
+        val feedback = composeRule.onNodeWithText(SettingsSections.FEEDBACK).performScrollTo().assertIsDisplayed()
+        assertTrue(
+            "Appearance comes before Feedback",
+            appearance.fetchSemanticsNode().boundsInRoot.top < feedback.fetchSemanticsNode().boundsInRoot.top,
+        )
+        listOf(SettingsSections.TITLE, SettingsSections.APPEARANCE, SettingsSections.FEEDBACK).forEach { heading ->
             composeRule
                 .onNodeWithText(heading)
-                .assertIsDisplayed()
                 .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
         }
 

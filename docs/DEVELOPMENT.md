@@ -374,6 +374,9 @@ What they cover:
   the startup screen's Settings action (starting, waking, failed) open it, onboarding
   offers none, its sections come in order with no placeholder or disabled control, and a
   long username stays one line without moving the navigation.
+- `FeedbackSettingsUiTest` checks Settings' Feedback section (`M23.7`): Sound and Haptics on
+  by default and turned independently, and Haptics disabled with an explanation on a device
+  that cannot vibrate.
 - `ThemeUiTest` checks themes (`M23.6`): Settings offers all six presets in order with
   Classic chosen, text in the app's shell takes each scheme's colour, choosing one applies it at once to Settings itself, a narrow phone
   gets a list and a roomy screen a grid, theme names stay whole at font scale 2.0, every

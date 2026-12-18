@@ -26,6 +26,7 @@ import com.jmussel.chessgame.ui.game.DrawOfferActions
 import com.jmussel.chessgame.ui.game.UndoRequestActions
 import com.jmussel.chessgame.ui.groups.GroupActions
 import com.jmussel.chessgame.ui.groups.GroupsActions
+import com.jmussel.chessgame.ui.settings.FeedbackChoices
 import com.jmussel.chessgame.ui.theme.ChessGameTheme
 import com.jmussel.chessgame.ui.theme.LocalChessStyle
 import com.jmussel.chessgame.ui.theme.ThemedShell
@@ -176,6 +177,14 @@ class MainActivity : ComponentActivity() {
                         navigation = viewModel.navigation,
                         theme = preset,
                         onChooseTheme = viewModel.appearance::choose,
+                        feedback =
+                            FeedbackChoices(
+                                sound = viewModel.feedbackSettings.sound,
+                                haptics = viewModel.feedbackSettings.haptics,
+                                canVibrate = viewModel.canVibrate,
+                            ),
+                        onTurnSound = viewModel.feedbackSettings::turnSound,
+                        onTurnHaptics = viewModel.feedbackSettings::turnHaptics,
                         startup = viewModel.startup,
                         username = viewModel.currentUser?.username,
                         userId = viewModel.currentUser?.userId,

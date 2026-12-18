@@ -19,12 +19,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedCard
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -74,9 +76,10 @@ import kotlin.math.roundToInt
  * needs no server and works while startup is still waiting or has failed. It offers no
  * username editing: that waits for real authentication (`D098`).
  *
- * Appearance shows a sample game in the chosen theme (`M23.22`, `D116`) and offers the themes
- * (`M23.6`, `D108`): choosing one applies it at once, to this screen and its preview, with no
- * Save or Apply.
+ * Its two sections come in a fixed order, [SettingsSections.ALL]. Appearance shows a sample
+ * game in the chosen theme (`M23.22`, `D116`) and offers the themes (`M23.6`, `D108`): choosing
+ * one applies it at once, to this screen and its preview, with no Save or Apply. Feedback has
+ * the Sound and Haptics switches (`M23.7`, `D109`).
  *
  * [SettingsLayout] decides from the window whether the preview is pinned above the options,
  * scrolls with them, or sits in a pane of its own beside them.
@@ -86,6 +89,9 @@ fun SettingsScreen(
     modifier: Modifier = Modifier,
     theme: ThemePreset = ThemePreset.DEFAULT,
     onChooseTheme: (ThemePreset) -> Unit = {},
+    feedback: FeedbackChoices = FeedbackChoices(),
+    onTurnSound: (Boolean) -> Unit = {},
+    onTurnHaptics: (Boolean) -> Unit = {},
 ) {
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         // What is given here is what the Back row above leaves of the window.
@@ -97,6 +103,8 @@ fun SettingsScreen(
         val preview: @Composable () -> Unit = { ThemePreview(theme, layout.boardSide) }
         val settings: @Composable () -> Unit = {
             ThemeChooser(theme, onChooseTheme, layout.columns, layout.thumbnailSquare)
+            Heading(SettingsSections.FEEDBACK, MaterialTheme.typography.titleMedium)
+            FeedbackSwitches(feedback, onTurnSound, onTurnHaptics)
         }
         val spaced = Arrangement.spacedBy(SettingsLayout.SPACING)
         val padding = SettingsLayout.PADDING
@@ -399,10 +407,74 @@ private val THUMB_PIECES =
         (2 to 1) to Piece(Side.WHITE, PieceType.BISHOP),
     )
 
-/** What Settings and its section are called, decided without a screen. */
+/** The Sound and Haptics switches as Settings shows them (`M23.7`). */
+data class FeedbackChoices(
+    val sound: Boolean = true,
+    val haptics: Boolean = true,
+    /** Without a vibrator, Haptics is shown disabled with a short explanation. */
+    val canVibrate: Boolean = true,
+)
+
+/** Two separate switches, Sound and Haptics, each a whole row to tap. */
+@Composable
+private fun FeedbackSwitches(
+    choices: FeedbackChoices,
+    onTurnSound: (Boolean) -> Unit,
+    onTurnHaptics: (Boolean) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        SwitchRow(SettingsSections.SOUND, null, choices.sound, enabled = true, onTurn = onTurnSound)
+        SwitchRow(
+            SettingsSections.HAPTICS,
+            SettingsSections.NO_VIBRATOR.takeUnless { choices.canVibrate },
+            choices.haptics && choices.canVibrate,
+            enabled = choices.canVibrate,
+            onTurn = onTurnHaptics,
+        )
+    }
+}
+
+@Composable
+private fun SwitchRow(
+    label: String,
+    explanation: String?,
+    checked: Boolean,
+    enabled: Boolean,
+    onTurn: (Boolean) -> Unit,
+) {
+    Row(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .testTag(SettingsSections.switchTag(label))
+                .toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onTurn)
+                .padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(text = label, style = MaterialTheme.typography.bodyLarge)
+            explanation?.let { Text(text = it, style = MaterialTheme.typography.bodySmall) }
+        }
+        Switch(checked = checked, onCheckedChange = null, enabled = enabled)
+    }
+}
+
+/** What Settings is called and the sections it has, in order, decided without a screen. */
 object SettingsSections {
     const val TITLE = "Settings"
     const val APPEARANCE = "Appearance"
+    const val FEEDBACK = "Feedback"
+
+    /** The sections, top to bottom (`D109`). */
+    val ALL: List<String> = listOf(APPEARANCE, FEEDBACK)
+
+    const val SOUND = "Sound"
+    const val HAPTICS = "Haptics"
+    const val NO_VIBRATOR = "This device cannot vibrate."
+
+    /** The test tag on the switch row called [label]. */
+    fun switchTag(label: String): String = "switch-$label"
 
     /** The test tag on the sample game. */
     const val PREVIEW_TAG = "themePreview"

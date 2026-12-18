@@ -10,6 +10,7 @@ import com.jmussel.chessgame.api.ChessApiClient
 import com.jmussel.chessgame.api.ChessApiException
 import com.jmussel.chessgame.api.ChessCommandRefusedException
 import com.jmussel.chessgame.api.CurrentUserDto
+import com.jmussel.chessgame.api.DashboardEntryDto
 import com.jmussel.chessgame.api.GameViewDto
 import com.jmussel.chessgame.api.GroupSummaryDto
 import com.jmussel.chessgame.api.ListedUserDto
@@ -21,11 +22,14 @@ import com.jmussel.chessgame.api.withServerWake
 import com.jmussel.chessgame.computer.ComputerGame
 import com.jmussel.chessgame.core.chess.PieceType
 import com.jmussel.chessgame.core.chess.Square
+import com.jmussel.chessgame.feedback.Cue
+import com.jmussel.chessgame.feedback.Cues
 import com.jmussel.chessgame.local.LocalGameSession
 import com.jmussel.chessgame.local.StoredLocalGame
 import com.jmussel.chessgame.navigation.AppNavigation
 import com.jmussel.chessgame.navigation.Destination
 import com.jmussel.chessgame.settings.Appearance
+import com.jmussel.chessgame.settings.FeedbackSettings
 import com.jmussel.chessgame.ui.allusers.AllUsers
 import com.jmussel.chessgame.ui.allusers.AllUsersUiState
 import com.jmussel.chessgame.ui.board.BoardUiState
@@ -164,13 +168,38 @@ class ChessAppViewModel(
      * The game against the computer (`D086`, `M21.6`): its state, the engine's turns,
      * takeback and saving. `M21.7` gives it a screen and an entry.
      */
-    val computerGame = ComputerGame(localGames, dependencies.chessEngine, viewModelScope, dependencies.engineDispatcher)
+    val computerGame =
+        ComputerGame(
+            localGames,
+            dependencies.chessEngine,
+            viewModelScope,
+            dependencies.engineDispatcher,
+            // The computer's reply is saved and, until `M23.8` animates the human's move, cued at once.
+            onChange = { before, after, human -> cue(Cues.local(before, after, Cues.computerEnding(human))) },
+        )
 
     /**
      * The theme the app is drawn in (`M23.6`, `D108`). Its saved value is read as the model is
      * made, the same moment the splash's limit is timed from, so the splash can wait for it.
      */
     val appearance = Appearance(dependencies.settingsStore, viewModelScope).also { it.load() }
+
+    /** The Sound and Haptics switches (`M23.7`), read with the theme. */
+    val feedbackSettings = FeedbackSettings(dependencies.settingsStore, viewModelScope).also { it.load() }
+
+    /** Whether this device can vibrate; without it Settings shows Haptics disabled. */
+    val canVibrate: Boolean
+        get() = dependencies.feedbackOutput.canVibrate
+
+    /**
+     * The highest version of each online game this app has known, on its screen or off it, so a
+     * version heard twice, or a move already cued on the game's screen and heard again off it,
+     * plays nothing more (`D109`, amended 2026-12-17, rule 4).
+     */
+    private val knownVersions = mutableMapOf<String, Long>()
+
+    /** Whether the next read of the open game was prompted by a game-updated hint, so may play a cue. */
+    private var audibleReadWanted = false
 
     /** Finished local games, newest first (`M21.3`). */
     var pastLocalGames: PastLocalGamesUiState by mutableStateOf(PastLocalGamesUiState())
@@ -427,15 +456,20 @@ class ChessAppViewModel(
      * one and may therefore be a move behind. Asking for a *different* game supersedes the
      * read in flight outright: its answer is about a game nobody is looking at any more.
      */
-    fun loadGame(gameId: String) {
+    fun loadGame(
+        gameId: String,
+        audible: Boolean = false,
+    ) {
         if (gameJob?.isActive == true) {
             if (loadingGameId == gameId) {
                 reloadWanted = true
+                if (audible) audibleReadWanted = true
                 return
             }
 
             gameJob?.cancel()
         }
+        audibleReadWanted = audible
 
         readingGame(gameId, waking = false)
 
@@ -444,6 +478,9 @@ class ChessAppViewModel(
             viewModelScope.launch {
                 do {
                     reloadWanted = false
+                    // Only a read a game-updated hint asked for may play a cue (`M23.7`).
+                    val audible = audibleReadWanted
+                    audibleReadWanted = false
                     readingGame(gameId, waking = false)
 
                     try {
@@ -456,7 +493,7 @@ class ChessAppViewModel(
                             waitingForServer(onWaking = { readingGame(gameId, waking = true) }) {
                                 dependencies.chessApi.game(gameId)
                             }
-                        show(view, refreshLanded = true)
+                        show(view, refreshLanded = true, audible = audible)
                     } catch (refused: ChessApiException) {
                         val drawn = (game as? OnlineGameState.Ready)?.game?.takeIf { it.gameId == gameId }
                         if (refused.status == OnlineGame.NOT_FOUND && drawn != null) {
@@ -626,6 +663,49 @@ class ChessAppViewModel(
     }
 
     /**
+     * Plays [cue], when there is one, the app is in the foreground and either switch is on
+     * (`M23.7`). Nothing is ever played later for what arrived in the background: the state it
+     * brought is simply known by the time the player is back.
+     */
+    private fun cue(cue: Cue?) {
+        if (cue == null || leftTheScreen) return
+        if (!feedbackSettings.sound && !feedbackSettings.haptics) return
+        dependencies.feedbackOutput.play(cue, feedbackSettings.sound, feedbackSettings.haptics)
+    }
+
+    /** Notes that [game] is known at its version, whether or not it played a cue. */
+    private fun know(game: GameViewDto) {
+        knownVersions[game.gameId] = maxOf(knownVersions[game.gameId] ?: Long.MIN_VALUE, game.version)
+    }
+
+    /**
+     * A game-updated hint for a game not on screen (`D109`, amended 2026-12-17, rule 5): the game
+     * is read once, with no server or contract change, and compared with its dashboard entry as it
+     * was before the refresh the hint also triggers. A game not on the dashboard before is only
+     * noted. Nothing is read when both switches are off or the app is in the background, and a
+     * read that fails or finds the game gone (`404`) is silent.
+     */
+    private fun hearOffScreen(
+        gameId: String,
+        known: DashboardEntryDto?,
+    ) {
+        if (leftTheScreen || (!feedbackSettings.sound && !feedbackSettings.haptics)) return
+        viewModelScope.launch {
+            val now =
+                try {
+                    dependencies.chessApi.game(gameId)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (failed: Exception) {
+                    return@launch
+                }
+            val heard = knownVersions[gameId]
+            if (known != null && (heard == null || now.version > heard)) cue(Cues.fromDashboard(known, now))
+            know(now)
+        }
+    }
+
+    /**
      * Brings the app up to date when the player comes back to it (`M17.10`, `D075`).
      *
      * A socket that looks open when the app returns may have died while it was away. On
@@ -693,9 +773,12 @@ class ChessAppViewModel(
 
             RealtimeMessageDto.GAME_UPDATED -> {
                 if (message.gameId != null && message.gameId == shownGameId) {
-                    loadGame(message.gameId)
+                    loadGame(message.gameId, audible = true)
                 } else {
+                    // The entry as it was before the refresh this hint triggers (`M23.7`).
+                    val known = message.gameId?.let { id -> dashboard.entries.firstOrNull { it.gameId == id } }
                     loadDashboard()
+                    message.gameId?.let { hearOffScreen(it, known) }
                 }
             }
 
@@ -1006,6 +1089,11 @@ class ChessAppViewModel(
 
                 val current = (game as? OnlineGameState.Ready)?.takeIf { it.game.gameId == decidedAt.gameId } ?: return@launch
                 val newer = reloaded?.takeIf { it.version >= current.game.version } ?: current.game
+                // This read is the leave's answer: a started game it ended plays the game-end cue
+                // once, and the hint for the same version that follows is silent (`D109`).
+                val heard = knownVersions[newer.gameId]
+                if (heard == null || newer.version > heard) cue(Cues.online(current.game, newer))
+                know(newer)
                 game =
                     current.copy(
                         game = newer,
@@ -1073,9 +1161,10 @@ class ChessAppViewModel(
         moveJob =
             viewModelScope.launch {
                 try {
-                    show(command(dependencies.chessApi, decidedAt))
+                    show(command(dependencies.chessApi, decidedAt), audible = true)
                 } catch (refused: ChessCommandRefusedException) {
-                    show(refused.game ?: decidedAt, OnlineGame.messageFor(refused))
+                    // A refusal that brings a newer game is an answer too (`M23.7`).
+                    show(refused.game ?: decidedAt, OnlineGame.messageFor(refused), audible = true)
                 } catch (refused: ChessApiException) {
                     show(decidedAt, OnlineGame.messageFor(refused))
                 } catch (cancelled: CancellationException) {
@@ -1111,8 +1200,16 @@ class ChessAppViewModel(
         view: GameViewDto,
         message: String? = null,
         refreshLanded: Boolean = false,
+        audible: Boolean = false,
     ) {
         val showing = (game as? OnlineGameState.Ready)?.takeIf { it.game.gameId == view.gameId }
+
+        // A command's answer or a hinted read plays what it brought that the screen did not know
+        // (`M23.7`); opening a game, a refresh and reconnecting are silent, though they too make
+        // the state known. A version already known plays nothing, so a move heard twice plays once.
+        val heard = knownVersions[view.gameId]
+        if (audible && showing != null && (heard == null || view.version > heard)) cue(Cues.online(showing.game, view))
+        know(view)
 
         // A refresh still on its way keeps saying so when a command's answer lands first; only
         // the refresh's own answer ends it (`M21.15`). Anything else in doubt is settled by
@@ -1940,6 +2037,7 @@ class ChessAppViewModel(
         localGame = state
         val id = localGameId
         if (before.loading || id == null) return
+        cue(Cues.local(before.boardState.game, state.boardState.game, Cues::passAndPlayEnding))
         localGames.save(id, before.boardState.game, state.boardState.game) {
             viewModelScope.launch {
                 if (navigation.current == Destination.LocalGame) showLocalGame { localGames.resume() }

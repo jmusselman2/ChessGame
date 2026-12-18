@@ -159,7 +159,7 @@ class ThemePreviewUiTest {
     }
 
     @Test
-    fun everyOptionCanBeReachedInEveryShapeOfWindow() {
+    fun everyOptionAndSwitchCanBeReachedInEveryShapeOfWindow() {
         var viewport by mutableStateOf(PIXEL_7_PORTRAIT)
         var fontScale by mutableStateOf(1f)
         composeRule.setContent { InViewport(viewport, fontScale) { App(ThemePreset.CLOCKWORK_KINGDOM) } }
@@ -182,7 +182,9 @@ class ThemePreviewUiTest {
                 }
                 composeRule.waitForIdle()
                 val outer = composeRule.boundsOf(VIEWPORT_TAG)
-                val tags = ThemePreset.AVAILABLE.map { SettingsSections.themeTag(it) }
+                val tags =
+                    ThemePreset.AVAILABLE.map { SettingsSections.themeTag(it) } +
+                        listOf(SettingsSections.SOUND, SettingsSections.HAPTICS).map { SettingsSections.switchTag(it) }
                 tags.forEach { tag ->
                     val node =
                         composeRule

@@ -128,6 +128,11 @@ class TurnSectionsRefreshTest {
             play(viewModel)
 
             viewModel.back()
+            // With either feedback switch on, a hint for a game off screen also reads it once, to
+            // find its cue (`M23.7`, `D109` amended 2026-12-17, rule 5; `FeedbackTriggersTest`). With
+            // both off, nothing reads it: the game nobody can see is not reloaded.
+            viewModel.feedbackSettings.turnSound(false)
+            viewModel.feedbackSettings.turnHaptics(false)
             paths.clear()
             viewModel.onRealtimeMessage(RealtimeMessageDto(type = RealtimeMessageDto.GAME_UPDATED, gameId = GAME, version = version))
             advanceUntilIdle()
