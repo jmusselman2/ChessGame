@@ -269,6 +269,18 @@ The plugin is applied in `chess-app` only. Declaring it in the root build's `plu
 block, even with `apply false`, fails configuration with "Cannot find a version of
 'org.jetbrains:annotations' that satisfies the version constraints".
 
+### Theme art (`M23.6`)
+
+A preset's art is drawn by a script in `scripts/themes/` from fixed seeds, and the
+script and the files it writes are committed together: that is the art's recorded
+provenance (`D108`). Nothing is downloaded. The build uses the committed files; Python
+is needed only to draw them again:
+
+    python -I scripts/themes/generate_marble_basalt.py chess-app/app/src/main/res/drawable-nodpi
+
+It needs Python 3.11 or later with NumPy and Pillow (verified with 3.11.9, NumPy 2.4.6
+and Pillow 12.3.0), and writes the same 27 `theme_marble_*` files every time.
+
 ### Android Device Tests (instrumented)
 
 The Compose UI tests under `chess-app/app/src/androidTest` run on a device or
@@ -344,6 +356,9 @@ What they cover:
 - `ReviewControlsUiTest` checks that Review's Start, Previous, Next and End keep the same
   bounds at every ply, in one-column, two-pane and short windows at font scales 1.0 and
   2.0 (`M23.14`).
+- `ThemeUiTest` checks themes (`M23.6`): text in the app's shell takes each scheme's colour,
+  every theme says the same about every square and adds nothing a screen reader reads, and a
+  full-width board keeps its size.
 - `LocalGameRotationTest` recreates `MainActivity` with a local game in progress, then
   leaves it with Back and checks that "Local game" resumes it (`M21.2`). It deletes the
   device's local games first.

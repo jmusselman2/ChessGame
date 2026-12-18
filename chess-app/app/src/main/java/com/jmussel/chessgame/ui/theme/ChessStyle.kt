@@ -4,7 +4,10 @@ import androidx.annotation.DrawableRes
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import com.jmussel.chessgame.R
 import com.jmussel.chessgame.core.chess.Piece
+import com.jmussel.chessgame.core.chess.PieceType
+import com.jmussel.chessgame.core.chess.Side
 
 /**
  * What a preset changes about a chess board, its pieces and the app around them (`D108`):
@@ -55,10 +58,40 @@ data class ChessStyle(
                     ),
             )
 
+        val MARBLE_BASALT =
+            ChessStyle(
+                squares =
+                    SquarePaint.Textured(
+                        light = R.drawable.theme_marble_carrara,
+                        dark = R.drawable.theme_marble_green,
+                        lightTone = Color(0xFFEDEBE5),
+                        darkTone = Color(0xFF1C4A36),
+                    ),
+                pieces = PieceArt.Images(MarbleBasaltPieces::image),
+                labelOnLight = Color(0xFF1C4A36),
+                labelOnDark = Color(0xFFF1EADA),
+                // The board's own colours are white and green, so its marks are gold, red and
+                // blue, each edged so it shows on both stones.
+                marks =
+                    BoardMarks(
+                        lastMoveFill = Color(0x8CF2C94C),
+                        lastMoveCorner = Color(0xFFA77B12),
+                        check = Color(0xF0D0261E),
+                        selectedFill = Color(0x7046A5FF),
+                        selectedOutline = Color(0xFF0D47A1),
+                        destination = Color(0xE6D4AF37),
+                        destinationEdge = Color(0xFF3A2C0A),
+                    ),
+                frame = ThemeFrame.MARBLE_COLUMNS,
+                backdrop = R.drawable.theme_marble_cream,
+                bars = SystemBars(darkIcons = true, backing = MarbleBasaltColors.Green),
+            )
+
         /** The board style [preset] draws in. */
         fun of(preset: ThemePreset): ChessStyle =
             when (preset) {
                 ThemePreset.CLASSIC -> CLASSIC
+                ThemePreset.MARBLE_BASALT -> MARBLE_BASALT
             }
     }
 }
@@ -129,7 +162,82 @@ data class SystemBars(
 )
 
 /** A preset's decorative frame, drawn behind everything and never in the way (`D108`). */
-enum class ThemeFrame
+enum class ThemeFrame {
+    /** Gold columns in the side margins, with laurel at their feet. */
+    MARBLE_COLUMNS,
+}
+
+/** Six pictures of each side, one per piece type. */
+class PieceSet(
+    private val white: List<Int>,
+    private val whiteSmall: List<Int>,
+    private val black: List<Int>,
+    private val blackSmall: List<Int>,
+) {
+    init {
+        listOf(white, whiteSmall, black, blackSmall).forEach { require(it.size == ORDER.size) { "A set has six pieces" } }
+    }
+
+    fun image(
+        piece: Piece,
+        small: Boolean,
+    ): Int {
+        val pictures =
+            when {
+                piece.side == Side.WHITE && small -> whiteSmall
+                piece.side == Side.WHITE -> white
+                small -> blackSmall
+                else -> black
+            }
+        return pictures[ORDER.indexOf(piece.type)]
+    }
+
+    private companion object {
+        /** The order each list is given in: king, queen, rook, bishop, knight, pawn. */
+        val ORDER = listOf(PieceType.KING, PieceType.QUEEN, PieceType.ROOK, PieceType.BISHOP, PieceType.KNIGHT, PieceType.PAWN)
+    }
+}
+
+/** Veined Carrara ivory for White, polished basalt for Black. */
+val MarbleBasaltPieces =
+    PieceSet(
+        white =
+            listOf(
+                R.drawable.theme_marble_white_king,
+                R.drawable.theme_marble_white_queen,
+                R.drawable.theme_marble_white_rook,
+                R.drawable.theme_marble_white_bishop,
+                R.drawable.theme_marble_white_knight,
+                R.drawable.theme_marble_white_pawn,
+            ),
+        whiteSmall =
+            listOf(
+                R.drawable.theme_marble_white_king_small,
+                R.drawable.theme_marble_white_queen_small,
+                R.drawable.theme_marble_white_rook_small,
+                R.drawable.theme_marble_white_bishop_small,
+                R.drawable.theme_marble_white_knight_small,
+                R.drawable.theme_marble_white_pawn_small,
+            ),
+        black =
+            listOf(
+                R.drawable.theme_marble_black_king,
+                R.drawable.theme_marble_black_queen,
+                R.drawable.theme_marble_black_rook,
+                R.drawable.theme_marble_black_bishop,
+                R.drawable.theme_marble_black_knight,
+                R.drawable.theme_marble_black_pawn,
+            ),
+        blackSmall =
+            listOf(
+                R.drawable.theme_marble_black_king_small,
+                R.drawable.theme_marble_black_queen_small,
+                R.drawable.theme_marble_black_rook_small,
+                R.drawable.theme_marble_black_bishop_small,
+                R.drawable.theme_marble_black_knight_small,
+                R.drawable.theme_marble_black_pawn_small,
+            ),
+    )
 
 /** The board style of the theme the app is drawn in. */
 val LocalChessStyle = staticCompositionLocalOf { ChessStyle.CLASSIC }

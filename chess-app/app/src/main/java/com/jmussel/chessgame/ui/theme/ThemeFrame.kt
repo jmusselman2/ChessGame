@@ -18,14 +18,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.ImageShader
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
@@ -155,8 +159,7 @@ private fun DrawScope.frameStrips(
             if (bottom - top < MIN_SEGMENT.dp.toPx()) return@forEach
             val ornaments = roomy && bottom >= size.height - 1f
             when (frame) {
-                // No preset has a frame yet. Each one that does draws its strip here.
-                else -> Unit
+                ThemeFrame.MARBLE_COLUMNS -> column(left, shaft, top, bottom, ornaments)
             }
         }
     }
@@ -179,3 +182,88 @@ private fun DrawScope.segments(
     if (top < height) result += top to height
     return result
 }
+
+private val GoldShaft =
+    listOf(MarbleBasaltColors.GoldDark, MarbleBasaltColors.GoldLight, MarbleBasaltColors.Gold, MarbleBasaltColors.GoldDark)
+
+/** One column from [top] to [bottom]: a fluted shaft, a capital, a base, and laurel when [withLaurel]. */
+private fun DrawScope.column(
+    left: Float,
+    width: Float,
+    top: Float,
+    bottom: Float,
+    withLaurel: Boolean,
+) {
+    val capital = 9.dp.toPx()
+    val wide = 4.dp.toPx()
+    drawRect(
+        brush = Brush.horizontalGradient(GoldShaft, startX = left, endX = left + width),
+        topLeft = Offset(left, top + capital),
+        size = Size(width, bottom - top - 2 * capital),
+    )
+    // Fluting, and the polish down the lit side.
+    val flute = MarbleBasaltColors.GoldDark.copy(alpha = 0.6f)
+    listOf(0.3f, 0.7f).forEach { at ->
+        drawLine(flute, Offset(left + width * at, top + capital), Offset(left + width * at, bottom - capital), strokeWidth = 0.7.dp.toPx())
+    }
+    drawLine(
+        Color.White.copy(alpha = 0.45f),
+        Offset(left + width * 0.18f, top + capital),
+        Offset(left + width * 0.18f, bottom - capital),
+        strokeWidth = 0.8.dp.toPx(),
+    )
+    // A capital and a base: a moulded block, the capital with a volute either side.
+    listOf(top to top + capital, bottom - capital to bottom).forEachIndexed { index, (blockTop, blockBottom) ->
+        drawRoundRect(
+            brush =
+                Brush.verticalGradient(
+                    listOf(MarbleBasaltColors.GoldLight, MarbleBasaltColors.Gold, MarbleBasaltColors.GoldDark),
+                    blockTop,
+                    blockBottom,
+                ),
+            topLeft = Offset(left - wide / 2, blockTop),
+            size = Size(width + wide, blockBottom - blockTop),
+            cornerRadius = CornerRadius(1.5.dp.toPx()),
+        )
+        drawLine(
+            MarbleBasaltColors.GoldDark,
+            Offset(left - wide / 2, (blockTop + blockBottom) / 2),
+            Offset(left + width + wide / 2, (blockTop + blockBottom) / 2),
+            strokeWidth = 0.7.dp.toPx(),
+        )
+        if (index == 0) {
+            val radius = 1.6.dp.toPx()
+            listOf(left - wide / 2 + radius, left + width + wide / 2 - radius).forEach { x ->
+                drawCircle(MarbleBasaltColors.GoldLight, radius, Offset(x, blockBottom - radius))
+                drawCircle(MarbleBasaltColors.GoldDark, radius * 0.45f, Offset(x, blockBottom - radius))
+            }
+        }
+    }
+    if (withLaurel) laurel(left + width / 2, bottom - capital)
+}
+
+private val Leaf = Color(0xFF5E7A44)
+private val LeafLight = Color(0xFF8DA66A)
+
+/** A few olive leaves climbing the foot of a column, inside its margin. */
+private fun DrawScope.laurel(
+    centre: Float,
+    foot: Float,
+) {
+    // Kept within 12 dp of the screen's edge, clear of text that starts at 16 dp.
+    val leaf = Size(6.dp.toPx(), 2.6.dp.toPx())
+    repeat(LAUREL_LEAVES) { index ->
+        val y = foot - (index + 1) * 9.dp.toPx()
+        val side = if (index % 2 == 0) -1f else 1f
+        val at = Offset(centre + side * 2.6.dp.toPx(), y)
+        rotate(degrees = side * -35f, pivot = at) {
+            drawOval(
+                brush = Brush.verticalGradient(listOf(LeafLight, Leaf), at.y - leaf.height / 2, at.y + leaf.height / 2),
+                topLeft = Offset(at.x - leaf.width / 2, at.y - leaf.height / 2),
+                size = leaf,
+            )
+        }
+    }
+}
+
+private const val LAUREL_LEAVES = 5

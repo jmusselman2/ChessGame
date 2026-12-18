@@ -13,6 +13,7 @@ enum class ThemePreset(
 ) {
     /** Today's app, unchanged: dynamic colour, the system's light or dark mode, the font's pieces. */
     CLASSIC("classic", "Classic"),
+    MARBLE_BASALT("marble_basalt", "Marble & Basalt"),
     ;
 
     companion object {
