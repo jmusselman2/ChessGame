@@ -13,7 +13,11 @@ enum class ThemePreset(
 ) {
     /** Today's app, unchanged: dynamic colour, the system's light or dark mode, the font's pieces. */
     CLASSIC("classic", "Classic"),
+    NEON_HOLOGRAM("neon_hologram", "Neon Hologram"),
+    STAINED_GLASS("stained_glass", "Stained Glass"),
+    ILLUMINATED_MANUSCRIPT("illuminated_manuscript", "Illuminated Manuscript"),
     MARBLE_BASALT("marble_basalt", "Marble & Basalt"),
+    CLOCKWORK_KINGDOM("clockwork_kingdom", "Clockwork Kingdom"),
     ;
 
     companion object {

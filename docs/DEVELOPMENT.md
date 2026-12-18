@@ -277,9 +277,13 @@ provenance (`D108`). Nothing is downloaded. The build uses the committed files; 
 is needed only to draw them again:
 
     python -I scripts/themes/generate_marble_basalt.py chess-app/app/src/main/res/drawable-nodpi
+    python -I scripts/themes/generate_presets.py chess-app/app/src/main/res/drawable-nodpi
 
-It needs Python 3.11 or later with NumPy and Pillow (verified with 3.11.9, NumPy 2.4.6
-and Pillow 12.3.0), and writes the same 27 `theme_marble_*` files every time.
+They need Python 3.11 or later with NumPy and Pillow (verified with 3.11.9, NumPy 2.4.6
+and Pillow 12.3.0). The first writes the same 27 `theme_marble_*` files every time; the
+second, which reuses the first's piece shapes and noise, the same 108 files for Neon
+Hologram, Stained Glass, Illuminated Manuscript and Clockwork Kingdom
+(`theme_neon_*`, `theme_glass_*`, `theme_manuscript_*`, `theme_clockwork_*`).
 
 ### Android Device Tests (instrumented)
 

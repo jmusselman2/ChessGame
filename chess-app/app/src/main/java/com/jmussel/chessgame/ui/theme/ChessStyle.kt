@@ -87,11 +87,142 @@ data class ChessStyle(
                 bars = SystemBars(darkIcons = true, backing = MarbleBasaltColors.Green),
             )
 
+        val NEON_HOLOGRAM =
+            ChessStyle(
+                squares =
+                    SquarePaint.Textured(
+                        light = R.drawable.theme_neon_light,
+                        dark = R.drawable.theme_neon_dark,
+                        lightTone = Color(0xFF104654),
+                        darkTone = Color(0xFF081E2A),
+                    ),
+                pieces = PieceArt.Images(NeonHologramPieces::image),
+                labelOnLight = Color(0xFF9FF6FF),
+                labelOnDark = Color(0xFF5FD8EC),
+                // Cyan and magenta are the pieces' own colours, so the last move is a pale cyan
+                // wash, a destination is white, selection is amber and check is red.
+                marks =
+                    BoardMarks(
+                        lastMoveFill = Color(0x5540F0FF),
+                        lastMoveCorner = Color(0xFF9FF6FF),
+                        check = Color(0xF0FF3048),
+                        selectedFill = Color(0x55FFB300),
+                        selectedOutline = Color(0xFFFFC233),
+                        destination = Color(0xE6FFFFFF),
+                        destinationEdge = Color(0xFF06202A),
+                    ),
+                squareBorder = SquareBorder(color = Color(0xB33EE8FF), widthShare = 0.025f),
+                frame = ThemeFrame.NEON_LINES,
+                backdrop = R.drawable.theme_neon_backdrop,
+                bars = SystemBars(darkIcons = false, backing = NeonHologramColors.Night),
+                promotionButton = Color(0xFF14213A),
+            )
+
+        val STAINED_GLASS =
+            ChessStyle(
+                squares =
+                    SquarePaint.Textured(
+                        light = R.drawable.theme_glass_light,
+                        dark = R.drawable.theme_glass_dark,
+                        lightTone = Color(0xFFECDEAA),
+                        darkTone = Color(0xFF2254B0),
+                    ),
+                pieces = PieceArt.Images(StainedGlassPieces::image),
+                labelOnLight = Color(0xFF1F3F8C),
+                labelOnDark = Color(0xFFF4E8B8),
+                // The last move is golden yellow with an inset border on both squares, so the
+                // glass cannot swallow it (`D108`); selection is green, off the glass's palette.
+                marks =
+                    BoardMarks(
+                        lastMoveFill = Color(0xB3F5C842),
+                        lastMoveCorner = Color(0xFFB8860B),
+                        lastMoveBorder = Color(0xFF7A5200),
+                        check = Color(0xF0E0202A),
+                        selectedFill = Color(0x6600C2A8),
+                        selectedOutline = Color(0xFF00A38D),
+                        destination = Color(0xE6FFFFFF),
+                        destinationEdge = Color(0xFF1A1816),
+                    ),
+                squareBorder = SquareBorder(color = Color(0xFF1E1C1A), widthShare = 0.06f),
+                frame = ThemeFrame.LEADED_PANES,
+                backdrop = R.drawable.theme_glass_backdrop,
+                bars = SystemBars(darkIcons = false, backing = StainedGlassColors.Night),
+                promotionButton = StainedGlassColors.Cobalt,
+            )
+
+        val ILLUMINATED_MANUSCRIPT =
+            ChessStyle(
+                squares =
+                    SquarePaint.Textured(
+                        light = R.drawable.theme_manuscript_light,
+                        dark = R.drawable.theme_manuscript_dark,
+                        lightTone = Color(0xFFF0E2C0),
+                        darkTone = Color(0xFF688EC6),
+                    ),
+                pieces = PieceArt.Images(IlluminatedManuscriptPieces::image),
+                labelOnLight = Color(0xFF1F3F94),
+                // Ink, not vellum: the pale lapis squares need a dark label to read.
+                labelOnDark = Color(0xFF14204A),
+                // Golden yellow with an inset border for the last move (`D108`), ink dots edged
+                // in gold for destinations, green for selection.
+                marks =
+                    BoardMarks(
+                        lastMoveFill = Color(0xB3F2C230),
+                        lastMoveCorner = Color(0xFF9A6B00),
+                        lastMoveBorder = Color(0xFF6E4A00),
+                        check = Color(0xF0C0201A),
+                        selectedFill = Color(0x662E7D32),
+                        selectedOutline = Color(0xFF1B5E20),
+                        destination = Color(0xD92B1D12),
+                        destinationEdge = Color(0xFFD6AC40),
+                    ),
+                squareBorder = SquareBorder(color = Color(0x802B1D12), widthShare = 0.015f),
+                frame = ThemeFrame.ILLUMINATED_VINES,
+                backdrop = R.drawable.theme_manuscript_backdrop,
+                bars = SystemBars(darkIcons = true, backing = IlluminatedManuscriptColors.Lapis),
+                promotionButton = Color(0xFFE4D5B3),
+            )
+
+        val CLOCKWORK_KINGDOM =
+            ChessStyle(
+                squares =
+                    SquarePaint.Textured(
+                        light = R.drawable.theme_clockwork_light,
+                        dark = R.drawable.theme_clockwork_dark,
+                        lightTone = Color(0xFFCEA860),
+                        darkTone = Color(0xFF4E3420),
+                    ),
+                pieces = PieceArt.Images(ClockworkKingdomPieces::image),
+                labelOnLight = Color(0xFF3A2614),
+                labelOnDark = Color(0xFFE8C77A),
+                // Golden yellow with an inset border for the last move (`D108`), silver dots,
+                // sky-blue selection: none of them the brass's own colour.
+                marks =
+                    BoardMarks(
+                        lastMoveFill = Color(0xB3FFD54F),
+                        lastMoveCorner = Color(0xFFB8860B),
+                        lastMoveBorder = Color(0xFF7A5200),
+                        check = Color(0xF0E0302A),
+                        selectedFill = Color(0x6640C4FF),
+                        selectedOutline = Color(0xFF40C4FF),
+                        destination = Color(0xE6E8E8F0),
+                        destinationEdge = Color(0xFF14100A),
+                    ),
+                frame = ThemeFrame.CLOCKWORK_GEARS,
+                backdrop = R.drawable.theme_clockwork_backdrop,
+                bars = SystemBars(darkIcons = false, backing = ClockworkKingdomColors.Night),
+                promotionButton = Color(0xFF2A313C),
+            )
+
         /** The board style [preset] draws in. */
         fun of(preset: ThemePreset): ChessStyle =
             when (preset) {
                 ThemePreset.CLASSIC -> CLASSIC
+                ThemePreset.NEON_HOLOGRAM -> NEON_HOLOGRAM
+                ThemePreset.STAINED_GLASS -> STAINED_GLASS
+                ThemePreset.ILLUMINATED_MANUSCRIPT -> ILLUMINATED_MANUSCRIPT
                 ThemePreset.MARBLE_BASALT -> MARBLE_BASALT
+                ThemePreset.CLOCKWORK_KINGDOM -> CLOCKWORK_KINGDOM
             }
     }
 }
@@ -165,6 +296,18 @@ data class SystemBars(
 enum class ThemeFrame {
     /** Gold columns in the side margins, with laurel at their feet. */
     MARBLE_COLUMNS,
+
+    /** Glowing cyan circuit lines with magenta nodes. */
+    NEON_LINES,
+
+    /** A strip of coloured glass panes set in lead. */
+    LEADED_PANES,
+
+    /** A gilded vine with lapis and vermilion leaves. */
+    ILLUMINATED_VINES,
+
+    /** Riveted brass rails ending in gears. */
+    CLOCKWORK_GEARS,
 }
 
 /** Six pictures of each side, one per piece type. */
@@ -236,6 +379,170 @@ val MarbleBasaltPieces =
                 R.drawable.theme_marble_black_bishop_small,
                 R.drawable.theme_marble_black_knight_small,
                 R.drawable.theme_marble_black_pawn_small,
+            ),
+    )
+
+/** Glowing wireframes: cyan for White, magenta for Black. */
+val NeonHologramPieces =
+    PieceSet(
+        white =
+            listOf(
+                R.drawable.theme_neon_white_king,
+                R.drawable.theme_neon_white_queen,
+                R.drawable.theme_neon_white_rook,
+                R.drawable.theme_neon_white_bishop,
+                R.drawable.theme_neon_white_knight,
+                R.drawable.theme_neon_white_pawn,
+            ),
+        whiteSmall =
+            listOf(
+                R.drawable.theme_neon_white_king_small,
+                R.drawable.theme_neon_white_queen_small,
+                R.drawable.theme_neon_white_rook_small,
+                R.drawable.theme_neon_white_bishop_small,
+                R.drawable.theme_neon_white_knight_small,
+                R.drawable.theme_neon_white_pawn_small,
+            ),
+        black =
+            listOf(
+                R.drawable.theme_neon_black_king,
+                R.drawable.theme_neon_black_queen,
+                R.drawable.theme_neon_black_rook,
+                R.drawable.theme_neon_black_bishop,
+                R.drawable.theme_neon_black_knight,
+                R.drawable.theme_neon_black_pawn,
+            ),
+        blackSmall =
+            listOf(
+                R.drawable.theme_neon_black_king_small,
+                R.drawable.theme_neon_black_queen_small,
+                R.drawable.theme_neon_black_rook_small,
+                R.drawable.theme_neon_black_bishop_small,
+                R.drawable.theme_neon_black_knight_small,
+                R.drawable.theme_neon_black_pawn_small,
+            ),
+    )
+
+/** Leaded glass: pale ice for White, ruby for Black. */
+val StainedGlassPieces =
+    PieceSet(
+        white =
+            listOf(
+                R.drawable.theme_glass_white_king,
+                R.drawable.theme_glass_white_queen,
+                R.drawable.theme_glass_white_rook,
+                R.drawable.theme_glass_white_bishop,
+                R.drawable.theme_glass_white_knight,
+                R.drawable.theme_glass_white_pawn,
+            ),
+        whiteSmall =
+            listOf(
+                R.drawable.theme_glass_white_king_small,
+                R.drawable.theme_glass_white_queen_small,
+                R.drawable.theme_glass_white_rook_small,
+                R.drawable.theme_glass_white_bishop_small,
+                R.drawable.theme_glass_white_knight_small,
+                R.drawable.theme_glass_white_pawn_small,
+            ),
+        black =
+            listOf(
+                R.drawable.theme_glass_black_king,
+                R.drawable.theme_glass_black_queen,
+                R.drawable.theme_glass_black_rook,
+                R.drawable.theme_glass_black_bishop,
+                R.drawable.theme_glass_black_knight,
+                R.drawable.theme_glass_black_pawn,
+            ),
+        blackSmall =
+            listOf(
+                R.drawable.theme_glass_black_king_small,
+                R.drawable.theme_glass_black_queen_small,
+                R.drawable.theme_glass_black_rook_small,
+                R.drawable.theme_glass_black_bishop_small,
+                R.drawable.theme_glass_black_knight_small,
+                R.drawable.theme_glass_black_pawn_small,
+            ),
+    )
+
+/** Painted in a manuscript: lapis for White, vermilion for Black, both gilded. */
+val IlluminatedManuscriptPieces =
+    PieceSet(
+        white =
+            listOf(
+                R.drawable.theme_manuscript_white_king,
+                R.drawable.theme_manuscript_white_queen,
+                R.drawable.theme_manuscript_white_rook,
+                R.drawable.theme_manuscript_white_bishop,
+                R.drawable.theme_manuscript_white_knight,
+                R.drawable.theme_manuscript_white_pawn,
+            ),
+        whiteSmall =
+            listOf(
+                R.drawable.theme_manuscript_white_king_small,
+                R.drawable.theme_manuscript_white_queen_small,
+                R.drawable.theme_manuscript_white_rook_small,
+                R.drawable.theme_manuscript_white_bishop_small,
+                R.drawable.theme_manuscript_white_knight_small,
+                R.drawable.theme_manuscript_white_pawn_small,
+            ),
+        black =
+            listOf(
+                R.drawable.theme_manuscript_black_king,
+                R.drawable.theme_manuscript_black_queen,
+                R.drawable.theme_manuscript_black_rook,
+                R.drawable.theme_manuscript_black_bishop,
+                R.drawable.theme_manuscript_black_knight,
+                R.drawable.theme_manuscript_black_pawn,
+            ),
+        blackSmall =
+            listOf(
+                R.drawable.theme_manuscript_black_king_small,
+                R.drawable.theme_manuscript_black_queen_small,
+                R.drawable.theme_manuscript_black_rook_small,
+                R.drawable.theme_manuscript_black_bishop_small,
+                R.drawable.theme_manuscript_black_knight_small,
+                R.drawable.theme_manuscript_black_pawn_small,
+            ),
+    )
+
+/** Machined metal: brushed brass for White, brass-trimmed gunmetal for Black. */
+val ClockworkKingdomPieces =
+    PieceSet(
+        white =
+            listOf(
+                R.drawable.theme_clockwork_white_king,
+                R.drawable.theme_clockwork_white_queen,
+                R.drawable.theme_clockwork_white_rook,
+                R.drawable.theme_clockwork_white_bishop,
+                R.drawable.theme_clockwork_white_knight,
+                R.drawable.theme_clockwork_white_pawn,
+            ),
+        whiteSmall =
+            listOf(
+                R.drawable.theme_clockwork_white_king_small,
+                R.drawable.theme_clockwork_white_queen_small,
+                R.drawable.theme_clockwork_white_rook_small,
+                R.drawable.theme_clockwork_white_bishop_small,
+                R.drawable.theme_clockwork_white_knight_small,
+                R.drawable.theme_clockwork_white_pawn_small,
+            ),
+        black =
+            listOf(
+                R.drawable.theme_clockwork_black_king,
+                R.drawable.theme_clockwork_black_queen,
+                R.drawable.theme_clockwork_black_rook,
+                R.drawable.theme_clockwork_black_bishop,
+                R.drawable.theme_clockwork_black_knight,
+                R.drawable.theme_clockwork_black_pawn,
+            ),
+        blackSmall =
+            listOf(
+                R.drawable.theme_clockwork_black_king_small,
+                R.drawable.theme_clockwork_black_queen_small,
+                R.drawable.theme_clockwork_black_rook_small,
+                R.drawable.theme_clockwork_black_bishop_small,
+                R.drawable.theme_clockwork_black_knight_small,
+                R.drawable.theme_clockwork_black_pawn_small,
             ),
     )
 

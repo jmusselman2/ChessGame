@@ -11,8 +11,16 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** What each preset draws (`D108`). */
+/** The six presets, their order and what each one draws (`D108`). */
 class ThemePresetTest {
+    @Test
+    fun theSixPresetsComeInTheDecidedOrder() {
+        assertEquals(
+            listOf("Classic", "Neon Hologram", "Stained Glass", "Illuminated Manuscript", "Marble & Basalt", "Clockwork Kingdom"),
+            ThemePreset.entries.map { it.title },
+        )
+    }
+
     @Test
     fun classicsBoardIsTheBoardFromBeforeThemes() {
         val classic = ChessStyle.of(ThemePreset.CLASSIC)
@@ -60,6 +68,27 @@ class ThemePresetTest {
                 }.toSet()
                 .size,
         )
+    }
+
+    @Test
+    fun promotionChoicesUseAFillTheirPiecesStandOutOn() {
+        // The theme's own button colour would hide Neon's cyan, Clockwork's brass and the
+        // Manuscript's lapis; Marble & Basalt's green already shows its pieces (approved in stage (a)).
+        listOf(ThemePreset.NEON_HOLOGRAM, ThemePreset.STAINED_GLASS, ThemePreset.ILLUMINATED_MANUSCRIPT, ThemePreset.CLOCKWORK_KINGDOM)
+            .forEach { assertNotNull(it.title, ChessStyle.of(it).promotionButton) }
+        assertNull(ChessStyle.of(ThemePreset.MARBLE_BASALT).promotionButton)
+        assertNull(ChessStyle.of(ThemePreset.CLASSIC).promotionButton)
+    }
+
+    @Test
+    fun theDecoratedBoardsGiveTheLastMoveAGoldenFillAndAnInsetBorder() {
+        // `D108`: Stained Glass, Illuminated Manuscript and Clockwork Kingdom.
+        listOf(ThemePreset.STAINED_GLASS, ThemePreset.ILLUMINATED_MANUSCRIPT, ThemePreset.CLOCKWORK_KINGDOM).forEach { preset ->
+            val marks = ChessStyle.of(preset).marks
+            assertNotNull("$preset border", marks.lastMoveBorder)
+            val fill = marks.lastMoveFill
+            assertTrue("$preset fill is golden yellow", fill.red > 0.9f && fill.green > 0.7f && fill.blue < 0.35f && fill.alpha >= 0.6f)
+        }
     }
 
     private fun Color.toArgbInt(): Int = toArgb()

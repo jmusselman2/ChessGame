@@ -146,8 +146,8 @@ Endpoints: `/health`, `/me`, `/username`, `/users`, `/friends`, `/profiles/{user
   owns it, and its `back()` returns from New game's questions to the game.
   `ComputerGameScreen` draws it with the local game's board and prompts.
 - `ui/localhistory/` — Past local games: the list.
-- `ui/theme/` — themes (`M23.6`, `D108`). `ThemePreset` lists the presets, so far
-  Classic and Marble & Basalt. `ChessGameTheme(preset)` provides the colour scheme and `LocalChessStyle`:
+- `ui/theme/` — themes (`M23.6`, `D108`). `ThemePreset` lists the six
+  presets. `ChessGameTheme(preset)` provides the colour scheme and `LocalChessStyle`:
   squares, an optional line round each square, piece art, coordinate and mark colours,
   frame, backdrop and system bars.
   `ChessStyle.CLASSIC` holds the board's values from before themes, and Classic still
@@ -157,8 +157,8 @@ Endpoints: `/health`, `/me`, `/username`, `/users`, `/friends`, `/profiles/{user
   scheme's `onBackground` even when transparent) and the frame in the side margins;
   content that reaches into a margin marks itself `frameKeepOut()`, as `GameLayout`'s board
   and captured rows do, and the frame stops there. The art comes from
-  `scripts/themes/generate_marble_basalt.py`, committed with its output in
-  `res/drawable-nodpi/theme_marble_*`.
+  `scripts/themes/generate_marble_basalt.py` and `generate_presets.py`, committed with
+  their output in `res/drawable-nodpi/theme_*`.
 - `ui/review/` — the read-only ply-by-ply review every finished game shares (`M22.10`):
   `GameReview`, which `GameReviews.ofLocal` builds from a local game's stored positions
   and `GameReviews.ofOnline` from the server's `GET /games/{id}/review` projection, and
