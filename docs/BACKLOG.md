@@ -1400,6 +1400,8 @@ and each arrival of files is added here in order, one line each with its date.
   Fire HD 8, in portrait and landscape, and the 411 × 914 dp portrait. Waiting for the
   owner to approve or reject the pilot art. Stage (b) starts only after an approval
   recorded below.
+- 2026-12-18 — Approval: the owner approved the Marble & Basalt pilot. `M23.6` resumes
+  with stage (b).
 
 ---
 
