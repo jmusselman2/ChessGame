@@ -1364,8 +1364,9 @@ and finish. Two differences, stated rather than lowered silently:
   The Pixel 7 was not attached; its screenshots, including the 411 × 914 dp portrait, are
   still to come.
 - Device settings changed and restored on the Fire HD 8: `accelerometer_rotation` (1) and
-  `user_rotation` (0) for landscape, both restored; `stay_on_while_plugged_in` (0) during the
-  run.
+  `user_rotation` (0) for landscape, both restored; `stay_on_while_plugged_in` (0), set on
+  for the run and restored to 0.
+- CI: the stage (a) commit `5c7a581`, run 50256378176, green.
 - `git diff --check`: clean.
 
 ### Owner approvals
@@ -1376,6 +1377,11 @@ and each arrival of files is added here in order, one line each with its date.
 - 2026-12-18 — Start: the owner told the autopilot to start `M23.6` at once, before
   checkpoint 1's required CI run (50246270974, for `b20d95f`) had finished. This waives
   only that wait; the stage (a) stop is unchanged.
+- 2026-12-18 — Stop (missing prerequisite): stage (a) is committed and pushed with green
+  required CI (`5c7a581`, run 50256378176), and its Fire HD 8 screenshots are taken. The
+  Pixel 7 is not attached, so its portrait and landscape screenshots and the 411 × 914 dp
+  portrait cannot be taken. Waiting for the owner to attach it. When it is attached, the
+  Pixel 7 screenshots are taken and the stage (a) approval stop follows.
 
 ---
 
