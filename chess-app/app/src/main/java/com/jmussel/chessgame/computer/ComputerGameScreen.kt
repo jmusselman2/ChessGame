@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.jmussel.chessgame.ai.Difficulty
 import com.jmussel.chessgame.ui.board.BoardInteraction
+import com.jmussel.chessgame.ui.board.BoardMotion
 import com.jmussel.chessgame.ui.board.BoardRendering
 import com.jmussel.chessgame.ui.board.BoardUiState
 import com.jmussel.chessgame.ui.board.CapturedPieces
@@ -49,6 +50,8 @@ data class ComputerGameActions(
     val onKeepGame: () -> Unit = {},
     /** Opens the finished game in the past-local-game review, at its final move (`M21.16`). */
     val onReview: () -> Unit = {},
+    /** Any touch on the board: a reply waiting for the human's slide is shown at once (`D112`). */
+    val onTouch: () -> Unit = {},
 )
 
 /**
@@ -67,6 +70,8 @@ fun ComputerGameScreen(
     actions: ComputerGameActions,
     modifier: Modifier = Modifier,
     onBack: (() -> Unit)? = null,
+    /** How the board shows its latest newly occurring change (`M23.8`). */
+    motion: BoardMotion? = null,
 ) {
     if (state == null || loading || setup == ComputerSetup.ChooseDifficulty) {
         // From New game, the game is behind the choice and Back returns to it.
@@ -81,7 +86,7 @@ fun ComputerGameScreen(
         return
     }
 
-    Game(state = state, actions = actions, modifier = modifier, onBack = onBack)
+    Game(state = state, actions = actions, modifier = modifier, onBack = onBack, motion = motion)
 
     if (setup == ComputerSetup.ConfirmNewGame) NewGameConfirmation(onConfirm = actions.onConfirmNewGame, onCancel = actions.onKeepGame)
 }
@@ -106,6 +111,7 @@ private fun Game(
     actions: ComputerGameActions,
     modifier: Modifier,
     onBack: (() -> Unit)?,
+    motion: BoardMotion?,
 ) {
     val board = state.boardState
     var resigning by rememberSaveable(state.id) { mutableStateOf(false) }
@@ -141,6 +147,8 @@ private fun Game(
                 // Only the human's pieces, and only on the human's turn (`M22.12`).
                 dragDestinations = { square -> if (state.humansTurn) BoardInteraction.dragDestinations(board, square) else null },
                 onPieceDrop = { from, to -> if (state.humansTurn) actions.onUpdate(BoardInteraction.onPieceDropped(board, from, to)) },
+                motion = motion,
+                onTouch = actions.onTouch,
             )
         },
         controls = {

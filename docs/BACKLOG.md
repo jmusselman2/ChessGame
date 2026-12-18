@@ -205,7 +205,7 @@ amended and corrected 2026-12-17, `D112`, which superseded `D111`, `D113` and
 | `M23.5`  | Settings foundation and navigation        | None                          | `F35`  | `DONE`    |
 | `M23.6`  | Custom themes                             | `M23.5` foundation checkpoint | `F8`   | `DONE`    |
 | `M23.7`  | Optional sound and haptic feedback        | `M23.6`                       | `F42`  | `DONE`    |
-| `M23.8`  | Elaborate animations                      | `M23.7`                       | `F9`   | `TODO`    |
+| `M23.8`  | Elaborate animations                      | `M23.7`                       | `F9`   | `DONE`    |
 | `M23.9`  | Online Review has one Back                | `M22.10`                      | —      | `DONE`    |
 | `M23.10` | Leaving says what the leave did           | `M22.1`                       | —      | `DONE`    |
 | `M23.11` | Unchanged game keeps what its screen said | `M21.15`                      | —      | `DONE`    |
@@ -1702,6 +1702,8 @@ assertions; the new read is tested in `FeedbackTriggersTest`.
   night mode and navigation mode were not changed.
 - `git diff --check`: clean.
 
+- CI: the commit `0f0fc52`, run 50296012225, green.
+
 **Pending owner review, not claimed as passed:** hearing each of the seven sounds and feeling
 each haptic pattern.
 
@@ -1709,7 +1711,7 @@ each haptic pattern.
 
 ## M23.8 — Elaborate animations
 
-**Status:** TODO
+**Status:** DONE
 
 **Depends on:** `M23.7`. Start only after `M23.7` is DONE and its required CI is green.
 `M23.20` follows it (`D113`).
@@ -1826,6 +1828,94 @@ There is no owner-approval stop. When the automated and device checks pass, mark
 
 The Pixel 7 and Fire HD 8 builds and the one `M23` owner-review checklist come after
 `M23.20` is DONE instead (`D113`).
+
+### Completion Note — 2026-12-18
+
+`M23.8` is DONE (`D112`). New moves, captures, check, game ends, Undo, takeback and Redo
+animate on every board, in all six themes, without changing any rule, command, navigation
+result or stored state.
+
+**Built.**
+
+- *The model.* `ui/board/BoardMotion` decides, with no Android, what moves between two
+  `ChessGame`s: the slides (castling's rook included, a promoting pawn becoming its piece on
+  arrival, an undone promotion a pawn again before it slides back), what fades out (en passant
+  on the passed pawn's own square) or in, the check pulse and the end glow. The histories are
+  compared from the first ply where they differ: new moves animate only the latest; a shorter
+  history with nothing new is an Undo, every piece sliding straight back together; Redo slides
+  every restored piece together. A change it cannot follow is `null`, shown at once. A move that
+  ends the game finishes first and skips the pulse; an ending with no move glows at once.
+- *The board.* `ChessBoard` takes a `motion`. It runs only while it is fresh (two seconds),
+  while the board is still its target and while the device's animator duration scale, read as
+  each motion starts, is not 0. Slides take 200 ms, the pulse 450 ms and the glow 1 s, in a new
+  `BoardMarks.endGlow` colour per theme, distinct from the check, selection and last-move
+  marks. Newer state, any touch and leaving the screen end a motion at once, and the touch
+  still does its job; a dropped piece does not slide again. A new motion is drawn at its start
+  from the first frame that shows the new board, and the animation values are read only while
+  laying out and drawing, so its frames redraw without recomposing the squares. The moving
+  pieces are drawn in a layer kept out of the semantics tree, so a screen reader hears the new
+  position at once and nothing more. Review passes no motion.
+- *Triggers.* `ChessAppViewModel` keeps one motion per kind of game: online from the same
+  answers and hinted reads that play `M23.7`'s cues (and Redo's answer, which slides), the read
+  after the player's own Leave included, and nothing at or below a known version; pass-and-play
+  from `updateLocalGame`; the computer from `ComputerGame`'s `onChange`. Opening a game clears
+  its motion. The Sound and Haptics switches do not affect it.
+- *The computer's wait.* `ComputerGame` saves the reply at once, but while the human's slide is
+  still running it draws the reply, and plays its cue, only when the slide ends (an instant,
+  recorded reply included). A touch on the board, Undo, Redo, a new game and leaving draw it at
+  once first.
+
+**Verification.**
+
+- JVM: `BoardMotionTest` (15: a move, a capture, castling, en passant, promotion both ways, two
+  plies taken back together, Redo with its pulse, several new moves, a takeback and a different
+  move in one read for one ply and for two, the pulse, a game end with and without a final move,
+  a draw's two kings, no change, every motion new), `FeedbackTriggersTest` (16 with 4 new: the
+  own move and the opponent's arriving move, opening and a refresh moving nothing; Undo sliding
+  back silently and the own Leave's glow with its later hint not glowing again; repeated Undo
+  making one motion straight to the latest board; a move list that cannot be replayed showing at
+  once) and `ComputerFeedbackTest` (6 with 3 new: a reply ready during the slide saved at once
+  and drawn and cued when it ends; an instant recorded reply waiting and cueing once with no
+  search; a touch and a takeback ending the wait). The app's unit tests ran 947, 0 failures.
+- Device, Fire HD 8: the whole instrumented suite ran 136 tests, 0 failures, 3 skipped by their
+  own guards. A first run lost 67 tests to the screen sleeping ("No compose hierarchies found"),
+  not to the code, and passed in full with the screen kept on. `BoardMotionUiTest` (6: a motion
+  runs and ends with the squares already saying the new position, a tap and a drag ending it
+  with the tap still reaching its square, newer state ending it, a new motion drawn at its start
+  from the first frame, a board with no motion) ran again after the last change with
+  `BoardAccessibilityUiTest` (8), `MoveFeedbackUiTest` (6) and `ThemeUiTest` (8): 28 tests, 0
+  failures.
+- `.\gradlew.bat build`: green, with `TEST_DATABASE_URL` cleared for the run as before.
+- APK: 11,657,769 bytes, +60,343 over `M23.7`.
+- Physical, Pixel 7, beta-key build `0.1.18-m23.8-test` (versionCode 32), pass-and-play in
+  Clockwork Kingdom: a screen recording read frame by frame showed d2–d4 sliding over about
+  200 ms. It also showed the moved pawn on its new square for one frame before the slide began;
+  that was fixed by drawing a new motion at its start from its first frame, and Nc6 recorded
+  again showed no such frame. With the device's animations off, a move drew 3 frames against
+  65–76 with them on.
+- Physical, Fire HD 8 (API 22), the same beta build, release-signed, one move recorded per theme
+  (Re8–a8, Ra1–a7, Rxa7, Rf1–a1, Rxa1+, Nd1): every theme, Classic included, slid at about 30
+  frames a second while the screen was being recorded, frames 17–50 ms apart, so no theme
+  stutters more than the plain board. The one long frame (130 ms in Stained Glass, 95 ms in
+  Marble & Basalt) is the first after the move and did not recur with the device's animations
+  off (46 ms), so it is the new position's drawing, not the slide's. The simplification made
+  for this check is the one above: animation frames no longer recompose the board. With the
+  device's animations off, the Stained Glass queen appeared on d8 in the first frame after the
+  move, with nothing in between.
+- *Device settings,* each recorded first and read back afterwards. Pixel 7: animator,
+  transition and window animation scales 1.0 (the animator scale set to 0 and to 10 for checks
+  and back to 1.0), stay awake 0 (on for the checks), display density untouched (override 356).
+  Fire HD 8: animator scale unset (set to 0 for checks and deleted again, so unset), the frame
+  profiling property `debug.hwui.profile` empty (set for the checks and emptied again), stay
+  awake 0 (on for the checks), rotation untouched (0, auto-rotate 1).
+
+**Pending owner review, not claimed as passed:**
+
+- how each animation looks; and
+- interrupting one by a tap, a drag, Undo and an opponent's move.
+
+The Pixel 7 and Fire HD 8 builds and the one `M23` owner-review checklist come after `M23.20`
+(`D113`).
 
 ---
 

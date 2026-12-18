@@ -1,9 +1,14 @@
 package com.jmussel.chessgame.ui.board
 
+import android.content.Context
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Typeface
+import android.provider.Settings
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -23,6 +28,8 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -44,6 +51,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.imageResource
@@ -79,8 +87,12 @@ import com.jmussel.chessgame.ui.theme.ChessStyle
 import com.jmussel.chessgame.ui.theme.LocalChessStyle
 import com.jmussel.chessgame.ui.theme.PieceArt
 import com.jmussel.chessgame.ui.theme.SquarePaint
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import kotlin.math.PI
 import kotlin.math.floor
 import kotlin.math.roundToInt
+import kotlin.math.sin
 import androidx.compose.ui.graphics.Path as ComposePath
 
 /** How much of a square's width a piece glyph fills. */
@@ -136,6 +148,9 @@ const val CHESS_BOARD_TAG = "chessBoard"
 /** The test tag on a piece's glyph, inside its square's node and read by nothing that speaks. */
 const val PIECE_GLYPH_TAG = "pieceGlyph"
 
+/** The test tag on the layer a running motion draws its moving pieces in, which nothing reads. */
+const val BOARD_MOTION_TAG = "boardMotion"
+
 /** The test tag on one square of the board, e.g. `square-e4`. */
 fun squareTag(square: Square): String = "square-$square"
 
@@ -171,6 +186,12 @@ fun squareTag(square: Square): String = "square-$square"
  * board scrolling the screen, the Android convention for dragging inside scrolling content.
  * While a piece is held the board shows it under the finger, its square selected and its
  * destinations marked; none of that reaches the game until it is dropped.
+ *
+ * A [motion] shows a newly occurring change (`M23.8`, `D112`): pieces slide and fade, then the
+ * check mark pulses once and a game's end glows. It runs only while [board] is still its
+ * target, so newer state ends it, and any touch on the board or leaving the screen ends it at
+ * once without swallowing the touch. A piece just dropped does not slide again. With the
+ * device's animations off nothing moves. Screen readers hear [board] throughout.
  */
 @Composable
 fun ChessBoard(
@@ -187,8 +208,60 @@ fun ChessBoard(
     onSquareClick: ((Square) -> Unit)? = null,
     dragDestinations: (Square) -> Set<Square>? = { null },
     onPieceDrop: (from: Square, to: Square) -> Unit = { _, _ -> },
+    motion: BoardMotion? = null,
+    /** Told of any touch on the board, whatever it turns out to be. */
+    onTouch: () -> Unit = {},
 ) {
     val cellSize = side / Square.FILES
+    val currentTouch by rememberUpdatedState(onTouch)
+    val context = LocalContext.current
+    var running by remember { mutableStateOf<BoardMotion?>(null) }
+    val slide = remember { Animatable(1f) }
+    val pulse = remember { Animatable(0f) }
+    val glow = remember { Animatable(0f) }
+    var lastDrop by remember { mutableStateOf<Pair<Square, Square>?>(null) }
+    // The motion the effect below has taken up. Until it has, a new motion is drawn at its start,
+    // so the frame that first shows the new board never shows a moving piece already arrived.
+    var takenUp by remember { mutableStateOf<Long?>(null) }
+
+    // The device's setting is read as each motion starts, so changing it applies at once.
+    fun wanted(): BoardMotion? {
+        val wanted = motion?.takeIf { animationsOn(context) && it.target == board && it.isFresh() } ?: return null
+        // A dropped piece is already where it was dropped, so it does not slide there again.
+        return lastDrop?.let { (from, to) -> wanted.copy(slides = wanted.slides.filterNot { it.from == from && it.to == to }) }
+            ?: wanted
+    }
+    LaunchedEffect(motion?.id) {
+        takenUp = motion?.id
+        val shown = wanted()
+        if (shown == null) {
+            running = null
+            return@LaunchedEffect
+        }
+        lastDrop = null
+        running = shown
+        slide.snapTo(0f)
+        pulse.snapTo(0f)
+        glow.snapTo(0f)
+        if (shown.slides.isEmpty() && shown.fadeIn.isEmpty() && shown.fadeOut.isEmpty()) {
+            slide.snapTo(1f)
+        } else {
+            slide.animateTo(1f, tween(SLIDE_MILLIS, easing = FastOutSlowInEasing))
+        }
+        coroutineScope {
+            if (shown.checkPulse != null) launch { pulse.animateTo(1f, tween(PULSE_MILLIS)) }
+            if (shown.glow.isNotEmpty()) launch { glow.animateTo(1f, tween(GLOW_MILLIS)) }
+        }
+        running = null
+    }
+    // Newer state ends a motion at once: it is drawn only while the board is still its target.
+    val starting = if (motion != null && motion.id != takenUp) wanted() else null
+    val active = starting ?: running?.takeIf { it.target == board }
+    // Animation values are read only while laying out and drawing, never while composing, so a
+    // frame of a running motion redraws the board without recomposing its squares.
+    val slideDone by remember { derivedStateOf { slide.value >= 1f } }
+    val progress: () -> Float = if (starting != null) ({ 0f }) else ({ slide.value })
+    val sliding = active?.takeIf { starting != null || !slideDone }
     val style = LocalChessStyle.current
     val textures = rememberSquareTextures(style.squares)
     var drag by remember { mutableStateOf<PieceDrag?>(null) }
@@ -224,6 +297,9 @@ fun ChessBoard(
                         // Watched before the squares see it, so a drag once started can be kept
                         // from them; until then nothing is consumed and a tap or a scroll goes on.
                         val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                        // Any touch ends a motion at once and still does its own job (`D112`).
+                        running = null
+                        currentTouch()
                         val from = squareUnder(down.position) ?: return@awaitEachGesture
                         val piece = currentBoard.pieceAt(from) ?: return@awaitEachGesture
                         val destinations = currentDestinations(from) ?: return@awaitEachGesture
@@ -261,7 +337,10 @@ fun ChessBoard(
                         } finally {
                             drag = null
                         }
-                        dropped?.takeIf { it != from }?.let { currentDrop(from, it) }
+                        dropped?.takeIf { it != from }?.let {
+                            lastDrop = from to it
+                            currentDrop(from, it)
+                        }
                     }
                 },
     ) {
@@ -289,8 +368,10 @@ fun ChessBoard(
                             labels = labels,
                             feedback = BoardRendering.feedbackFor(square, shownSelection, shownDestinations, lastMove, checkedKing),
                             isUpsideDown = square.piece?.let { BoardRendering.isUpsideDown(it, orientation, faceToFace) } == true,
-                            // The held piece is drawn under the finger instead.
-                            isLifted = drag?.from == square.square,
+                            // The held piece is drawn under the finger instead, and a moving one by the motion.
+                            isLifted = drag?.from == square.square || (sliding != null && square.square in sliding.heldSquares),
+                            pulse = if (starting == null && active?.checkPulse == square.square) ({ pulse.value }) else null,
+                            glow = if (starting == null && active != null && square.square in active.glow) ({ glow.value }) else null,
                             focusOrder = rowIndex * Square.FILES + columnIndex,
                             onClick = onSquareClick?.let { click -> { click(square.square) } },
                             modifier =
@@ -301,6 +382,10 @@ fun ChessBoard(
                     }
                 }
             }
+        }
+
+        sliding?.let { shown ->
+            MotionLayer(shown, progress, cellSize, glyphSize, style.pieces, orientation, faceToFace)
         }
 
         drag?.let { held ->
@@ -349,6 +434,10 @@ private fun SquareCell(
     focusOrder: Int,
     onClick: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    /** How far through its one pulse the check mark is, read as it draws; `null` when it is not pulsing. */
+    pulse: (() -> Float)? = null,
+    /** How far through its one glow a game-end king's square is, read as it draws; `null` when it is not glowing. */
+    glow: (() -> Float)? = null,
 ) {
     Box(
         modifier =
@@ -371,6 +460,8 @@ private fun SquareCell(
                     // destination marks after them; none of those is ever hidden (`M22.11`).
                     coordinates(edgeLabels, labels, labelStyle)
                     feedback.highlights.forEach { highlight(it, style.marks) }
+                    pulse?.invoke()?.takeIf { it > 0f }?.let { checkPulse(it, style.marks.check) }
+                    glow?.invoke()?.takeIf { it > 0f }?.let { endGlow(it, style.marks.endGlow) }
                 },
         contentAlignment = Alignment.Center,
     ) {
@@ -690,3 +781,116 @@ private fun ChessBoardPreview() {
         ChessBoard(board = StandardPosition.BOARD, side = 384.dp)
     }
 }
+
+/** How long a piece takes to slide to its square, and the check pulse and end glow after it (`D112`). */
+private const val SLIDE_MILLIS = 200
+private const val PULSE_MILLIS = 450
+private const val GLOW_MILLIS = 1000
+
+/** The check mark swelling and settling once, over [progress] from 0 to 1. */
+private fun DrawScope.checkPulse(
+    progress: Float,
+    colour: Color,
+) {
+    val swell = sin(PI.toFloat() * progress)
+    drawCircle(
+        brush =
+            Brush.radialGradient(
+                listOf(colour.copy(alpha = colour.alpha * swell), Color.Transparent),
+                center = center,
+                radius =
+                    size.minDimension * 0.75f,
+            ),
+        radius = size.minDimension * 0.75f,
+    )
+}
+
+/** A king's square glowing once at a game's end, over [progress] from 0 to 1. */
+private fun DrawScope.endGlow(
+    progress: Float,
+    colour: Color,
+) {
+    val rise = sin(PI.toFloat() * progress)
+    drawRect(colour.copy(alpha = colour.alpha * rise * 0.55f))
+    drawCircle(
+        brush =
+            Brush.radialGradient(
+                listOf(colour.copy(alpha = colour.alpha * rise), Color.Transparent),
+                center = center,
+                radius =
+                    size.minDimension * 0.6f,
+            ),
+        radius = size.minDimension * 0.6f,
+    )
+}
+
+/**
+ * The pieces a motion moves, drawn above the squares: sliding ones between their squares, taken
+ * ones fading out, restored ones fading in. Nothing here takes a touch or says anything.
+ */
+@Composable
+private fun MotionLayer(
+    motion: BoardMotion,
+    /** How far the motion has run, from 0 to 1, read only as the layer lays out and draws. */
+    progress: () -> Float,
+    cellSize: Dp,
+    glyphSize: TextUnit,
+    art: PieceArt,
+    orientation: Side,
+    faceToFace: Boolean,
+) {
+    Box(modifier = Modifier.fillMaxSize().clearAndSetSemantics { this[SemanticsProperties.TestTag] = BOARD_MOTION_TAG }) {
+        @Composable
+        fun pieceAt(
+            piece: Piece,
+            from: Pair<Int, Int>,
+            to: Pair<Int, Int>,
+            alpha: (Float) -> Float,
+        ) {
+            Box(
+                modifier =
+                    Modifier
+                        .offset {
+                            val done = progress()
+                            val cell = cellSize.toPx()
+                            IntOffset(
+                                ((from.second + (to.second - from.second) * done) * cell).roundToInt(),
+                                ((from.first + (to.first - from.first) * done) * cell).roundToInt(),
+                            )
+                        }.size(cellSize)
+                        .graphicsLayer { this.alpha = alpha(progress()) },
+                contentAlignment = Alignment.Center,
+            ) {
+                PieceArtwork(piece, art, glyphSize, cellSize, BoardRendering.isUpsideDown(piece, orientation, faceToFace))
+            }
+        }
+        motion.fadeOut.forEach { (square, piece) ->
+            val at = drawnAt(square, orientation)
+            pieceAt(piece, at, at) { done -> 1f - done }
+        }
+        motion.fadeIn.forEach { (square, piece) ->
+            val at = drawnAt(square, orientation)
+            pieceAt(piece, at, at) { done -> done }
+        }
+        motion.slides.forEach { slide ->
+            pieceAt(slide.piece, drawnAt(slide.from, orientation), drawnAt(slide.to, orientation)) { 1f }
+        }
+    }
+}
+
+/** Where [square] is drawn, as (row, column) from the top left, with [orientation] at the bottom. */
+private fun drawnAt(
+    square: Square,
+    orientation: Side,
+): Pair<Int, Int> {
+    val row = if (orientation == Side.WHITE) Square.RANKS - 1 - square.rank else square.rank
+    val column = if (orientation == Side.WHITE) square.file else Square.FILES - 1 - square.file
+    return row to column
+}
+
+/**
+ * Whether the device's animations are on: with the animator duration scale at 0 every change
+ * shows at once (`D112`).
+ */
+private fun animationsOn(context: Context): Boolean =
+    Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) != 0f

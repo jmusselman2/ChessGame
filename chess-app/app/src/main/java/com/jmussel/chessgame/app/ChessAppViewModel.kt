@@ -21,9 +21,11 @@ import com.jmussel.chessgame.api.UserSummaryDto
 import com.jmussel.chessgame.api.withServerWake
 import com.jmussel.chessgame.computer.ComputerGame
 import com.jmussel.chessgame.core.chess.PieceType
+import com.jmussel.chessgame.core.chess.Side
 import com.jmussel.chessgame.core.chess.Square
 import com.jmussel.chessgame.feedback.Cue
 import com.jmussel.chessgame.feedback.Cues
+import com.jmussel.chessgame.local.LocalGameChange
 import com.jmussel.chessgame.local.LocalGameSession
 import com.jmussel.chessgame.local.StoredLocalGame
 import com.jmussel.chessgame.navigation.AppNavigation
@@ -32,6 +34,9 @@ import com.jmussel.chessgame.settings.Appearance
 import com.jmussel.chessgame.settings.FeedbackSettings
 import com.jmussel.chessgame.ui.allusers.AllUsers
 import com.jmussel.chessgame.ui.allusers.AllUsersUiState
+import com.jmussel.chessgame.ui.board.BoardMotion
+import com.jmussel.chessgame.ui.board.BoardMotions
+import com.jmussel.chessgame.ui.board.BoardRendering
 import com.jmussel.chessgame.ui.board.BoardUiState
 import com.jmussel.chessgame.ui.board.LocalGameUiState
 import com.jmussel.chessgame.ui.dashboard.DashboardMessages
@@ -175,7 +180,12 @@ class ChessAppViewModel(
             viewModelScope,
             dependencies.engineDispatcher,
             // The computer's reply is saved and, until `M23.8` animates the human's move, cued at once.
-            onChange = { before, after, human -> cue(Cues.local(before, after, Cues.computerEnding(human))) },
+            onChange = { before, after, human ->
+                computerMotion = BoardMotions.between(before, after, redo = LocalGameChange.between(before, after) == LocalGameChange.Redo)
+                cue(Cues.local(before, after, Cues.computerEnding(human)))
+            },
+            // The computer's reply waits for the human's slide to finish (`D112`).
+            humanSlideMillis = { if (dependencies.animationsOn()) HUMAN_SLIDE_MILLIS else 0L },
         )
 
     /**
@@ -197,6 +207,18 @@ class ChessAppViewModel(
      * plays nothing more (`D109`, amended 2026-12-17, rule 4).
      */
     private val knownVersions = mutableMapOf<String, Long>()
+
+    /** How the online board shows its latest newly occurring change (`M23.8`), or `null`. */
+    var onlineMotion: BoardMotion? by mutableStateOf(null)
+        private set
+
+    /** How the pass-and-play board shows its latest change. */
+    var localMotion: BoardMotion? by mutableStateOf(null)
+        private set
+
+    /** How the board against the computer shows its latest change. */
+    var computerMotion: BoardMotion? by mutableStateOf(null)
+        private set
 
     /** Whether the next read of the open game was prompted by a game-updated hint, so may play a cue. */
     private var audibleReadWanted = false
@@ -438,6 +460,8 @@ class ChessAppViewModel(
      * dashboard line and one reached after the process was recreated show the same thing.
      */
     fun openOnlineGame(gameId: String) {
+        // Opening a game never animates (`D112`).
+        onlineMotion = null
         open(Destination.OnlineGame(gameId))
         // A game seen before is still drawn until it reloads, but what its screen said then
         // was said to that visit (`M23.11`).
@@ -673,6 +697,31 @@ class ChessAppViewModel(
         dependencies.feedbackOutput.play(cue, feedbackSettings.sound, feedbackSettings.haptics)
     }
 
+    /**
+     * How an online board moves from [known] to [now] (`D112`). The games are replayed through
+     * `chess-core` for drawing only, as the move preview already is; the board landed on, and
+     * whether and how the game ended, are the server's. A history that does not replay is shown
+     * at once.
+     */
+    private fun onlineMotionFor(
+        known: GameViewDto,
+        now: GameViewDto,
+        redo: Boolean,
+    ): BoardMotion? {
+        val before = OnlineGame.replayOf(known) ?: return null
+        val after = OnlineGame.replayOf(now) ?: return null
+        val board = OnlineGame.boardFrom(now.board)
+        val ended = now.isOver && !known.isOver
+        val kings =
+            when (now.result) {
+                null -> emptyList()
+                "DRAW" -> listOf(Side.WHITE, Side.BLACK)
+                "WHITE_WINS" -> listOf(Side.WHITE)
+                else -> listOf(Side.BLACK)
+            }.mapNotNull { BoardRendering.kingSquare(board, it) }
+        return BoardMotions.between(before, after, redo = redo, glowFor = { kings }, endedNow = ended, target = board)
+    }
+
     /** Notes that [game] is known at its version, whether or not it played a cue. */
     private fun know(game: GameViewDto) {
         knownVersions[game.gameId] = maxOf(knownVersions[game.gameId] ?: Long.MIN_VALUE, game.version)
@@ -900,7 +949,7 @@ class ChessAppViewModel(
 
         game = ready.copy(selected = null, pendingPromotion = null, submitting = true, message = null)
 
-        sendCommand(ready.game) { api, decidedAt ->
+        sendCommand(ready.game, redo = true) { api, decidedAt ->
             api.redo(gameId = decidedAt.gameId, expectedVersion = decidedAt.version)
         }
     }
@@ -936,7 +985,7 @@ class ChessAppViewModel(
 
         game = ready.copy(selected = null, pendingPromotion = null, submitting = true, message = null)
 
-        sendCommand(ready.game, command)
+        sendCommand(ready.game, command = command)
     }
 
     /** Offers the opponent a draw, in one tap, when the server says this player may (`D097`). */
@@ -965,7 +1014,7 @@ class ChessAppViewModel(
 
         game = ready.copy(selected = null, pendingPromotion = null, submitting = true, message = null)
 
-        sendCommand(ready.game, command)
+        sendCommand(ready.game, command = command)
     }
 
     /**
@@ -1093,6 +1142,7 @@ class ChessAppViewModel(
                 // once, and the hint for the same version that follows is silent (`D109`).
                 val heard = knownVersions[newer.gameId]
                 if (heard == null || newer.version > heard) cue(Cues.online(current.game, newer))
+                if (newer.version > current.game.version) onlineMotion = onlineMotionFor(current.game, newer, redo = false)
                 know(newer)
                 game =
                     current.copy(
@@ -1154,6 +1204,8 @@ class ChessAppViewModel(
      */
     private fun sendCommand(
         decidedAt: GameViewDto,
+        /** Whether the command is Redo, whose restored pieces all slide together (`D112`). */
+        redo: Boolean = false,
         command: suspend (ChessApiClient, GameViewDto) -> GameViewDto,
     ) {
         if (moveJob?.isActive == true) return
@@ -1161,7 +1213,7 @@ class ChessAppViewModel(
         moveJob =
             viewModelScope.launch {
                 try {
-                    show(command(dependencies.chessApi, decidedAt), audible = true)
+                    show(command(dependencies.chessApi, decidedAt), audible = true, redo = redo)
                 } catch (refused: ChessCommandRefusedException) {
                     // A refusal that brings a newer game is an answer too (`M23.7`).
                     show(refused.game ?: decidedAt, OnlineGame.messageFor(refused), audible = true)
@@ -1201,8 +1253,12 @@ class ChessAppViewModel(
         message: String? = null,
         refreshLanded: Boolean = false,
         audible: Boolean = false,
+        redo: Boolean = false,
     ) {
         val showing = (game as? OnlineGameState.Ready)?.takeIf { it.game.gameId == view.gameId }
+
+        // The same triggers move the board (`M23.8`, `D112`); everything else shows it at once.
+        if (audible && showing != null && view.version > showing.game.version) onlineMotion = onlineMotionFor(showing.game, view, redo)
 
         // A command's answer or a hinted read plays what it brought that the screen did not know
         // (`M23.7`); opening a game, a refresh and reconnecting are silent, though they too make
@@ -2038,6 +2094,9 @@ class ChessAppViewModel(
         val id = localGameId
         if (before.loading || id == null) return
         cue(Cues.local(before.boardState.game, state.boardState.game, Cues::passAndPlayEnding))
+        val was = before.boardState.game
+        val now = state.boardState.game
+        if (was != now) localMotion = BoardMotions.between(was, now, redo = LocalGameChange.between(was, now) == LocalGameChange.Redo)
         localGames.save(id, before.boardState.game, state.boardState.game) {
             viewModelScope.launch {
                 if (navigation.current == Destination.LocalGame) showLocalGame { localGames.resume() }
@@ -2061,6 +2120,8 @@ class ChessAppViewModel(
      */
     fun openComputerGame() {
         if (navigation.current == Destination.ComputerGame) return
+        // Opening a game never animates (`D112`).
+        computerMotion = null
         computerGame.open()
         open(Destination.ComputerGame)
     }
@@ -2152,6 +2213,7 @@ class ChessAppViewModel(
         localGameJob?.cancel()
         localGameId = null
         localGame = LocalGameUiState(loading = true)
+        localMotion = null
         localGameJob =
             viewModelScope.launch {
                 val stored = load()
@@ -2202,6 +2264,9 @@ class ChessAppViewModel(
     }
 
     companion object {
+        /** How long the human's piece slides before the computer's reply is drawn (`D112`). */
+        private const val HUMAN_SLIDE_MILLIS = 200L
+
         /** How long to wait before opening the socket again after it has dropped. */
         private const val RECONNECT_PAUSE_MILLIS = 3_000L
 

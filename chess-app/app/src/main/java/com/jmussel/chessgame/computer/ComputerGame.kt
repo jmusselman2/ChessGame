@@ -17,6 +17,7 @@ import com.jmussel.chessgame.ui.board.BoardUiState
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -133,6 +134,11 @@ class ComputerGame(
     private val chooseSide: () -> Side = { if (Random.nextBoolean()) Side.WHITE else Side.BLACK },
     /** Told of every change to the game on screen, before and after, with the human's side (`M23.7`). */
     private val onChange: (before: ChessGame, after: ChessGame, human: Side) -> Unit = { _, _, _ -> },
+    /**
+     * How long the human's piece slides, or 0 with the device's animations off (`M23.8`). The
+     * computer's reply is saved at once, but drawn, and its cue played, only once it has (`D112`).
+     */
+    private val humanSlideMillis: () -> Long = { 0L },
 ) {
     /** The game on screen, or `null` before one has been read or started. */
     var state: ComputerGameUiState? by mutableStateOf(null)
@@ -152,6 +158,13 @@ class ComputerGame(
     private var search: Job? = null
     private var load: Job? = null
 
+    /** The human's slide still running, if any. */
+    private var humanSlide: Job? = null
+
+    /** A reply already saved and waiting for the human's slide to finish, with what draws it. */
+    private var waitingReply: Job? = null
+    private var drawReply: (() -> Unit)? = null
+
     /**
      * Shows the unfinished game against the computer, starting the computer's search if it
      * is to move. [onNone] is called instead when there is no such game.
@@ -170,6 +183,7 @@ class ComputerGame(
      * part: it stays as it is (`D090`).
      */
     fun open() {
+        showWaitingReply()
         stopSearching()
         load?.cancel()
         state = null
@@ -194,6 +208,7 @@ class ComputerGame(
      * question, and nothing is deleted until a level is chosen.
      */
     fun newGame() {
+        showWaitingReply()
         val current = state ?: return
         if (setup != null || loading) return
         setup = if (current.game.isOver) ComputerSetup.ChooseDifficulty else ComputerSetup.ConfirmNewGame
@@ -238,6 +253,7 @@ class ComputerGame(
 
     /** Stops thinking, as the player leaves the game. Reopening it starts again. */
     fun leave() {
+        showWaitingReply()
         stopSearching()
         load?.cancel()
     }
@@ -250,6 +266,11 @@ class ComputerGame(
      * the board's: it follows a different rule against the computer.
      */
     fun update(next: BoardUiState) {
+        // A tap or a drag ends the wait at once, and then does its own job (`D112`).
+        if (waitingReply?.isActive == true) {
+            showWaitingReply()
+            return
+        }
         val current = state ?: return
         val before = current.game
         val after = next.game
@@ -260,6 +281,7 @@ class ComputerGame(
             LocalGameChange.Move -> {
                 if (!current.humansTurn) return
                 accept(current, next)
+                humanSlide = humanSlideMillis().takeIf { it > 0 }?.let { millis -> scope.launch { delay(millis) } }
                 thinkIfItsTheComputersTurn()
             }
             LocalGameChange.Result -> {
@@ -279,6 +301,7 @@ class ComputerGame(
      * while the computer is still thinking (`D086`). Unavailable once the game has ended.
      */
     fun takeBack() {
+        showWaitingReply()
         val current = state ?: return
         if (!current.canTakeBack) return
         val game = current.game
@@ -295,6 +318,7 @@ class ComputerGame(
      * takeback was of the human move alone, the computer now has its turn and searches once.
      */
     fun redo() {
+        showWaitingReply()
         val current = state ?: return
         if (!current.canRedo) return
 
@@ -333,6 +357,46 @@ class ComputerGame(
         onChange(current.game, next.game, current.humanSide)
     }
 
+    /**
+     * The computer's [next] move: saved at once, and drawn at once unless the human's piece is still
+     * sliding, when it is drawn, and its cue played, as that slide finishes (`D112`).
+     */
+    private fun acceptReply(
+        current: ComputerGameUiState,
+        next: BoardUiState,
+    ) {
+        val sliding = humanSlide?.takeIf { it.isActive }
+        if (sliding == null) {
+            accept(current, next)
+            return
+        }
+        session.save(current.id, current.game, next.game) { scope.launch { resume() } }
+        val draw = {
+            state = current.copy(boardState = next, thinking = false)
+            onChange(current.game, next.game, current.humanSide)
+        }
+        drawReply = draw
+        waitingReply =
+            scope.launch {
+                sliding.join()
+                drawReply = null
+                draw()
+            }
+    }
+
+    /** Any touch on the board: a reply waiting for the human's slide is drawn at once (`D112`). */
+    fun interrupt() = showWaitingReply()
+
+    /** Draws a reply that is waiting for the human's slide, at once. */
+    private fun showWaitingReply() {
+        val draw = drawReply ?: return
+        waitingReply?.cancel()
+        waitingReply = null
+        drawReply = null
+        humanSlide?.cancel()
+        draw()
+    }
+
     private fun thinkIfItsTheComputersTurn() {
         val current = state ?: return
         if (current.game.isOver || current.humansTurn) return
@@ -343,7 +407,7 @@ class ComputerGame(
         // was recorded, with no search (`D102`). Any search that was running has just been
         // stopped, so it cannot land on top.
         ChessRules.retainedMove(current.game)?.let { reply ->
-            accept(current, BoardUiState(ChessRules.applyMove(current.game, reply), orientation = current.humanSide))
+            acceptReply(current, BoardUiState(ChessRules.applyMove(current.game, reply), orientation = current.humanSide))
             return
         }
 
@@ -361,7 +425,7 @@ class ComputerGame(
                 // Only a result for this very turn of this very game is played.
                 val now = state ?: return@launch
                 if (searchTurn != turn || now.id != current.id || now.game != position) return@launch
-                accept(now, BoardUiState(ChessRules.applyMove(position, move), orientation = now.humanSide))
+                acceptReply(now, BoardUiState(ChessRules.applyMove(position, move), orientation = now.humanSide))
             }
     }
 

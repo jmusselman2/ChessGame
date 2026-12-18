@@ -22,6 +22,7 @@ import com.jmussel.chessgame.api.MoveDto
 import com.jmussel.chessgame.api.UserSummaryDto
 import com.jmussel.chessgame.core.chess.PieceType
 import com.jmussel.chessgame.core.chess.Square
+import com.jmussel.chessgame.ui.board.BoardMotion
 import com.jmussel.chessgame.ui.board.ChessBoard
 import com.jmussel.chessgame.ui.board.ExplainedActions
 import com.jmussel.chessgame.ui.board.GameBackButton
@@ -76,6 +77,8 @@ fun OnlineGameScreen(
     onFindNextGame: () -> Unit = {},
     onDone: () -> Unit = {},
     onReview: () -> Unit = {},
+    /** How the board shows its latest newly occurring change (`M23.8`). */
+    motion: BoardMotion? = null,
 ) {
     when (state) {
         is OnlineGameState.Loading ->
@@ -96,6 +99,7 @@ fun OnlineGameScreen(
                 state = state,
                 modifier = modifier,
                 onBack = onBack,
+                motion = motion,
                 connection =
                     Connection(
                         liveUpdates = liveUpdates,
@@ -192,6 +196,7 @@ private fun Game(
     state: OnlineGameState.Ready,
     modifier: Modifier,
     onBack: (() -> Unit)?,
+    motion: BoardMotion?,
     connection: Connection,
     onSquareTapped: (Square) -> Unit,
     onPieceDropped: (Square, Square) -> Unit,
@@ -229,6 +234,7 @@ private fun Game(
                 onSquareClick = onSquareTapped.takeIf { OnlineGame.canPlay(state) },
                 dragDestinations = { square -> OnlineGame.dragDestinations(state, square) },
                 onPieceDrop = onPieceDropped,
+                motion = motion,
             )
         },
         controls = {

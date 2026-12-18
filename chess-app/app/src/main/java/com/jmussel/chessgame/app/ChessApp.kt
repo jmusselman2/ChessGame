@@ -33,6 +33,7 @@ import com.jmussel.chessgame.ui.ServerWaiting
 import com.jmussel.chessgame.ui.allusers.AllUsersActions
 import com.jmussel.chessgame.ui.allusers.AllUsersScreen
 import com.jmussel.chessgame.ui.allusers.AllUsersUiState
+import com.jmussel.chessgame.ui.board.BoardMotion
 import com.jmussel.chessgame.ui.board.LocalGameScreen
 import com.jmussel.chessgame.ui.board.LocalGameUiState
 import com.jmussel.chessgame.ui.dashboard.DashboardActions
@@ -101,6 +102,10 @@ fun ChessApp(
     dashboard: DashboardUiState = DashboardUiState(),
     history: HistoryUiState = HistoryUiState(),
     game: OnlineGameState? = null,
+    /** How each kind of board shows its latest newly occurring change (`M23.8`, `D112`). */
+    onlineMotion: BoardMotion? = null,
+    localMotion: BoardMotion? = null,
+    computerMotion: BoardMotion? = null,
     /** The local game on screen, held by the view model so a rotation keeps it (`D073`). */
     localGame: LocalGameUiState = LocalGameUiState(),
     onLocalGameChange: (LocalGameUiState) -> Unit = {},
@@ -217,6 +222,7 @@ fun ChessApp(
                     loading = computerLoading,
                     actions = computerActions,
                     onBack = onBack,
+                    motion = computerMotion,
                 )
             Destination.PastLocalGames ->
                 PastLocalGamesScreen(state = pastLocalGames, onOpenGame = { game -> onOpenPastLocalGame(game.id) })
@@ -235,6 +241,7 @@ fun ChessApp(
                     onBack = onBack,
                     onNewGame = onNewLocalGame,
                     onReview = onReviewLocalGame,
+                    motion = localMotion,
                 )
             is Destination.OnlineGame ->
                 OnlineGameScreen(
@@ -262,6 +269,7 @@ fun ChessApp(
                     onFindNextGame = onFindNextGame,
                     onDone = onGameDone,
                     onReview = onReviewOnlineGame,
+                    motion = onlineMotion,
                 )
         }
     }

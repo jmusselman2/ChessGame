@@ -137,7 +137,12 @@ Endpoints: `/health`, `/me`, `/username`, `/users`, `/friends`, `/profiles/{user
   `GameControls.moveHistory` from active `MoveRecord`s, `OnlineGame.moveHistoryFor` from
   the server's SAN, and `GameReview.history` up to the reviewed ply, the last move
   current. `MoveHistoryList` draws it in its own bounded scroll below the controls, and
-  scrolls a new current move into view.
+  scrolls a new current move into view. New moves, captures, check, game ends, Undo, takeback and Redo
+  animate (`D112`, `M23.8`): `BoardMotion` decides, from two `ChessGame`s, what slides, fades,
+  pulses and glows; `ChessBoard` runs a fresh motion while its board is still the target and
+  the device's animations are on, and any touch or newer state ends it. The view model keeps
+  one motion per kind of game, set on the same triggers as `M23.7`'s cues, and the computer's
+  reply waits for the human's slide. Review passes none.
 - `ui/game/OnlineGame.kt` and `OnlineGameScreen.kt` — the online game.
 - `computer/` — playing the computer (`D086`). `ComputerGame`: the questions before a
   new game (`ComputerSetup`, from the entry or from New game, which keeps the game
