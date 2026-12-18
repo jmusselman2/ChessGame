@@ -106,7 +106,8 @@ Endpoints: `/health`, `/me`, `/username`, `/users`, `/friends`, `/profiles/{user
   navigation, startup, the online game, the local game, friends, groups,
   dashboard, history, and the realtime loop.
 - `app/AppStartup.kt` — sign in, wait out a cold server, ask `/me`.
-- `auth/` — anonymous Supabase session. `api/ChessApiClient.kt` — HTTPS with an
+- `auth/` — anonymous Supabase session, in the `anonymous_session` DataStore
+  (`SESSION_STORE_NAME`), which backup and device transfer leave out (`D114`, `M23.19`). `api/ChessApiClient.kt` — HTTPS with an
   overall per-request time limit (`D074`). `api/ChessRealtimeClient.kt` — the
   WebSocket.
 - `ui/board/` is shared by the local and the online game: `BoardInteraction`

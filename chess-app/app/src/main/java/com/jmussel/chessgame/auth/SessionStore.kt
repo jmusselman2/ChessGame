@@ -38,7 +38,13 @@ class InMemorySessionStore(
     }
 }
 
-private val Context.sessionDataStore: DataStore<Preferences> by preferencesDataStore(name = "anonymous_session")
+/**
+ * The session DataStore's name. Its file stays out of Android backup and device transfer
+ * (`D114`): `SessionBackupRulesTest` builds the excluded path from this name.
+ */
+const val SESSION_STORE_NAME = "anonymous_session"
+
+private val Context.sessionDataStore: DataStore<Preferences> by preferencesDataStore(name = SESSION_STORE_NAME)
 
 /**
  * The real store: app-private DataStore.
