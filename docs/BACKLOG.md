@@ -78,15 +78,34 @@ platform review and generalization; `M21.md` the AI opponent and local games;
 ## Task Selection Order (Autonomous Mode)
 
 When running the continuous autonomous workflow (`docs/AUTONOMOUS-DEVELOPMENT.md`),
-select the next task deterministically:
+select the next task deterministically.
+
+**Resume first.** Before selecting a `TODO`, resume an `IN PROGRESS` task when either:
+
+- its entry records, after its latest stop, an answer that clears that stop: the
+  owner's approval, the arrival of the files it was waiting for, or the owner's word
+  that the blocker is fixed (for example a device attached or a credential supplied).
+  A rejection does not clear a stop. Each stop for the owner, and each answer to it, is
+  added to the entry in order, one line each with its date, and only a clearing answer
+  added after the latest stop allows the task to resume; without one it stays stopped,
+  and no `TODO` is selected meanwhile; or
+- it was interrupted partway and no owner approval or owner files are pending.
+
+A task whose entry says it finishes together with a later task is not resumed on its
+own: `M23.5` after checkpoint 1 finishes with `M23.7` (`D109`, amended 2026-12-17).
+
+Otherwise, select a `TODO`:
 
 1. Consider only the milestones in this file (the index marks them `Active`),
    and in them only tasks with `Status: TODO`. Archived milestones have been
    explicitly closed by the owner. An active milestone with no `TODO` contributes
    no candidate but does not block tasks in later active milestones (`D103`).
-2. Exclude any task whose `Depends on` tasks are not all `DONE`.
-3. Exclude any task marked `BLOCKED` and any task that would require a
-   documented stop condition.
+2. Exclude any task whose `Depends on` tasks are not all `DONE`. A dependency on a
+   named checkpoint is met when that checkpoint is pushed and its required CI is
+   green, even if its task is still `IN PROGRESS` (`D109`, amended 2026-12-17).
+3. Exclude any task marked `BLOCKED`, and any task that would hit a documented stop
+   condition before any useful work on it can be done. A planned owner-approval stop
+   inside a task does not exclude it.
 4. Of the remainder, pick the one with the lowest milestone number, then the
    lowest task number.
 5. Mark it `IN PROGRESS` before editing code.
@@ -141,6 +160,43 @@ pawn with nothing to capture, and neither king can reach a square from which it 
 take an enemy pawn; with its own termination reason rather than "insufficient
 material".
 
+**Owner rulings for the remaining `M23` tasks, 2026-12-17** (`D108` and `D109`,
+amended and corrected 2026-12-17, `D112`, which superseded `D111`, `D113` and
+`D114`). They replace any earlier rulings for these tasks.
+
+- **Order:** `M23.5`'s checkpoint 1, then `M23.6` (pausing after stage (a)), then
+  `M23.7`, then `M23.8`, then `M23.19`, then `M23.20`. The dependencies and the lowest
+  task number give this order. Each starts only when the step before it is done (for
+  `M23.5`, its checkpoint 1) and its required CI is green.
+- **One owner-approval stop:** `M23.6`'s stage (a), the Marble & Basalt pilot. It is a
+  stop condition, and while waiting for the owner no other task starts. No other
+  remaining task has one. Each stop for the owner, and each approval, rejection or
+  arrival of files the task waits for, is added in order with its date to the task's
+  entry. Only an answer that clears the latest stop, added after it, lets the task
+  resume (Task Selection Order, *Resume first*).
+- **Tester APKs:** none from the start of `M23.5` until every `M23` task is DONE,
+  `M23.19` included, and the code is merged into `main`. Builds on the owner's own
+  devices are allowed. An urgent tester fix is built from the last commit before
+  `M23.5`'s checkpoint 1, plus that fix.
+- **Device settings, for every `M23` task:** the implementation may change settings on
+  the Pixel 7 and the Fire HD 8 when a device check needs it, including ringer mode,
+  Do Not Disturb, media volume, touch feedback, animation settings, display size and
+  navigation mode. It records each original value first and restores it afterwards,
+  even if the check fails or is interrupted, and the completion note confirms that
+  every setting was restored.
+- **`main` is not held.** It deploys only the server, and the owner moves it by hand
+  (`D094`).
+- **Independent evaluation:** `M20`–`M23` are evaluated together, in one run after every
+  `M23` task is DONE and before the owner closes `M23` (owner, 2026-12-17). `M20`–`M22`
+  are not evaluated separately first. It starts after the owner brings
+  `codex-autopilot` up to date by hand. Before it starts,
+  `docs/INDEPENDENT-EVALUATION.md` and `docs/CODEX_EVALUATION_STATE.md`, which cover
+  only `M1`–`M19` today, are updated for it. Minor findings become `TODO` tasks in a
+  later milestone. Serious means a crash; lost or corrupted game data; a wrong game
+  state or result; a security or privacy problem; a player unable to sign in or
+  continue a game; a main feature not working; unreadable text or pieces; or a broken
+  screen-reader path.
+
 | Task     | Title                                     | Depends on                    | Former | Status    |
 | -------- | ----------------------------------------- | ----------------------------- | ------ | --------- |
 | `M23.1`  | Captured pieces beside the board          | `M22.7`, `M22.11`             | —      | `DONE`    |
@@ -148,8 +204,8 @@ material".
 | `M23.3`  | Board accessibility and large text        | `M22.6`, `M22.7`, `M22.11`    | `F40`  | `DONE`    |
 | `M23.5`  | Settings foundation and navigation        | None                          | `F35`  | `TODO`    |
 | `M23.6`  | Custom themes                             | `M23.5` foundation checkpoint | `F8`   | `TODO`    |
-| `M23.7`  | Optional sound and haptic feedback        | `M23.6` Appearance checkpoint | `F42`  | `TODO`    |
-| `M23.8`  | Elaborate animations                      | None                          | `F9`   | `BLOCKED` |
+| `M23.7`  | Optional sound and haptic feedback        | `M23.6`                       | `F42`  | `TODO`    |
+| `M23.8`  | Elaborate animations                      | `M23.7`                       | `F9`   | `TODO`    |
 | `M23.9`  | Online Review has one Back                | `M22.10`                      | —      | `DONE`    |
 | `M23.10` | Leaving says what the leave did           | `M22.1`                       | —      | `DONE`    |
 | `M23.11` | Unchanged game keeps what its screen said | `M21.15`                      | —      | `DONE`    |
@@ -160,6 +216,8 @@ material".
 | `M23.16` | Finding your own name says it is you      | `D009`                        | —      | `DONE`    |
 | `M23.17` | Turn lines name the side as a word        | `D041`                        | —      | `DONE`    |
 | `M23.18` | Database health probe and scheduled check | None                          | —      | `DONE`    |
+| `M23.19` | Keep the sign-in session out of backup    | None                          | —      | `TODO`    |
+| `M23.20` | Immediate piece dragging                  | `M23.8`                       | —      | `TODO`    |
 
 ---
 
@@ -967,9 +1025,15 @@ checkpoints; checkpoint 1 deliberately establishes only their shared foundation.
 - Tapping the username at the right-hand end of the dashboard's top row opens
   Settings. A clearly labeled **Settings** action also opens it from the startup
   screen while startup is beginning, waiting for the server, or showing a failure.
-- Back returns to the screen from which Settings was opened: the dashboard or the
-  startup screen. Local-game and computer-game screens receive no Settings entry or
-  other navigation change.
+- Back returns to the dashboard when Settings was opened there. From the startup
+  screen, Back returns to the startup screen while startup is still running or has
+  failed. If startup succeeds while Settings is open, Settings stays open and Back
+  goes to where startup arrived: the dashboard, or username onboarding for an account
+  with no username. This uses the existing `arriveAt`/`rebasedOn` hand-over, with no
+  Settings-specific navigation (`D109`, amended 2026-12-17).
+- Username onboarding, local-game and computer-game screens receive no Settings entry
+  or other navigation change. The only entry points are the dashboard username and the
+  startup screen's Settings action.
 - A long username remains one line and cannot displace the dashboard navigation.
 - The screen has exactly two initial sections, in this order: **Appearance** and
   **Feedback**.
@@ -982,8 +1046,12 @@ checkpoints; checkpoint 1 deliberately establishes only their shared foundation.
   `M23.7`.
 - Settings is usable without server startup. Its device-local preferences continue
   to apply to startup, pass-and-play and computer games while offline.
+- Checkpoint 1 shows the **Appearance** and **Feedback** headings in that order, with
+  no "coming soon" text and no disabled controls.
 - Checkpoint 1's host-side state/navigation tests and Compose tests cover both entry
-  points, every startup state, source-preserving Back behavior and section order.
+  points, every startup state, section order, and Back in all four startup outcomes:
+  arrived at the dashboard, arrived at username onboarding, still waiting, and failed.
+  A test checks that username onboarding offers no Settings action.
   `M23.6` covers the populated responsive selector and immediate application, and
   `M23.7` covers the populated switches. Each checkpoint includes the documented
   `.\gradlew.bat build` gate and `git diff --check`.
@@ -991,13 +1059,21 @@ checkpoints; checkpoint 1 deliberately establishes only their shared foundation.
   pushed and its required CI is green, `M23.5` remains **IN PROGRESS** while `M23.6`
   and `M23.7` populate its sections.
 
-### Required implementation sequence — checkpoint 1 of 3
+### Required implementation sequence — checkpoint 1
 
 Implement only the Settings foundation above, pass the full build, and create and push
 its own green-CI commit. That commit changes `M23.5` to **IN PROGRESS**, not DONE. The
 owner explicitly authorizes this intermediate checkpoint within the tightly related
 three-task group. Do not begin `M23.6` before this checkpoint's required CI is green.
-`M23.5` becomes DONE only in checkpoint 3, together with `M23.7`.
+`M23.5` is not resumed on its own after this checkpoint. It becomes DONE together with
+`M23.7`, when `M23.7`'s checks pass.
+
+`main` is not held: it deploys only the server, and the owner moves it by hand
+(`D094`). No APK goes to testers from the start of `M23.5` until every `M23` task is
+DONE, `M23.19` included, and the code is merged into `main` (see the `M23`
+introduction). Builds on the owner's own devices are allowed. An urgent tester fix is
+built from the last commit before checkpoint 1, plus that fix (`D109`, amended
+2026-12-17).
 
 ---
 
@@ -1006,11 +1082,13 @@ three-task group. Do not begin `M23.6` before this checkpoint's required CI is g
 **Status:** TODO
 
 **Depends on:** the implemented, pushed and green-CI `M23.5` foundation checkpoint.
-This is the second checkpoint in the owner-authorized `M23.5`–`M23.7` implementation
-group.
+That checkpoint meets this dependency while `M23.5` is still IN PROGRESS (Task
+Selection Order, rule 2). This is the second task in the owner-authorized
+`M23.5`–`M23.7` implementation group, delivered in two stages. Only the first ends at
+an owner-approval stop.
 
 **Formerly:** `F8`. Source: `PRODUCT.md` (*Deferred Features*). Value: low.
-Effort: small–medium; Compose only, with no server work.
+Effort: Large (owner, 2026-12-17); Compose and assets only, with no server work.
 
 ### Objective
 
@@ -1028,13 +1106,45 @@ without changing gameplay or introducing server-owned presentation state.
   online, pass-and-play, computer play and Review; its supporting palette, surfaces
   and controls apply to the rest of the app. Changing it never changes navigation,
   layout, wording, rules or canonical game state.
-- The choice is a device-local preference persisted through DataStore and restored
-  before the first themed screen is drawn. New and existing installations use
-  Classic until the player chooses another preset. It never goes to the server.
+- **Classic is today's app, unchanged:** dynamic colour where the device offers it,
+  the system's light or dark mode, the current board and the font-glyph pieces. It has
+  no decorative frame. The mockup's navy Classic is not the target.
+- **The five new presets each have one fixed look** and ignore the system's dark mode
+  and dynamic colour. Each sets its own status-bar and navigation-bar icon contrast
+  where the API supports it. Where it does not, including the Fire HD 8's API 22, a
+  dark or preset-coloured backing goes behind that bar so its light icons stay
+  readable.
+- The choice is a device-local preference, restored before the first themed frame is
+  drawn, unless the read outlasts the splash limit below. New and existing
+  installations use Classic until the player chooses another preset. It never goes to
+  the server.
+- It is stored in a settings DataStore, separate from `anonymous_session`, which
+  `M23.7`'s switches will share. That store is excluded from cloud backup and device
+  transfer in both `backup_rules.xml` and `data_extraction_rules.xml`.
+- The splash stays up until the saved theme's local read finishes, even if startup has
+  already left Loading, but no longer than the existing 3-second splash limit
+  (`LaunchSplash.LIMIT_MILLIS`), measured from the same start. If the read has not
+  finished by then, or fails, the app shows Classic and applies the saved theme if it
+  arrives later. A slow or failed read never overwrites the saved choice. Tests cover a
+  successful, a failed and a stalled read.
 - Each preset supplies recognisable king, queen, rook, bishop, knight and pawn art
   for both sides, including captured-piece rows, promotion choices and dragged
-  pieces. Shipped artwork is original or has a recorded licence permitting its use
-  and distribution.
+  pieces. Each set has six shapes. The sides may differ by colour or material, but
+  must be easy to tell apart at captured-row size. Piece art also works upside down
+  on the face-to-face board (`D087`).
+- For the five new presets, `docs/images/M23.6-theme-directions.png` is the target
+  for mood, materials and finish, not for exact layout. Vector or bitmap art is
+  allowed, including textures and shaded pieces. Every shipped asset is original or
+  has a recorded source and a licence that permits distribution.
+- Each of the five new presets has a decorative frame, drawn behind content inside the
+  existing 16 dp margins and other empty space. A frame never changes any size,
+  padding or position, never intercepts a touch, never reaches a screen reader and
+  never reduces text readability. Where there is no room, including landscape and
+  large text, it is simplified or dropped. Button colours, borders and textures may
+  change; button sizes and positions may not.
+- On narrower phones, such as a stock Pixel 7 at 411 dp wide, a one-column board drops
+  its 16 dp side margins. There the frame stops at the board's top and bottom edges.
+  The board is never shrunk to make room for a frame.
 - Marble & Basalt uses clearly polished Carrara-white and deep-green marble board
   squares with restrained veining and glare. Stained Glass uses clean lead-bordered
   panes without prominent diagonal X marks across ordinary squares.
@@ -1052,27 +1162,70 @@ without changing gameplay or introducing server-owned presentation state.
   board feedback and long/large-text layout. Physical checks on the Pixel 7 and Fire
   HD 8 cover every preset in portrait and landscape, piece recognition, board marks,
   theme restoration after process death and changing themes with a game in progress.
-  Verification includes the documented `.\gradlew.bat build` gate and
-  `git diff --check`.
+  Light/dark contrast checks cover both of Classic's modes, and the light and dark
+  elements within each fixed preset. Verification includes the documented
+  `.\gradlew.bat build` gate and `git diff --check`.
+- The implementation reports how much the APK grows and checks memory use on the
+  Fire HD 8.
 - Selection uses `M23.5`'s responsive Appearance layout, applies immediately and
-  rethemes Settings itself with no Save or Apply action.
+  rethemes Settings itself with no Save or Apply action. Until stage (b), Settings
+  lists only the finished presets, in the order above. All six are required for DONE.
 
 ### Design reference and resolved decisions — 2026-10-23
 
 The project owner chose whole-app presets rather than independent board, piece or
 colour controls, selected the six presets above, and made Classic the compatibility
 default. This resolves the task's former blocking decision and supplies `M23.5`'s
-initial setting. The mockup records visual direction, not pixel-exact layout or
-production-ready art; the acceptance criteria and existing decisions remain binding:
+initial setting. On 2026-12-17 the owner made the mockup the target for the five new
+presets' mood, materials and finish, but not their exact layout, and ruled that
+Classic stays today's app rather than the mockup's navy version (`D108`, amended
+2026-12-17). The acceptance criteria and existing decisions remain binding:
 
 ![Six whole-app chess theme directions](images/M23.6-theme-directions.png)
 
-### Required implementation sequence — checkpoint 2 of 3
+### Required implementation sequence — two stages, one owner-approval stop
 
-Populate Appearance only after checkpoint 1 is green. Pass the full build, mark
-`M23.6` DONE while leaving `M23.5` IN PROGRESS, and create and push a second commit.
-Do not begin `M23.7` until that commit's required CI is green. The owner explicitly
-authorizes this intermediate checkpoint within the tightly related task group.
+This replaces the former single checkpoint 2 (`D109`, amended 2026-12-17). Begin only
+after checkpoint 1 is pushed and its required CI is green. The stop after stage (a) is
+the only owner-approval stop in `M23`. It is a stop condition: stop autonomous work,
+report, and wait for the owner.
+
+1. **Stage (a): the theme system, Classic, and Marble & Basalt with its frame.** Pass
+   the full build, then commit and push with green required CI, leaving `M23.6` IN
+   PROGRESS. Report screenshots from the Pixel 7 and the Fire HD 8, in portrait and
+   landscape, showing the board, the captured rows, promotion, a dragged piece, every
+   board mark, Settings and the dashboard, plus one portrait screenshot at 411 × 914
+   dp. If the mockup's finish cannot be reached, say so. Do not lower the target
+   silently. Record the stop and its date under *Owner approvals* below. **Stop until
+   the owner approves.** Record the approval and its date there; only an approval
+   recorded after the latest stop lets `M23.6` resume with stage (b).
+
+   If the owner rejects the pilot art, record the rejection and its date under *Owner
+   approvals* below. The owner will generate replacement art with an image tool. Give
+   an exact asset list: each file's name, pixel size, format, transparency and purpose,
+   plus a short style description per preset. Giving the list answers the rejection;
+   it does not resume the task. Then record the wait for the files as a stop, with its
+   date, and wait for them; do not start the other four presets. Record the tool, its
+   terms and the date for each such asset. Do not add an asset whose terms do not
+   permit distribution. Record the files' arrival and its date under *Owner approvals*.
+   When the files arrive, rebuild Marble & Basalt with them, commit and push with green
+   required CI, and stop at stage (a) again with the same screenshots, recording that
+   stop and its date. The earlier files record does not let `M23.6` resume; only an
+   approval recorded after this stop does. Stage (b) uses the owner's files for the
+   presets they cover.
+2. **Stage (b): Neon Hologram, Stained Glass, Illuminated Manuscript and Clockwork
+   Kingdom.** There is no approval stop. When all checks pass, mark `M23.6` DONE, then
+   commit and push with green required CI. The completion report includes the same
+   screenshots for every preset.
+
+`M23.5` stays IN PROGRESS throughout. `M23.7` does not start until `M23.6` is DONE and
+its CI is green.
+
+### Owner approvals
+
+None recorded yet. Each stop (at stage (a), or waiting for replacement art), each
+approval or rejection, and each arrival of files is added here in order, one line each
+with its date.
 
 ---
 
@@ -1080,13 +1233,12 @@ authorizes this intermediate checkpoint within the tightly related task group.
 
 **Status:** TODO
 
-**Depends on:** the implemented, pushed and green-CI `M23.6` Appearance checkpoint.
-This is the final checkpoint in the owner-authorized `M23.5`–`M23.7` implementation
-group.
+**Depends on:** `M23.6` DONE, with its CI green (`D109`, amended 2026-12-17). This is
+the final task in the owner-authorized `M23.5`–`M23.7` Settings group.
 
 **Formerly:** `F42`. Source: the project owner's 2026-10-14 usability review.
 Value: low–medium, principally so a player hears an opponent's move arrive while
-the app is open. Effort: small–medium.
+the app is open. Effort: Medium-large (owner, 2026-12-17).
 
 ### Objective
 
@@ -1095,83 +1247,243 @@ sound and haptic response for each newly occurring player-visible chess event.
 
 ### Acceptance Criteria
 
-- Sound and haptics both cover an ordinary move, a capture, check, game end, and an
-  opponent move newly arriving while the app is in the foreground. An arriving
-  opponent move uses the cue for what happened; it does not have a separate
-  opponent-only sound or haptic merely because the opponent made it.
-- Exactly one sound cue and one haptic pattern are eligible for one event, with this
-  precedence: **game end → check → capture → ordinary move**. The same action uses
-  the same cue regardless of which player performed it.
-- Game-end sounds distinguish win, loss and draw. In pass-and-play, a decisive result
-  for either side uses the win cue; a draw uses the draw cue.
-- Sound and Haptics have separate, persisted device-local switches, both enabled by
-  default. Haptics are all-or-nothing from the player's perspective: there are no
-  per-event haptic switches, although the haptic patterns are distinct by event.
+#### Cues and events
+
+- Five events have cues: an ordinary move, a capture, check, game end, and a request
+  arriving (an opponent's undo request or draw offer). Exactly one sound cue and one
+  haptic pattern are eligible for one event, with this precedence: **game end → check
+  → capture → ordinary move → request**. The action, not the actor, selects the cue:
+  an opponent's move has no separate opponent-only cue.
+- There are seven sounds: move, capture, check, win, loss, draw and request. Game end
+  distinguishes win, loss and draw. In pass-and-play, a decisive result for either
+  side uses the win cue; a draw uses the draw cue. Undo requests and draw offers share
+  the request sound and one haptic pattern.
+- Every game end plays the game-end cue: checkmate, the automatic draws, resignation,
+  an agreed draw, a claimed draw, and Leave ending a started game.
+- Redo plays the cue of the latest move it restores, once.
+- Silent: sending a request or offer; declining or withdrawing one; Undo; takeback;
+  an accepted or crossed undo request; Leave deleting an unstarted game; a new game
+  starting.
+
+#### Sounds
+
+- The seven sounds are original, generated by a script in the repository. The
+  script and its output files are both committed, and that is each sound's recorded
+  provenance. No sound is downloaded. The style is short, soft wooden taps, like
+  pieces on a board, with brief gentle notes for game end.
 - All six visual themes initially share one sound and haptic design. Theme-specific
   sound sets are only a possible future extension and are neither scheduled nor
   implemented here.
-- Feedback may occur anywhere in the foreground app, not only on a game screen. No
-  sound or haptic fires while the app is in the background.
-- Initial loading, navigating into an existing position, process restoration,
-  reconnect, refresh, realtime duplication and rediscovering a previously known move
-  do not replay feedback. Online feedback occurs only for a newly accepted or newly
-  learned authoritative event; a command retry or a lost answer cannot duplicate it.
-- Sound respects silent mode, Do Not Disturb and media volume. Haptics respect
-  Android's system vibration/touch-feedback setting in addition to the app's Haptics
-  switch.
+
+#### When a cue plays
+
+- Feedback may occur anywhere in the foreground app, not only on a game screen.
+- Online, only two things can play a cue, and only in the foreground: a command's
+  answer, including a refusal that brings a newer game; and a read prompted by a
+  game-updated hint. Opening a game, startup, returning to the foreground,
+  reconnecting, the "connected" message and a manual refresh are silent. Every read
+  still updates the last-known state. The player's own move plays on the server's
+  acceptance, not on the tap.
+- Each such read is compared with the last-known state:
+  - When the last-known move list is available, the lists are compared, not only their
+    lengths. The moves after the first point where they differ are new, even if the
+    history is the same length or shorter. The move cue is for the latest new move.
+  - When only a dashboard entry is known, a move cue plays only if the active history
+    is longer, and an unclear change is silent.
+  - A game-end cue plays only if the game was last known to be unfinished.
+  - A request cue plays only if a request of that kind is now waiting on this player
+    and was not before.
+- Nothing plays for a version at or below the last known one. The server sends hints to
+  both players, so the player's own move arrives twice and plays once. If one read
+  reveals several changes, one cue plays, by the precedence above.
+- Off the game screen, the app reads `GET /games/{id}` for the hinted game, with no
+  server or contract change. The last-known version, ply and pending requests come
+  from the dashboard entry as it was before the refresh that hint triggers. The entry
+  has no ply of its own: it is 2 × (`moveNumber` − 1), plus 1 when Black is to move
+  (`sideToMove`). A game not known before is recorded silently. A `404` or a failed
+  read is silent. The extra read is skipped when both switches are off.
+- The read the app makes right after the player's own successful Leave counts as that
+  command's answer: it plays the game-end cue once. The later hint for the same version
+  is silent.
+- In a game against the computer, the reply is saved at once and, until `M23.8`, its
+  cue plays at once, since nothing slides yet. `M23.8` adds the wait, and tests it: if
+  the human's move is still sliding, the reply is drawn and its cue played only when
+  that slide finishes. A tap, a drag, Undo or leaving the screen still ends everything
+  at once.
+- A move or request that arrives while the app is in the background is recorded
+  silently and never played later. The socket can stay open there, so this is tested
+  explicitly.
 - Feedback never determines, delays, repeats or suppresses a game action.
-- Every shipped sound asset has a recorded licence that permits distribution with
-  the app. No unlicensed placeholder becomes a release asset.
+
+#### Switches and the device
+
+- Sound and Haptics have separate, persisted device-local switches, both enabled by
+  default. Haptics are all-or-nothing from the player's perspective: there are no
+  per-event haptic switches, although the haptic patterns are distinct by event. Both
+  switches live in `M23.6`'s settings DataStore, which is excluded from backup and
+  device transfer.
+- Sound plays at media volume, but not in silent or vibrate ringer mode, and not while
+  Do Not Disturb is on. These are checked explicitly, not assumed from media audio
+  being muted. Where there is no Do Not Disturb API, ringer mode alone decides. The app
+  requests no audio focus and never pauses the player's music.
+- The `VIBRATE` permission is approved. Haptics honour the system touch-feedback
+  setting on every supported API level. On a device without a vibrator, the Haptics
+  switch is shown disabled with a short explanation.
+
+#### Verification
+
 - Host-side tests cover trigger classification, precedence, actor-independence,
-  win/loss/draw selection, newly accepted/learned event identity and duplicate
-  prevention. Compose tests cover defaults, the independent switches, persistence,
-  offline Settings access and foreground/background scope. Physical-device acceptance
-  covers every trigger and precedence case, defaults, switches, persistence, silent
-  mode, Do Not Disturb, media volume, system vibration/touch-feedback, foreground
-  scope, process restoration, reconnect/refresh and duplicate prevention. Verification
-  includes the documented `.\gradlew.bat build` gate and `git diff --check`.
+  win/loss/draw selection, the silent cases, Redo, the last-known comparison, a
+  takeback and a different move arriving in one read (for one ply and for two), the
+  dashboard ply, the read after the player's own Leave and its later hint, an instant
+  replayed computer reply playing its cue once, a duplicated own move, several changes
+  in one read, the off-screen read and its skipping, a `404` or failed read, and
+  background arrivals.
+- Compose tests cover defaults, the independent switches, persistence, offline
+  Settings access, the disabled Haptics switch without a vibrator, and
+  foreground/background scope.
+- Physical-device acceptance covers every cue and precedence case, defaults,
+  switches, persistence, silent and vibrate ringer modes, Do Not Disturb, media
+  volume, the system touch-feedback setting, foreground scope with the socket open in
+  the background, process restoration, reconnect and refresh, and duplicate
+  prevention. Physical haptic checks apply only to devices that can vibrate.
+- Device settings follow the `M23` rule in the milestone introduction, which replaces
+  this task's former narrower permission.
+- Verification includes the documented `.\gradlew.bat build` gate and
+  `git diff --check`.
 
-### Resolved decisions and required implementation sequence — checkpoint 3 of 3
+### Required implementation sequence and completion
 
-The project owner resolved every former blocking decision on 2026-10-23. Populate
-Feedback only after checkpoint 2 is green. Pass the full build, mark both `M23.7` and
-the enclosing `M23.5` Settings task DONE, and create and push a third separate commit
-whose required CI must be green. The owner explicitly authorizes this final checkpoint
-within the tightly related task group.
+The project owner resolved every former blocking decision on 2026-10-23 and refined
+them on 2026-12-17 (`D109`, amended 2026-12-17). Begin only after `M23.6` is DONE and
+its CI is green. There is no owner-approval stop; this replaces the former single
+final commit.
+
+When the automated and device checks pass, mark both `M23.7` and `M23.5` DONE, then
+commit and push with green required CI. List hearing and feeling each cue as pending
+owner review, and do not claim it as passed.
 
 ---
 
 ## M23.8 — Elaborate animations
 
-**Status:** BLOCKED
+**Status:** TODO
 
-**Depends on:** None.
+**Depends on:** `M23.7`. Start only after `M23.7` is DONE and its required CI is green.
+`M23.20` follows it (`D113`).
 
 **Formerly:** `F9`. Source: `PRODUCT.md` (*Deferred Features*). Value: low.
-Effort: medium; Compose only, with no server work.
+Effort: Medium; Compose only, with no server work.
+
+### Decision
+
+The project owner decided what animates and how on 2026-12-17: `D112`, which
+superseded `D111`. That decision replaces this task's former blocking decision.
 
 ### Objective
 
-Add the selected presentation animations without changing chess rules, command
-semantics, navigation results or authoritative state.
+Animate new moves, captures, check, game ends, Undo, takeback and Redo, without
+changing chess rules, command semantics, navigation results or authoritative state.
 
 ### Acceptance Criteria
 
-- The project owner first decides which moments animate: moves, captures, check,
-  game end, or a stated subset.
+#### Moves, captures and check
+
+- **A move:** the piece slides to its square in about 200 ms. Castling slides both
+  the king and the rook. A dragged piece does not slide again after it is dropped.
+- **A capture:** the captured piece fades as the moving piece arrives. In en passant,
+  the captured pawn fades on its own square.
+- **Promotion:** the pawn slides, then the new piece replaces it on arrival.
+- **Check:** the existing check mark pulses once, then stays as it is today.
+
+#### Game end
+
+- Every ending that has a game-end cue under `M23.7` animates, whether or not Sound or
+  Haptics is on: checkmate, the automatic draws, resignation, an agreed draw, a claimed
+  draw, and Leave ending a started game.
+- A win or a loss: the winning king's square glows once. A draw: both kings' squares
+  glow once. No piece tips or moves.
+- The glow takes about one second, in a colour from the current theme that cannot be
+  mistaken for the check, selection or last-move marks.
+- If a move ended the game, that move finishes first and the check pulse is skipped.
+  The existing check mark still shows as it does today.
+- The result, headline and controls appear at once and never wait for the glow.
+
+#### Undo, takeback and Redo
+
+- Every piece that changes square slides straight to its final square, all at the
+  same time, including when two plies change together.
+- Undo and takeback: a restored piece fades in on its square. A promoted piece becomes
+  a pawn again, then slides back. There is no check pulse.
+- Redo: a captured piece fades out, and check pulses once if the restored position is
+  check.
+
+#### When an animation runs, and when it stops
+
+- Only new events animate, from the same triggers as `M23.7`'s cues. Opening a game, a
+  refresh, reconnecting and returning to the app never animate.
+- The last-known and new move lists are compared, not only their lengths. When there
+  are new moves after the first point where they differ, even in a history of the same
+  length or shorter, the position before the latest new move is shown at once and that
+  move animates.
+- On those same triggers, a shorter history with no new move is an Undo: it animates
+  as above, though it stays silent. If the change cannot be told clearly, the new board
+  shows at once.
+- The Sound and Haptics switches do not affect animation. A cue never waits for its
+  own move's animation; the computer's reply, board and cue together, waits for the
+  human's slide to finish.
+- Newer state, a tap, a drag or leaving the screen ends a running animation at once
+  and shows the latest board. The tap or drag still does its normal job; it is not
+  swallowed.
+- One exception: in a game against the computer, the reply is saved at once, but if
+  the human's slide is still running, the slide finishes before the reply is drawn
+  and its cue played. This adds the wait `M23.7` leaves to this task. A tap, a drag,
+  Undo or leaving the screen still ends everything at once.
+- After the player's own successful Leave, the read that follows counts as that
+  command's answer: the game-end glow plays once, and the later hint for the same
+  version does not play it again.
+- Repeated Undo or Redo taps do not queue animations. If one update brings several new
+  moves, only the latest animates.
+- When the device's animations are turned off, every change shows at once. This is
+  checked on both the Pixel 7 and the Fire HD 8. No Settings switch is added.
+
+#### Scope and correctness
+
+- The same animations apply to all six themes and to online, pass-and-play and
+  computer games, including upside-down pieces on the face-to-face board (`D087`).
+  Review does not animate.
+- Screen readers get the new position at once and hear nothing extra (`D110`).
 - Animations are local presentation state only. They do not delay, repeat or
   suppress a command, and canonical state never depends on animation completion.
-- Tap, long-press drag, scrolling, prompts, Undo, Redo, refresh and realtime
-  updates retain their documented behavior while an animation is running or is
-  interrupted.
-- Host-side and Compose tests cover every selected moment and interruption by a
-  newer authoritative state. Verification includes the documented
-  `.\gradlew.bat build` gate and `git diff --check`.
+- Tap, long-press drag, scrolling, prompts, Undo, Redo, refresh and realtime updates
+  retain their documented behavior while an animation is running or is interrupted.
 
-### Blocking decision
+#### Verification
 
-The moments that animate are not decided. That product choice determines the
-feature's scope and must be made before implementation begins.
+- Host-side and Compose tests cover every moment above, castling, en passant,
+  promotion both ways, a dropped piece, two plies changing together, game end with and
+  without a final move, the silent shorter-history Undo, a takeback and a different
+  move in one read (one ply and two), an instant replayed computer reply arriving
+  during the human's slide, the glow after the player's own Leave and its silent later
+  hint, an unclear change shown at once, interruption by newer state, a tap, a drag
+  and leaving the screen, unqueued repeated Undo and Redo, several moves in one
+  update, the device's animations-off setting, screen-reader output and Review.
+- Every theme is checked on the Fire HD 8 for visible stutter, using a release build.
+  If one stutters, simplify the animation there rather than lengthen it, and report
+  what changed.
+- Verification includes the documented `.\gradlew.bat build` gate and
+  `git diff --check`.
+
+### Completion and handover
+
+There is no owner-approval stop. When the automated and device checks pass, mark
+`M23.8` DONE. List as pending owner review, and do not claim as passed:
+
+- how each animation looks; and
+- interrupting one by a tap, a drag, Undo and an opponent's move.
+
+The Pixel 7 and Fire HD 8 builds and the one `M23` owner-review checklist come after
+`M23.20` is DONE instead (`D113`).
 
 ---
 
@@ -1948,3 +2260,147 @@ and the corresponding Render window contained no Hikari closed-connection valida
 warning or error-level application log. Verification used only public GETs and read-only
 aggregate/log inspection: no secret, write, Data API enablement, application-record
 mutation or service/database configuration change occurred.
+
+### Correction — 2026-12-17: commit references
+
+The commits this task's notes cite are not on `claude-autopilot`. That branch holds the
+task as `68b4267` (the plan) and `1223f94` (the implementation, consolidated with the
+2026-11-01 follow-up above).
+
+- `aba0386`, cited as the implementation commit, survives in the Claude checkout but is
+  on no branch. It has the same parent (`68b4267`) and author date as `1223f94`. The two
+  differ only in the availability workflow, its workflow test and the documentation,
+  which in `1223f94` include the follow-up's two-phase wake.
+- `b3242db`, cited as the consolidated commit that CI passed and Render deployed, is not
+  in that checkout, so it could not be compared with `1223f94`.
+
+The CI run, deployment and workflow-run IDs above remain the recorded evidence. This
+correction changes no verification claim.
+
+---
+
+## M23.19 — Keep the sign-in session out of Android backup
+
+**Status:** TODO
+
+**Depends on:** None. By the lowest task number it runs after `M23.8` and before
+`M23.20` (see the `M23` introduction).
+
+**Source:** the project owner, 2026-12-17, approved as a security decision (`D114`).
+Effort: Small; `chess-app` resources and tests only, with no server work.
+
+### Objective
+
+Stop Android backup and device transfer from copying this installation's anonymous
+sign-in session to another device.
+
+### Acceptance Criteria
+
+- `datastore/anonymous_session.preferences_pb`, in the `file` domain, is excluded from
+  Auto Backup, cloud backup and device transfer, in both `backup_rules.xml` and
+  `data_extraction_rules.xml`. The existing local-game exclusions stay.
+- Tests like `LocalGameBackupRulesTest` check both files. The excluded file name is
+  tied in code to the DataStore's name (`preferencesDataStore(name =
+  "anonymous_session")` in `SessionStore.kt`), so renaming the store fails a test.
+- Existing installations stay signed in after the update.
+- On a new phone or after a reinstall, the session is not restored, and the player
+  claims their username again (`D082`).
+- The completion note reports whether a backup made before this change can still
+  restore the session. If it can, it proposes a fix, which is not built in this task.
+- Verification includes the documented `.\gradlew.bat build` gate and
+  `git diff --check`. The change is not Markdown-only, so its pushed commit waits for
+  required CI (`D094`).
+
+---
+
+## M23.20 — Immediate piece dragging
+
+**Status:** TODO
+
+**Depends on:** `M23.8`. Start only after `M23.8` is DONE and its required CI is green.
+It is the last task in `M23`'s order.
+
+**Source:** the project owner, 2026-12-17 (`D113`, which amends `M22.12`'s long-press
+rule). Effort: Medium; Compose only, with no server work.
+
+### Objective
+
+Pick a piece up as soon as the finger moves, except where the board sits in a scrolling
+area, and show a held piece and an online drop clearly, without changing which moves
+are legal or what the server decides.
+
+### Acceptance Criteria
+
+#### Starting a drag
+
+- A piece is picked up as soon as the finger moves past the normal touch slop, with no
+  hold. A press released without moving is still a tap, and tap-to-move is unchanged.
+  Holding still without moving no longer picks a piece up.
+- Where the layout puts the board inside a scrolling area (short windows, such as split
+  screen), today's long press stays, so a swipe still scrolls.
+- A swipe that does not start on a piece the player may move behaves as it does today
+  everywhere.
+
+#### The held piece
+
+- While held, the piece is drawn larger and slightly above the finger, and the legal
+  square it would drop on is highlighted. The square under the finger is the target.
+- The held piece may draw outside the board's edge and is never clipped.
+- Upside-down pieces (`D087`) rise toward their own player's far side.
+- An illegal or cancelled drop slides the piece back to its square and changes
+  nothing, using `M23.8`'s animation and following the device's animation setting.
+
+#### Prompts
+
+- The promotion and draw-claim prompts (`D041`) still appear before a move is made or
+  sent. While a prompt is open the piece stays on its new square; Cancel slides it back.
+
+#### Online drops
+
+- A legal drop keeps the piece on its new square, slightly faded, while waiting for the
+  server. A piece it captures is hidden meanwhile.
+- Accepted: the piece becomes solid without sliding again.
+- Refused: the server's board is shown, and the piece slides back if its old square is
+  still right.
+- No answer: the last server board is restored, with the existing outcome-unknown
+  message (`GameSync.CommandOutcomeUnknown`). The move is never resent.
+- Newer server state always wins.
+- This is drawing only. The stored game, its version, the controls and the captured
+  rows do not change before the server answers. Screen readers hear the server's board.
+  Sound and haptics still play on acceptance.
+
+#### The Back gesture
+
+- Only the edge squares holding pieces the player can move are reserved from Android's
+  Back gesture, within Android's 200 dp limit per side. If they would exceed it, the
+  squares nearest the player come first. Back still works from the rest of the screen
+  edge.
+
+#### Unchanged
+
+- The existing drop rules in `BoardInteraction` and `OnlineGame` stay. This task changes
+  how a drag starts and looks, not which moves are legal.
+
+#### Verification
+
+- Tests cover a tap against a drag, a small finger movement during a tap, immediate
+  pickup, scrolling in short windows, illegal and cancelled drops, promotion, both sides
+  of a face-to-face board, and online drops accepted, refused, lost and overtaken by
+  newer state.
+- On the Pixel 7 with gesture navigation, dragging inward from the a- and h-files is
+  checked. The owner's Pixel 7 is recorded as using 3-button navigation, so it is
+  switched to gesture navigation for this check and switched back afterwards, under
+  the `M23` device-settings rule.
+- `AGENTS.md`'s description of the long-press drag is updated to match.
+- Verification includes the documented `.\gradlew.bat build` gate and
+  `git diff --check`.
+
+### Completion and handover
+
+There is no owner-approval stop. When the automated and device checks pass, mark
+`M23.20` DONE, and list how dragging feels as pending owner review. Do not claim it as
+passed.
+
+`M23.20` counts towards "every `M23` task" for the tester-APK rule and the `M20`–`M23`
+evaluation. When it is DONE, give the owner a Pixel 7 build, a Fire HD 8 build, and one
+checklist of everything in `M23` that is pending owner review (`D113`).

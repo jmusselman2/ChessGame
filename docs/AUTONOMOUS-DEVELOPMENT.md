@@ -9,8 +9,9 @@ backlog").
 Work continuously through the backlog. The normal autonomous task loop is
 **exactly** these steps, in order:
 
-1. Select the highest-priority unblocked `TODO` (see **Task Selection**).
-2. Mark it `IN PROGRESS` in `docs/BACKLOG.md`.
+1. Resume an `IN PROGRESS` task that may resume, or else select the highest-priority
+   unblocked `TODO` (see **Task Selection**).
+2. Mark it `IN PROGRESS` in `docs/BACKLOG.md` (a resumed task already is).
 3. Implement it.
 4. Add or update tests.
 5. Run targeted verification (the narrowest relevant tests / module check).
@@ -78,9 +79,21 @@ whose currently scheduled tasks are all `DONE`; owner-closed milestones are arch
 under `docs/backlog/` (`D093`, `D103`). Its **Task Selection Order** section
 defines the deterministic rule:
 
-- consider only `Status: TODO` tasks in `docs/BACKLOG.md`,
-- exclude tasks whose `Depends on` tasks are not all `DONE`,
-- exclude `BLOCKED` tasks and tasks that would trigger a Stop Condition,
+- first, resume an `IN PROGRESS` task whose entry records, after its latest stop, an
+  answer that clears it (the owner's approval, the arrival of the files it was waiting
+  for, or the owner's word that the blocker is fixed; never a rejection), or one
+  interrupted partway with nothing pending from the owner; each stop for the owner,
+  and each answer to it, is added to the entry in order with its date, a task waiting
+  for the owner without a later record stays stopped, and no `TODO` is selected
+  meanwhile; a task that finishes together with a later one (`M23.5` after
+  checkpoint 1) is not resumed on its own,
+- otherwise consider only `Status: TODO` tasks in `docs/BACKLOG.md`,
+- exclude tasks whose `Depends on` tasks are not all `DONE`; a dependency on a named
+  checkpoint is met when that checkpoint is pushed and its required CI is green, even
+  if its task is still `IN PROGRESS` (`D109`, amended 2026-12-17),
+- exclude `BLOCKED` tasks, and tasks that would hit a Stop Condition before any
+  useful work on them can be done; a planned owner-approval stop inside a task does
+  not exclude it,
 - of the rest, take the one with the lowest milestone number, then the lowest
   task number.
 
@@ -270,12 +283,23 @@ Stop autonomous work and report when — and only when — one of these is true:
 - **Architecture-level verification failure:** repeated verification failure
   (per the escalation ladder) that indicates the documented architecture itself
   is wrong rather than the implementation.
+- **Owner-approval stop:** the current task's backlog entry names an owner-approval
+  stop, and the stage before it is committed and pushed with green required CI.
+  Report what the entry asks for (for example screenshots) and wait for the owner's
+  approval. The same applies while waiting for files the owner has agreed to supply,
+  such as `M23.6`'s replacement art. While waiting, do not continue that task or start
+  another. Record the stop with its date in the task's backlog entry, and then the
+  approval, rejection or files' arrival with its date, each added in order. Only an
+  answer that clears the latest stop, added after it, lets the task resume (`D109`,
+  amended 2026-12-17).
 - **Backlog exhausted:** no unblocked `TODO` task remains. `docs/FUTURE.md` is
   not a source of tasks: its items reach the backlog only when the project owner
   schedules them (`D072`).
 
 A stop report must include what was completed and verified so far, the exact
-blocker, and the options or decision needed to proceed.
+blocker, and the options or decision needed to proceed. When a stop comes partway
+through a task, record it with its date in the task's backlog entry; the owner's
+answer that clears it is added after it.
 
 When none of the above applies, keep going without asking — including for minor
 unspecified implementation choices, which should be resolved with the

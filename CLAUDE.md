@@ -240,9 +240,17 @@ When asked to run autonomously (for example "start the autopilot", "work the
 backlog", "continue autonomously"), follow `docs/AUTONOMOUS-DEVELOPMENT.md`. The
 normal task loop is exactly:
 
-1. Select the highest-priority unblocked `TODO` (Task Selection Order in
-   `docs/BACKLOG.md`).
-2. Mark it `IN PROGRESS`.
+1. Resume an `IN PROGRESS` task that may resume, or else select the highest-priority
+   unblocked `TODO` (Task Selection Order in `docs/BACKLOG.md`). Each stop for the owner,
+   and each answer to it, is added to the task's backlog entry in order with its date.
+   A task resumes first when its entry records, after its latest stop, an answer that
+   clears it (the owner's approval, the arrival of files it was waiting for, or the
+   owner's word that the blocker is fixed; never a rejection), or when it was interrupted
+   partway with nothing pending from the owner. A task waiting for the owner without
+   such a later record stays stopped, and no `TODO` is selected meanwhile. A task that
+   finishes together with a later one (`M23.5` after checkpoint 1) is not resumed on
+   its own.
+2. Mark it `IN PROGRESS` (a resumed task already is).
 3. Implement it.
 4. Add/update tests.
 5. Run targeted verification.
@@ -294,7 +302,10 @@ Key clarifications:
   unavailable for the Remote CI Gate), a significant difficult-to-reverse
   architecture change, a meaningful new recurring cost, a production/destructive
   operation, a new or changed security decision, a repeated verification failure
-  implicating the documented architecture itself, or an empty unblocked backlog.
+  implicating the documented architecture itself, an owner-approval stop that a task's
+  backlog entry schedules, waiting for files the owner has agreed to supply, or an
+  empty unblocked backlog. A planned owner-approval stop inside a task does not exclude
+  that task from selection; only a stop that would be hit before any useful work does.
 - Implementing an authentication, authorization, or trust model that the
   authoritative documentation already specifies is normal autonomous work. The
   security stop condition applies only when the task would need a security

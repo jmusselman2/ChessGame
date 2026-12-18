@@ -87,6 +87,8 @@ No conventional password/login screen is required for MVP.
 
 Account recovery is deferred, but the architecture must allow anonymous identities to be upgraded later. Until real authentication exists (`F13`), the prototype username claim above is the only way back into an account, and it is not secure.
 
+The sign-in session stays on its installation: Android backup and device transfer do not copy it (`D114`, built by `M23.19`). An existing installation stays signed in after that update; on a new phone or after a reinstall, the player claims their username again.
+
 ### One account across products
 
 ChessGame and the future Deck Builder are separate products and separate apps. Someone who installs one need not know the other exists, and neither app mentions the other. They share one account (`D082`): the same username entered in either app is the same user, so the friends list, groups and profile are the same in both. Each app shows them simply as the user's own. Games, series and history belong to the product they were played in, and each app shows only its own.
@@ -496,8 +498,12 @@ deferred until real authentication (`F5`, `F13`, `D098`). It opens from either:
 - a clearly labeled **Settings** action on the startup screen, including while startup
   is waiting for the server or has failed.
 
-Back returns to the dashboard or startup screen from which Settings was opened. Local
-and computer game screens remain unchanged. Settings works without server startup and
+Back returns to the dashboard when Settings was opened there. Opened from the startup
+screen, Back returns to it while startup is still running or has failed. If startup
+succeeds while Settings is open, Settings stays open and Back goes to where startup
+arrived: the dashboard, or username onboarding for an account with no username
+(`D109`, amended 2026-12-17). Username onboarding offers no Settings entry. Local and
+computer game screens remain unchanged. Settings works without server startup and
 its device-local choices still apply to startup, pass-and-play and computer games
 while offline.
 
@@ -507,28 +513,82 @@ Settings initially has two sections, in order:
    Manuscript, Marble & Basalt and Clockwork Kingdom, in that order (`D108`). Roomy
    screens use a two-column thumbnail grid; narrow phones use a one-column card list.
    Choosing one applies it immediately, including to Settings itself. There is no Save
-   or Apply button.
+   or Apply button. Classic is the app as it looks today: it follows the device's
+   dynamic colour where available and its light or dark mode, with the current board
+   and pieces. Each of the other five has one fixed look, which ignores the device's
+   dark mode and dynamic colour, and a decorative frame that never moves or covers
+   anything on screen. Piece art stays recognisable at every size and upside down on
+   the face-to-face board. The choice stays on this device: it is not backed up or
+   moved to a new one (`D108`, amended 2026-12-17).
 2. **Feedback.** Sound and Haptics are separate persisted device-local switches. Both
-   default on; Haptics is one all-or-nothing switch rather than per-event controls.
+   default on; Haptics is one all-or-nothing switch rather than per-event controls. On a
+   device without a vibrator, the Haptics switch is disabled with a short explanation.
 
-Sound and haptics both respond to ordinary moves, captures, check and game end,
-including an opponent move newly arriving while the app is in the foreground. A
-compound event produces exactly one cue of each enabled kind, chosen in this order:
-game end, check, capture, ordinary move. The cue follows the action rather than the
-player, so an opponent move has no separate opponent-only cue. Haptic patterns differ
-by event. Game-end sounds distinguish win, loss and draw; in pass-and-play either
-side's decisive victory uses the win cue and a draw uses the draw cue.
+Sound and haptics respond to five events: an ordinary move, a capture, check, game end,
+and an opponent's undo request or draw offer arriving. One change produces exactly one
+cue of each enabled kind, chosen in this order: game end, check, capture, ordinary
+move, request. The cue follows the action rather than the player, so an opponent's move
+has no separate opponent-only cue. Haptic patterns differ by event. There are seven
+sounds, short and soft like wooden pieces on a board: move, capture, check, request,
+and gentle win, loss and draw notes for game end. In pass-and-play either side's
+decisive victory uses the win cue and a draw uses the draw cue. Undo requests and draw
+offers share the request cue.
 
-Feedback can occur anywhere in the foreground app, not only on a game screen, and
-never in the background. Loading or reopening an existing position, process
-restoration, reconnect, refresh, a duplicate realtime hint or rediscovering a known
-move does not replay it. An online cue occurs only when the app newly accepts or learns
-an authoritative event; a retry or lost command answer cannot duplicate it. Sound
-respects silent mode, Do Not Disturb and media volume. Haptics also require Android's
-system vibration/touch-feedback setting. Feedback never determines, delays, repeats or
-suppresses a game action. All six themes initially share the same feedback design;
-theme-specific sound sets are only a possible future extension. Every shipped sound
-asset needs a recorded distribution licence (`D109`).
+Every game end plays its cue: checkmate, an automatic draw, resignation, an agreed or
+claimed draw, and Leave ending a started game. Redo plays the cue of the latest move it
+restores, once. Sending, declining or withdrawing a request or offer is silent, and so
+are Undo, takeback, an accepted or crossed undo request, Leave deleting an unstarted
+game, and a new game starting.
+
+Feedback can occur anywhere in the foreground app, not only on a game screen. A move or
+request that arrives in the background is never played later. Opening a game, startup,
+returning to the app, reconnecting and refreshing are silent. Online, a cue plays only
+for a command's answer or for a read prompted by the server's game-updated hint, and
+only when that read shows something new since the app last knew the game; the player's
+own move plays once, when the server accepts it. Sound plays at media volume, but not
+in silent or vibrate ringer mode or during Do Not Disturb, and it never pauses the
+player's music. Haptics also follow Android's touch-feedback setting. Feedback never
+determines, delays, repeats or suppresses a game action. All six themes share the same
+feedback design; theme-specific sound sets are only a possible future extension. The
+sounds are original, generated by a script in the repository (`D109`, amended
+2026-12-17).
+
+## Animation
+
+A new move slides its piece to its square in about 200 ms, and castling slides both the
+king and the rook. A piece the player dragged does not slide again after it is dropped.
+A captured piece fades as the moving piece arrives; in en passant the captured pawn
+fades on its own square. A promoting pawn slides, then the new piece replaces it on
+arrival. A new check pulses the existing check mark once.
+
+When a game ends, by any ending that has a game-end cue, whether or not sound or haptics
+is on, the winning king's square glows once for about a second, or both kings' squares
+for a draw, in a theme colour that cannot be mistaken for the other board marks. No
+piece tips or moves. If a move ended the game, the move finishes first and the check
+pulse is skipped. The result, headline and controls appear at once and never wait for
+the glow.
+
+Undo, takeback and Redo animate too. Every piece that changes square slides straight to
+its final square, all at the same time, even when two plies change together. On Undo
+and takeback a restored piece fades in on its square, and a promoted piece becomes a
+pawn again before sliding back. On Redo a captured piece fades out, and check pulses
+once if the restored position is check. An opponent's undo arriving online animates
+the same way, silently. If an opponent takes a move back and plays a different one
+before the app reads the game, only the new move animates and plays its cue. Against
+the computer, a reply that comes back at once waits for the player's own move to
+finish sliding before it is drawn and heard. After the player leaves a started game,
+its end glows and sounds once.
+
+Only a new event animates, by the same rules as sound and haptics, so opening a game,
+refreshing, reconnecting and returning to the app never do; a change that cannot be
+told clearly shows at once. Newer state, a tap, a drag or leaving the screen ends an
+animation at once, and the tap or drag still does its normal job. Repeated Undo or Redo
+taps never queue animations, and when one update brings several new moves only the
+latest animates. When the device's animations are turned off, every change shows at
+once; there is no separate Settings switch. The same animations apply to every theme
+and to online, pass-and-play and computer games, upside-down pieces included. Review
+does not animate, and screen readers get the new position at once with nothing extra
+to hear (`D112`).
 
 ## Game Screen
 
@@ -580,10 +640,31 @@ tap piece
 ```
 
 Drag-and-drop is not required for MVP. Post-MVP (`M22.12`), a piece may also be
-dragged: held for a long press, moved and dropped. A drop onto a legal destination is
-the same move the two taps would make, promotion choice and draw-entitling prompt
-included; a drop anywhere else, or a drag that is cancelled, returns the piece and
-changes nothing. A quick swipe across the board still scrolls the screen.
+dragged, moved and dropped. A drop onto a legal destination is the same move the two
+taps would make, promotion choice and draw-entitling prompt included.
+
+From `M23.20` (`D113`), a piece is picked up as soon as the finger moves past the
+normal touch slop, with no hold; a press released without moving is still a tap, and
+holding still no longer picks a piece up. Where the board sits inside a scrolling area
+(short windows, such as split screen), the long press stays, so a quick swipe across
+the board still scrolls the screen. A swipe that does not start on a piece the player
+may move behaves as before everywhere.
+
+A held piece is drawn larger and slightly above the finger, and may reach past the
+board's edge; the legal square under the finger is highlighted as the target. A
+face-to-face board's upside-down pieces rise toward their own player's far side. An
+illegal or cancelled drop slides the piece back and changes nothing. While a promotion
+or draw-claim prompt is open, the piece waits on its new square, and Cancel slides it
+back.
+
+Online, a legal drop stays on its new square, slightly faded, with any captured piece
+hidden, until the server answers. Accepted, it becomes solid where it is; refused, the
+server's board is shown; with no answer, the last server board returns with the usual
+message that the outcome is unknown, and the move is never sent again. Newer server
+state always wins, and until the server answers nothing else on screen changes and a
+screen reader hears the server's board. Only the edge squares holding the player's
+movable pieces are kept from Android's Back gesture, so Back still works from the rest
+of the screen edge.
 
 Post-MVP `M23.1` adds slim captured-piece rows to every live game screen (`D104`).
 Each row names a player and colour and shows pieces captured by that player, ordered

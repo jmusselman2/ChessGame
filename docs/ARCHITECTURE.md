@@ -517,7 +517,9 @@ PostgreSQL, and it works when server startup fails.
   from the stored state, move records and Redo path (`D029`). Persistence models stay
   in `chess-app`.
 - **Excluded from backup.** The database is excluded from Android cloud backup and
-  device transfer, so local games stay on the installation that made them.
+  device transfer, so local games stay on the installation that made them. The
+  anonymous sign-in session (`datastore/anonymous_session.preferences_pb`) and the
+  settings store are excluded in the same two files (`D114`, `D108`).
 - **The computer's moves** come from a `ChessEngine` (`chess-ai`, `D086`), run off
   the main thread. The app discards any result that no longer matches the current
   game and position.
@@ -669,19 +671,86 @@ adds no DTO, database column, migration or canonical `GameState` field.
 ### 11.5 Device-Local Preferences and Feedback
 
 Settings preferences are installation-owned presentation state (`D108`, `D109`), not
-game state. DataStore persists the selected theme and the independent Sound and
-Haptics switches. They are read without Ktor or SQLDelight and are available before
-server startup succeeds, so startup and every offline surface use the same choices.
-They never enter `chess-core`, an API DTO, PostgreSQL or the local-game database.
+game state. A settings DataStore, separate from the `anonymous_session` store,
+persists the selected theme and the independent Sound and Haptics switches. It is
+excluded from cloud backup and device transfer in both `backup_rules.xml` and
+`data_extraction_rules.xml`. The preferences are read without Ktor or SQLDelight and
+are available before server startup succeeds, so startup and every offline surface
+use the same choices. They never enter `chess-core`, an API DTO, PostgreSQL or the
+local-game database.
+
+The saved theme is read before the first themed frame, unless the read outlasts the
+splash limit: the launch splash stays up until that local read finishes, even if
+startup has already left Loading, but no longer than `LaunchSplash.LIMIT_MILLIS` (3
+seconds) from the same start. A read that has not finished by then, or fails, shows
+Classic, and the saved theme is applied if it arrives later; a slow or failed read
+never overwrites the saved choice. Classic is the app's original theme, with dynamic
+colour where available and the system's light or dark mode. The other presets each
+have one fixed look that ignores both. Each sets its own system-bar icon contrast
+where the API supports it, and otherwise, as on the Fire HD 8's API 22, puts a dark or
+preset-coloured backing behind that bar. Their decorative frames are drawn behind
+content, inside existing margins and empty space; they change no size, padding or
+position, take no touches and are not in the semantics tree. Where a one-column board
+has dropped its 16 dp side margins, as on a 411 dp phone, the frame stops at the
+board's top and bottom edges, and the board is never shrunk for it (`D108`, amended
+2026-12-17).
 
 Sound and haptic playback consumes a newly occurring accepted local event or newly
 learned authoritative online event. It does not infer a new event merely because a
-screen, saved game or refreshed server position is being displayed. The client keeps
-enough presentation-level identity to suppress replay from restoration, navigation,
-refresh, reconnect, realtime duplication, retries and lost command answers. Cue
-classification applies `D109`'s one-event precedence before either independently
-enabled output is attempted. Playback observes foreground state and the applicable
-Android sound and vibration settings, and has no control over the game transition.
+screen, saved game or refreshed server position is being displayed. Online, only a
+command's answer (including a refusal that brings a newer game) and a read prompted by
+a game-updated hint can play a cue, and only in the foreground. Each such read is
+compared with the client's last-known state for that game: its version, its move list
+(or, when only a dashboard entry is known, its ply), whether it was finished, and the
+requests waiting on this player. When the last-known move list is available, the lists
+are compared rather than their lengths, so the moves after the first difference are
+new even in a history of the same length or shorter, and the move cue is the latest
+new move's. With only a dashboard entry, a move cue needs a longer history and an
+unclear change is silent. Nothing plays for a version at or below the last known one,
+and several changes in one read play one cue, by `D109`'s precedence. Opening a game,
+startup, returning to the foreground, reconnecting and a manual refresh only update the
+last-known state. The read right after the player's own successful Leave counts as
+that command's answer, so its game-end cue (and `D112`'s glow) plays once and the
+later hint for the same version is silent.
+
+Off the game screen, a hint for a game leads to `GET /games/{id}` for that game, with
+no server or contract change. Its last-known state comes from the dashboard entry as it
+was before the refresh the same hint triggers, with the ply worked out as
+2 × (`moveNumber` − 1), plus 1 when Black is to move; a game not known before is
+recorded silently, and the read is skipped when both switches are off. An arrival
+while the app is in the background, where the socket may stay open, is recorded and
+never played later. Sound checks ringer mode and Do Not Disturb itself rather than
+relying on media volume, and takes no audio focus. Haptics honour the system
+touch-feedback setting on every supported API level and need the `VIBRATE`
+permission. The seven sounds are generated by a script committed with them (`D109`,
+amended 2026-12-17). Playback has no control over the game transition.
+
+Board animation (`D112`) is UI state (11.1). It animates moves, captures, check, game
+end, Undo, takeback and Redo, and uses the same triggers and definition of a new event
+as sound and haptics, including the move-list comparison: when new moves follow the
+first difference, the position before the latest new move is shown at once and that
+move animates. A shorter history with no new move animates as an Undo, without a cue.
+A change it cannot classify clearly is shown at once. Animation never holds back a
+command, a cue, the result or the controls, with one exception: in a game against the
+computer, the reply is saved at once, but while the human's slide is still running it
+is drawn, and its cue played, only when that slide finishes. Newer state, a tap, a drag,
+Undo or leaving the screen ends a running animation, and that wait, at once without
+swallowing the input; repeated Undo or Redo never queues it, and only the latest of
+several moves in one update animates. A game end glows whether or not sound or haptics
+is on. It shows every change at once when the device's animations are turned off,
+never animates Review, and keeps the semantics tree on the new position throughout.
+
+Piece dragging (`D113`, amending `M22.12`) starts on movement past the touch slop,
+except where `GameLayout` puts the board inside a scrolling area, which keeps the long
+press. The held piece, its target highlight and an online drop awaiting its answer are
+UI state (11.1): the drop rules stay in `BoardInteraction.onPieceDropped` and
+`OnlineGame.onPieceDropped`, and an online drop is drawn faded on its new square without
+touching the stored game, its version, the controls or the captured rows until the
+server answers. A refusal shows the server's board, a lost answer restores the last
+server board under `GameSync.CommandOutcomeUnknown` without resending (`D037`), and
+newer server state always wins. The semantics tree follows the server's board
+throughout. Back-gesture exclusion covers only edge squares holding the player's
+movable pieces, within Android's 200 dp limit per side, nearest the player first.
 
 ## 12. Realtime Architecture
 
@@ -1491,7 +1560,11 @@ waiting. These destinations open on top of the startup screen, so Back returns t
 If startup succeeds while the player is in an existing local screen, the dashboard
 (or onboarding) replaces the startup screen *beneath* it (`AppNavigation.rebasedOn`)
 instead of replacing the whole stack: the player stays where they are, and Back leads
-to the dashboard. `D109` requires Settings to preserve whichever source opened it.
+to the dashboard, or to username onboarding for an account with no username. Settings
+opened from the startup screen follows the same hand-over, with no navigation of its
+own: Back returns to the startup screen while startup is still running or has failed,
+and to where startup arrived once it succeeds. Settings opened from the dashboard
+returns there (`D109`, amended 2026-12-17). Username onboarding offers no Settings entry.
 Online screens are unreachable until startup succeeds.
 
 The online game state must be separate from local pass-and-play state. Android
