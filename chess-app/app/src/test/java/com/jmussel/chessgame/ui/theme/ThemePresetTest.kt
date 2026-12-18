@@ -15,6 +15,7 @@ class ThemePresetTest {
         assertEquals(0xFFF0D9B5.toInt(), squares.light.toArgbInt())
         assertEquals(0xFFB58863.toInt(), squares.dark.toArgbInt())
         assertEquals(PieceArt.Glyphs, classic.pieces)
+        assertNull(classic.frame)
         assertEquals(0x66FFD54F, classic.marks.lastMoveFill.toArgbInt())
         assertEquals(0xCC8D6E00.toInt(), classic.marks.lastMoveCorner.toArgbInt())
         assertEquals(0xE6D32F2F.toInt(), classic.marks.check.toArgbInt())

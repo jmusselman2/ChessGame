@@ -7,8 +7,9 @@ import androidx.compose.ui.graphics.Color
 import com.jmussel.chessgame.core.chess.Piece
 
 /**
- * What a preset changes about a chess board and its pieces (`D108`):
- * the squares, the pieces, the coordinates' colours and the colours of the board's marks.
+ * What a preset changes about a chess board, its pieces and the app around them (`D108`):
+ * the squares, the pieces, the coordinates' colours, the colours of the board's marks, the
+ * frame, the backdrop and the system bars.
  *
  * Only colours, textures and artwork live here. Which marks a square shows, in what order and
  * in what shape is `BoardRendering.feedbackFor`'s and `ChessBoard`'s, the same in every preset.
@@ -24,6 +25,12 @@ data class ChessStyle(
     val marks: BoardMarks,
     /** A line round every square, as lead round a pane or a grid's glow, or `null` for none. */
     val squareBorder: SquareBorder? = null,
+    /** The decorative frame behind the app, or `null` for none (Classic). */
+    val frame: ThemeFrame? = null,
+    /** A tileable picture behind the whole app, or `null` to keep the theme's background colour. */
+    @param:DrawableRes val backdrop: Int? = null,
+    /** How the system bars are drawn, or `null` to follow the system as Classic does. */
+    val bars: SystemBars? = null,
     /**
      * The fill of a promotion choice, where the theme's own button colour would hide its pieces
      * (cyan on cyan, brass on brass), or `null` for the theme's button colour.
@@ -111,6 +118,18 @@ data class BoardMarks(
     /** An inset border on both last-move squares, where decoration could otherwise swallow them (`D108`). */
     val lastMoveBorder: Color? = null,
 )
+
+/** How a fixed preset draws the system bars. */
+@Immutable
+data class SystemBars(
+    /** Whether the bars need dark icons, over a light theme. */
+    val darkIcons: Boolean,
+    /** What goes behind a bar whose icons the device cannot darken: dark, so light icons read. */
+    val backing: Color,
+)
+
+/** A preset's decorative frame, drawn behind everything and never in the way (`D108`). */
+enum class ThemeFrame
 
 /** The board style of the theme the app is drawn in. */
 val LocalChessStyle = staticCompositionLocalOf { ChessStyle.CLASSIC }

@@ -1,16 +1,18 @@
 package com.jmussel.chessgame
 
+import android.os.Build
 import android.os.Bundle
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Scaffold
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toArgb
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import com.jmussel.chessgame.app.ChessApp
 import com.jmussel.chessgame.app.ChessAppDependencies
@@ -25,6 +27,9 @@ import com.jmussel.chessgame.ui.game.UndoRequestActions
 import com.jmussel.chessgame.ui.groups.GroupActions
 import com.jmussel.chessgame.ui.groups.GroupsActions
 import com.jmussel.chessgame.ui.theme.ChessGameTheme
+import com.jmussel.chessgame.ui.theme.LocalChessStyle
+import com.jmussel.chessgame.ui.theme.ThemedShell
+import android.graphics.Color as AndroidColor
 
 /**
  * The only screen Android knows about; everything inside it is [ChessApp].
@@ -58,6 +63,46 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             ChessGameTheme {
+                // Classic follows the system's bars as it always has. A fixed preset says which
+                // icons its bars need; where the device cannot darken them, its dark backing keeps
+                // the light icons readable (`D108`, amended 2026-12-17).
+                val bars = LocalChessStyle.current.bars
+                val navigationScrim =
+                    MaterialTheme.colorScheme.background
+                        .copy(alpha = NAVIGATION_SCRIM_ALPHA)
+                        .toArgb()
+                LaunchedEffect(bars, navigationScrim) {
+                    if (bars == null) {
+                        // Puts back the translucent bars API 21 and 22 use, cleared below.
+                        enableEdgeToEdge()
+                    } else {
+                        val backing = bars.backing.toArgb()
+                        enableEdgeToEdge(
+                            statusBarStyle =
+                                if (bars.darkIcons) {
+                                    SystemBarStyle.light(scrim = AndroidColor.TRANSPARENT, darkScrim = backing)
+                                } else {
+                                    SystemBarStyle.dark(scrim = AndroidColor.TRANSPARENT)
+                                },
+                            navigationBarStyle =
+                                if (bars.darkIcons) {
+                                    SystemBarStyle.light(scrim = navigationScrim, darkScrim = backing)
+                                } else {
+                                    SystemBarStyle.dark(scrim = navigationScrim)
+                                },
+                        )
+                        // Below API 23 edge-to-edge makes both bars translucent grey, which no bar
+                        // colour shows through, and neither bar can have dark icons. The flags are
+                        // cleared there and both bars given the backing; the layout stays behind them.
+                        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
+                            window.clearFlags(TRANSLUCENT_BARS)
+                            window.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
+                            window.statusBarColor = backing
+                            window.navigationBarColor = backing
+                        }
+                    }
+                }
+
                 // A back press the app has nowhere to go with is the system's: the app closes.
                 BackHandler { if (!viewModel.back()) finish() }
 
@@ -125,10 +170,9 @@ class MainActivity : ComponentActivity() {
                         )
                     }
 
-                Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
+                ThemedShell {
                     ChessApp(
                         navigation = viewModel.navigation,
-                        modifier = Modifier.padding(innerPadding),
                         startup = viewModel.startup,
                         username = viewModel.currentUser?.username,
                         userId = viewModel.currentUser?.userId,
@@ -222,3 +266,11 @@ class MainActivity : ComponentActivity() {
 }
 
 private const val NANOS_PER_MILLI = 1_000_000L
+
+/** How opaque the navigation bar's backing is behind 3-button navigation, over a fixed preset. */
+private const val NAVIGATION_SCRIM_ALPHA = 0.9f
+
+/** The translucent-bar flags edge-to-edge sets below API 23, which no bar colour shows through. */
+@Suppress("DEPRECATION")
+private const val TRANSLUCENT_BARS =
+    WindowManager.LayoutParams.FLAG_TRANSLUCENT_STATUS or WindowManager.LayoutParams.FLAG_TRANSLUCENT_NAVIGATION
