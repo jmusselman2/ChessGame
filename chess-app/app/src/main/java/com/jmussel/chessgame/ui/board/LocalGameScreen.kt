@@ -131,6 +131,7 @@ fun LocalGameScreen(
                     choices = pending.choices,
                     onChoose = { choice -> play(BoardInteraction.choosePromotion(game, choice)) },
                     onCancel = { play(BoardInteraction.cancelPromotion(game)) },
+                    side = game.game.sideToMove,
                 )
             }
 
@@ -314,12 +315,14 @@ internal fun PromotionPrompt(
     choices: List<PieceType>,
     onChoose: (PieceType) -> Unit,
     onCancel: () -> Unit,
+    /** The side promoting, so a preset with pictures shows its pieces (`D108`). */
+    side: Side,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(text = PROMOTE_TO, style = MaterialTheme.typography.bodyMedium)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             choices.forEach { choice ->
-                PromotionChoice(type = choice, onClick = { onChoose(choice) })
+                PromotionChoice(type = choice, onClick = { onChoose(choice) }, side = side)
             }
             TextButton(onClick = onCancel) { Text(text = PROMOTION_CANCEL) }
         }

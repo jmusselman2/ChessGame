@@ -146,6 +146,12 @@ Endpoints: `/health`, `/me`, `/username`, `/users`, `/friends`, `/profiles/{user
   owns it, and its `back()` returns from New game's questions to the game.
   `ComputerGameScreen` draws it with the local game's board and prompts.
 - `ui/localhistory/` — Past local games: the list.
+- `ui/theme/` — themes (`M23.6`, `D108`). `ThemePreset` lists the presets, so far only
+  Classic. `ChessGameTheme(preset)` provides the colour scheme and `LocalChessStyle`:
+  squares, an optional line round each square, piece art, and coordinate and mark colours.
+  `ChessStyle.CLASSIC` holds the board's values from before themes, and Classic still
+  draws the font's glyphs. A preset with pictures draws `PieceImage` bitmaps on the board,
+  in the captured rows, the promotion choices and a dragged piece.
 - `ui/review/` — the read-only ply-by-ply review every finished game shares (`M22.10`):
   `GameReview`, which `GameReviews.ofLocal` builds from a local game's stored positions
   and `GameReviews.ofOnline` from the server's `GET /games/{id}/review` projection, and

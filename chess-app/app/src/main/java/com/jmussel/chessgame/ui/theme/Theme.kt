@@ -8,16 +8,17 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalContext
 
-private val DarkColorScheme =
+internal val DarkColorScheme =
     darkColorScheme(
         primary = Purple80,
         secondary = PurpleGrey80,
         tertiary = Pink80,
     )
 
-private val LightColorScheme =
+internal val LightColorScheme =
     lightColorScheme(
         primary = Purple40,
         secondary = PurpleGrey40,
@@ -33,8 +34,16 @@ private val LightColorScheme =
      */
     )
 
+/**
+ * The app's theme: [preset]'s colours, and its board and pieces through [LocalChessStyle].
+ *
+ * Classic is the app as it was before themes (`D108`, amended 2026-12-17): dynamic colour
+ * where the device offers it, otherwise the system's light or dark scheme. Every other preset
+ * has one fixed look and ignores [darkTheme] and [dynamicColor].
+ */
 @Composable
 fun ChessGameTheme(
+    preset: ThemePreset = ThemePreset.DEFAULT,
     darkTheme: Boolean = isSystemInDarkTheme(),
     // Dynamic color is available on Android 12+
     dynamicColor: Boolean = true,
@@ -51,9 +60,11 @@ fun ChessGameTheme(
             else -> LightColorScheme
         }
 
-    MaterialTheme(
-        colorScheme = colorScheme,
-        typography = Typography,
-        content = content,
-    )
+    CompositionLocalProvider(LocalChessStyle provides ChessStyle.of(preset)) {
+        MaterialTheme(
+            colorScheme = colorScheme,
+            typography = Typography,
+            content = content,
+        )
+    }
 }

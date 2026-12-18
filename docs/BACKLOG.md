@@ -203,7 +203,7 @@ amended and corrected 2026-12-17, `D112`, which superseded `D111`, `D113` and
 | `M23.2`  | Move history follows the current position | `M22.7`, `M22.10`, `M23.1`    | —      | `DONE`    |
 | `M23.3`  | Board accessibility and large text        | `M22.6`, `M22.7`, `M22.11`    | `F40`  | `DONE`    |
 | `M23.5`  | Settings foundation and navigation        | None                          | `F35`  | `TODO`    |
-| `M23.6`  | Custom themes                             | `M23.5` foundation checkpoint | `F8`   | `TODO`    |
+| `M23.6`  | Custom themes                             | `M23.5` foundation checkpoint | `F8`   | `IN PROGRESS` |
 | `M23.7`  | Optional sound and haptic feedback        | `M23.6`                       | `F42`  | `TODO`    |
 | `M23.8`  | Elaborate animations                      | `M23.7`                       | `F9`   | `TODO`    |
 | `M23.9`  | Online Review has one Back                | `M22.10`                      | —      | `DONE`    |
@@ -1081,7 +1081,7 @@ built from the last commit before checkpoint 1, plus that fix (`D109`, amended
 
 ## M23.6 — Custom themes
 
-**Status:** TODO
+**Status:** IN PROGRESS
 
 **Depends on:** the implemented, pushed and green-CI `M23.5` foundation checkpoint.
 That checkpoint meets this dependency while `M23.5` is still IN PROGRESS (Task

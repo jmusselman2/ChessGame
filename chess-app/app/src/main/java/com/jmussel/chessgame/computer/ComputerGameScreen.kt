@@ -159,6 +159,7 @@ private fun Game(
                         choices = pending.choices,
                         onChoose = { actions.onUpdate(BoardInteraction.choosePromotion(board, it)) },
                         onCancel = { actions.onUpdate(BoardInteraction.cancelPromotion(board)) },
+                        side = board.game.sideToMove,
                     )
                 }
                 board.declaredMove?.let { declared ->

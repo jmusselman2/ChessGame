@@ -36,6 +36,8 @@ import com.jmussel.chessgame.core.chess.Piece
 import com.jmussel.chessgame.core.chess.PieceType
 import com.jmussel.chessgame.core.chess.Side
 import com.jmussel.chessgame.ui.theme.ChessGameTheme
+import com.jmussel.chessgame.ui.theme.LocalChessStyle
+import com.jmussel.chessgame.ui.theme.PieceArt
 
 /** The test tag on the captured-piece row for the side drawn at the top of the board. */
 const val CAPTURED_TOP_TAG = "capturedTop"
@@ -199,6 +201,15 @@ private fun CapturedGlyph(
     piece: Piece,
     size: Dp,
 ) {
+    // A preset with pictures shows its own pieces, which carry their own outline (`D108`).
+    val art = LocalChessStyle.current.pieces
+    if (art is PieceArt.Images) {
+        Box(modifier = Modifier.width(size), contentAlignment = Alignment.Center) {
+            PieceImage(piece = piece, art = art, size = size)
+        }
+        return
+    }
+
     val density = LocalDensity.current
     val fontSize = with(density) { size.toSp() }
     val glyph = BoardRendering.glyphFor(piece.type).toString()

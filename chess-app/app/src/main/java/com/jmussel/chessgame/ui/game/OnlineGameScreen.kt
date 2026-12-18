@@ -259,6 +259,7 @@ private fun Game(
                     choices = pending.choices,
                     onChoose = onChoosePromotion,
                     onCancel = onCancelPromotion,
+                    side = OnlineGame.sideOf(state.game),
                 )
             }
 
