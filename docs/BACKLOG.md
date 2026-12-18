@@ -1361,11 +1361,22 @@ and finish. Two differences, stated rather than lowered silently:
   Settings, the board with captured rows on both sides, last move, check, selection,
   destination dots and capture rings, the promotion prompt and a piece held mid-drag. The
   theme was restored after the process was killed, and changed with a game in progress.
-  The Pixel 7 was not attached; its screenshots, including the 411 × 914 dp portrait, are
-  still to come.
+  Then on the Pixel 7 (API 37) with the same build installed over `0.1.14-m23.3-test`,
+  keeping its account: the same portrait and landscape set at the owner's display size,
+  and one portrait at the stock 411 × 914 dp. There the one-column board uses the whole
+  width at its unchanged size and the frame stops at the captured rows above and below
+  it. On API 37 the bars use dark icons on cream, with no backing.
 - Device settings changed and restored on the Fire HD 8: `accelerometer_rotation` (1) and
   `user_rotation` (0) for landscape, both restored; `stay_on_while_plugged_in` (0), set on
   for the run and restored to 0.
+- Device settings changed and restored on the Pixel 7: `user_rotation` (0) for landscape;
+  the display density override (356) reset to the stock 420 for the 411 × 914 dp shot;
+  `stay_on_while_plugged_in` (0), set on for the run. All three restored and read back;
+  `font_scale` (0.85), `accelerometer_rotation` (0) and the 3-button navigation mode were
+  not changed.
+- Found in the stock 411 dp shot, for stage (b): the laurel at a column's foot comes within
+  about 1.5 dp of the move list's first letters. The text stays readable; stage (b) pulls
+  the leaves in.
 - CI: the stage (a) commit `5c7a581`, run 50256378176, green.
 - `git diff --check`: clean.
 
@@ -1382,6 +1393,13 @@ and each arrival of files is added here in order, one line each with its date.
   Pixel 7 is not attached, so its portrait and landscape screenshots and the 411 × 914 dp
   portrait cannot be taken. Waiting for the owner to attach it. When it is attached, the
   Pixel 7 screenshots are taken and the stage (a) approval stop follows.
+- 2026-12-18 — Answer: the owner attached the Pixel 7 and asked for its screenshots. This
+  clears the missing-prerequisite stop.
+- 2026-12-18 — Stop (owner approval, stage (a)): the Marble & Basalt pilot is complete,
+  pushed with green CI (`5c7a581`), and reported with screenshots from the Pixel 7 and the
+  Fire HD 8, in portrait and landscape, and the 411 × 914 dp portrait. Waiting for the
+  owner to approve or reject the pilot art. Stage (b) starts only after an approval
+  recorded below.
 
 ---
 
