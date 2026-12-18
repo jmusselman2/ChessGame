@@ -13,4 +13,7 @@
     <!-- This installation's own settings stay on it (D108): the settings DataStore,
          SETTINGS_STORE_NAME, is never backed up. -->
     <exclude domain="file" path="datastore/settings.preferences_pb" />
+    <!-- The sign-in session is this installation's credential (D114): the session DataStore,
+         SESSION_STORE_NAME, is never backed up. -->
+    <exclude domain="file" path="datastore/anonymous_session.preferences_pb" />
 </full-backup-content>

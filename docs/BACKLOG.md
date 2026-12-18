@@ -216,7 +216,7 @@ amended and corrected 2026-12-17, `D112`, which superseded `D111`, `D113` and
 | `M23.16` | Finding your own name says it is you      | `D009`                        | —      | `DONE`    |
 | `M23.17` | Turn lines name the side as a word        | `D041`                        | —      | `DONE`    |
 | `M23.18` | Database health probe and scheduled check | None                          | —      | `DONE`    |
-| `M23.19` | Keep the sign-in session out of backup    | None                          | —      | `TODO`    |
+| `M23.19` | Keep the sign-in session out of backup    | None                          | —      | `DONE`    |
 | `M23.20` | Immediate piece dragging                  | `M23.8`                       | —      | `TODO`    |
 
 ---
@@ -1887,6 +1887,7 @@ result or stored state.
   failures.
 - `.\gradlew.bat build`: green, with `TEST_DATABASE_URL` cleared for the run as before.
 - APK: 11,657,769 bytes, +60,343 over `M23.7`.
+- CI: the commit `0527254`, run 50411495959, green.
 - Physical, Pixel 7, beta-key build `0.1.18-m23.8-test` (versionCode 32), pass-and-play in
   Clockwork Kingdom: a screen recording read frame by frame showed d2–d4 sliding over about
   200 ms. It also showed the moved pawn on its new square for one frame before the slide began;
@@ -2713,7 +2714,7 @@ correction changes no verification claim.
 
 ## M23.19 — Keep the sign-in session out of Android backup
 
-**Status:** TODO
+**Status:** DONE
 
 **Depends on:** None. By the lowest task number it runs after `M23.8` and before
 `M23.20` (see the `M23` introduction).
@@ -2742,6 +2743,47 @@ sign-in session to another device.
 - Verification includes the documented `.\gradlew.bat build` gate and
   `git diff --check`. The change is not Markdown-only, so its pushed commit waits for
   required CI (`D094`).
+
+### Completion Note — 2026-12-18
+
+`M23.19` is DONE (`D114`).
+
+**Built.** `SessionStore.kt` names its DataStore `SESSION_STORE_NAME` ("anonymous_session").
+`backup_rules.xml` and both sections of `data_extraction_rules.xml` (`cloud-backup` and
+`device-transfer`) now exclude `datastore/anonymous_session.preferences_pb` in the `file`
+domain, beside the local-game database and the settings store, which stay excluded.
+
+**Verification.**
+
+- JVM: `SessionBackupRulesTest` (4) builds the excluded path from `SESSION_STORE_NAME` with
+  `preferencesStoreFile`, pins it to `datastore/anonymous_session.preferences_pb`, and checks Auto
+  Backup, cloud backup and device transfer, so renaming the store fails a test.
+  `LocalGameBackupRulesTest` (3) and `SettingsBackupRulesTest` (4) still pass.
+- `.\gradlew.bat build`: green, with `TEST_DATABASE_URL` cleared for the run as before.
+- Physical, Pixel 7: signed in as `test1234` on `0.1.18-m23.8-test` (versionCode 32), then updated
+  in place to `0.1.19-m23.19-test` (versionCode 33): still signed in as `test1234`. The rules change
+  what is backed up, not what is on the device. No device setting was changed.
+- A new phone or a reinstall restoring the session is not checked on a device: that needs the
+  Pixel's backup transport switched, and so its real Google backups touched, which this task does
+  not need. With the file excluded, a new backup or transfer does not carry it, so the player
+  claims their username again there (`D082`).
+
+**Can a backup made before this change still restore the session?** Yes, in some cases.
+Backups made by earlier versions hold the session file, and stay until the backup service
+replaces or expires them. Android's restore code (`BackupAgent.isFileEligibleForRestore`, in
+AOSP) skips a file that the *installed* app's backup rules exclude, so restoring an old backup
+into this version or a later one should leave the session out. That comes from reading the
+platform source in part, not from a device test, and the version that added the check was not
+established. An old backup can still restore the session when the app installed at restore time
+predates this change (an older tester APK, for instance), and possibly on old Android versions
+without that check.
+
+*Proposed fix, not built:* make a restored session detectable rather than relying on the rules
+alone. Keep a per-installation marker in `Context.noBackupFilesDir`, which Android never backs up,
+written when the session is created; at startup, a session found without its marker came from
+another installation, so it is discarded and the player claims their username again. Moving the
+session store itself into `noBackupFilesDir` does the same with one less file, at the cost of a
+one-time move for existing installations.
 
 ---
 
