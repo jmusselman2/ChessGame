@@ -412,4 +412,91 @@ class FeedbackTriggersTest {
 
             assertEquals(listOf(Cue.MOVE, Cue.MOVE, Cue.CAPTURE), heard)
         }
+
+    // The board moves on the same triggers (`M23.8`, `D112`).
+
+    @Test
+    fun theOwnMoveAndTheOpponentsArrivingMoveTheBoardAndOpeningDoesNot() =
+        runTest(dispatcher) {
+            val model = started()
+            openGame(model, view("game-1", 1))
+            assertEquals("opening never animates", null, model.onlineMotion)
+
+            commandAnswer = view("game-1", 2, e4)
+            model.tapSquare(Square.parse("e2"))
+            model.tapSquare(Square.parse("e4"))
+            runCurrent()
+            assertEquals(listOf(Square.parse("e2") to Square.parse("e4")), model.onlineMotion!!.slides.map { it.from to it.to })
+
+            games["game-1"] = view("game-1", 3, e4, d5)
+            hint("game-1", 3)
+            assertEquals(listOf(Square.parse("d7") to Square.parse("d5")), model.onlineMotion!!.slides.map { it.from to it.to })
+
+            // A refresh brings the same state: the board does not move again.
+            val shown = model.onlineMotion
+            model.reloadGame()
+            runCurrent()
+            assertEquals(shown, model.onlineMotion)
+        }
+
+    @Test
+    fun undoSlidesBackSilentlyAndTheOwnLeaveGlows() =
+        runTest(dispatcher) {
+            val model = started()
+            openGame(model, view("game-1", 2, e4).copy(canUndo = true))
+
+            commandAnswer = view("game-1", 3)
+            model.undoMove()
+            runCurrent()
+            assertEquals(listOf(Square.parse("e4") to Square.parse("e2")), model.onlineMotion!!.slides.map { it.from to it.to })
+            assertEquals("Undo is silent", emptyList<Cue>(), heard)
+
+            games["game-1"] = view("game-1", 4, result = "BLACK_WINS")
+            model.askToLeaveSeries()
+            model.leaveSeries()
+            runCurrent()
+            assertEquals("the winner's king glows", listOf(Square.parse("e8")), model.onlineMotion!!.glow)
+
+            // The later hint for the same version does not glow again.
+            val glowing = model.onlineMotion
+            hint("game-1", 4)
+            assertEquals(glowing, model.onlineMotion)
+        }
+
+    @Test
+    fun repeatedUndoDoesNotQueueAndOnlyTheLatestChangeMoves() =
+        runTest(dispatcher) {
+            val model = started()
+            openGame(model, view("game-1", 3, e4, d5).copy(canUndo = true))
+
+            commandAnswer = view("game-1", 4, e4).copy(canUndo = true)
+            model.undoMove()
+            commandAnswer = view("game-1", 5)
+            model.undoMove()
+            runCurrent()
+
+            // Nothing queued: one motion, from the board on screen straight to the latest one,
+            // both pieces sliding back together.
+            assertEquals(
+                setOf(Square.parse("d5") to Square.parse("d7"), Square.parse("e4") to Square.parse("e2")),
+                model.onlineMotion!!
+                    .slides
+                    .map { it.from to it.to }
+                    .toSet(),
+            )
+            assertEquals(ChessGame.newGame().state.board, model.onlineMotion!!.target)
+        }
+
+    @Test
+    fun aChangeThatCannotBeToldClearlyShowsAtOnce() =
+        runTest(dispatcher) {
+            val model = started()
+            openGame(model, view("game-1", 2, e4))
+
+            // A move list this app cannot replay: the board shows the new state with no motion.
+            games["game-1"] = view("game-1", 3, e4, e4)
+            hint("game-1", 3)
+
+            assertEquals(null, model.onlineMotion)
+        }
 }

@@ -10,13 +10,16 @@ import com.jmussel.chessgame.core.chess.Square
 import com.jmussel.chessgame.feedback.Cue
 import com.jmussel.chessgame.feedback.Cues
 import com.jmussel.chessgame.local.ComputerOpponent
+import com.jmussel.chessgame.local.LocalGameKind
 import com.jmussel.chessgame.local.LocalGameSession
 import com.jmussel.chessgame.local.inMemoryLocalGameStore
 import com.jmussel.chessgame.ui.board.BoardInteraction
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -29,7 +32,8 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class ComputerFeedbackTest {
     private val dispatcher = StandardTestDispatcher()
-    private val session = LocalGameSession(inMemoryLocalGameStore(), dispatcher)
+    private val store = inMemoryLocalGameStore()
+    private val session = LocalGameSession(store, dispatcher)
     private val heard = mutableListOf<Cue>()
 
     private class ScriptedEngine(
@@ -48,7 +52,10 @@ class ComputerFeedbackTest {
         }
     }
 
-    private fun TestScope.started(engine: ChessEngine): ComputerGame =
+    private fun TestScope.started(
+        engine: ChessEngine,
+        slideMillis: Long = 0L,
+    ): ComputerGame =
         ComputerGame(
             session,
             engine,
@@ -56,6 +63,7 @@ class ComputerFeedbackTest {
             dispatcher,
             chooseSide = { Side.WHITE },
             onChange = { before, after, human -> Cues.local(before, after, Cues.computerEnding(human))?.let { heard += it } },
+            humanSlideMillis = { slideMillis },
         ).also {
             it.start(ComputerOpponent(Side.WHITE, 2))
             advanceUntilIdle()
@@ -110,5 +118,90 @@ class ComputerFeedbackTest {
             advanceUntilIdle()
             assertEquals(listOf(Cue.MOVE, Cue.MOVE), heard)
             assertEquals("no search for the recorded reply", 1, engine.calls)
+        }
+
+    // The reply waits for the human's slide (`M23.8`, `D112`).
+
+    @Test
+    fun aReplyReadyDuringTheHumansSlideIsSavedAtOnceButDrawnAndCuedWhenItEnds() =
+        runTest(dispatcher) {
+            val game = started(ScriptedEngine("e7e5"), slideMillis = 200)
+
+            game.tap("e2", "e4")
+            runCurrent()
+            assertEquals(
+                "the reply is not drawn yet",
+                1,
+                game.state!!
+                    .game.moves.size,
+            )
+            assertEquals(listOf(Cue.MOVE), heard)
+            assertEquals(
+                "but it is saved",
+                2,
+                store
+                    .activeGame(LocalGameKind.COMPUTER)!!
+                    .game.moves.size,
+            )
+
+            advanceTimeBy(201)
+            runCurrent()
+            assertEquals(
+                2,
+                game.state!!
+                    .game.moves.size,
+            )
+            assertEquals(listOf(Cue.MOVE, Cue.MOVE), heard)
+        }
+
+    @Test
+    fun anInstantReplayedReplyWaitsForTheSlideAndPlaysItsCueOnce() =
+        runTest(dispatcher) {
+            val engine = ScriptedEngine("e7e5")
+            val game = started(engine, slideMillis = 200)
+            game.tap("e2", "e4")
+            advanceUntilIdle()
+            game.takeBack()
+            advanceUntilIdle()
+            heard.clear()
+
+            game.tap("e2", "e4")
+            runCurrent()
+            assertEquals(
+                1,
+                game.state!!
+                    .game.moves.size,
+            )
+            advanceTimeBy(201)
+            runCurrent()
+
+            assertEquals(listOf(Cue.MOVE, Cue.MOVE), heard)
+            assertEquals("the recorded reply needed no search", 1, engine.calls)
+        }
+
+    @Test
+    fun aTouchOrTakebackEndsTheWaitAtOnce() =
+        runTest(dispatcher) {
+            val game = started(ScriptedEngine("e7e5", "d7d5"), slideMillis = 200)
+            game.tap("e2", "e4")
+            runCurrent()
+
+            game.interrupt()
+            assertEquals(
+                "a touch draws the waiting reply at once",
+                2,
+                game.state!!
+                    .game.moves.size,
+            )
+
+            game.tap("d2", "d4")
+            runCurrent()
+            game.takeBack()
+            assertEquals(
+                "Undo draws the reply, then takes back the reply and the move",
+                2,
+                game.state!!
+                    .game.moves.size,
+            )
         }
 }

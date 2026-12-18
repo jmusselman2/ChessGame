@@ -85,6 +85,8 @@ class ChessAppDependencies(
     val settingsStore: SettingsStore = InMemorySettingsStore(),
     /** Where cues become sound and vibration (`M23.7`). Tests hear nothing unless they listen. */
     val feedbackOutput: FeedbackOutput = SilentFeedbackOutput,
+    /** Whether the device's animations are on (`D112`); tests have them off unless they say so. */
+    val animationsOn: () -> Boolean = { false },
 ) : AutoCloseable {
     /** Keeps one anonymous account alive across launches (`D006`). */
     val authenticator: AnonymousAuthenticator =
@@ -153,6 +155,13 @@ class ChessAppDependencies(
                 localGameStore = openLocalGameStore(context),
                 settingsStore = DataStoreSettingsStore(context.applicationContext),
                 feedbackOutput = AndroidFeedbackOutput(context.applicationContext),
+                animationsOn = {
+                    android.provider.Settings.Global.getFloat(
+                        context.applicationContext.contentResolver,
+                        android.provider.Settings.Global.ANIMATOR_DURATION_SCALE,
+                        1f,
+                    ) != 0f
+                },
             )
 
         /**

@@ -110,6 +110,7 @@ data class ChessStyle(
                         selectedOutline = Color(0xFFFFC233),
                         destination = Color(0xE6FFFFFF),
                         destinationEdge = Color(0xFF06202A),
+                        endGlow = Color(0xE0B6FF3B),
                     ),
                 squareBorder = SquareBorder(color = Color(0xB33EE8FF), widthShare = 0.025f),
                 frame = ThemeFrame.NEON_LINES,
@@ -142,6 +143,7 @@ data class ChessStyle(
                         selectedOutline = Color(0xFF00A38D),
                         destination = Color(0xE6FFFFFF),
                         destinationEdge = Color(0xFF1A1816),
+                        endGlow = Color(0xE0C29BFF),
                     ),
                 squareBorder = SquareBorder(color = Color(0xFF1E1C1A), widthShare = 0.06f),
                 frame = ThemeFrame.LEADED_PANES,
@@ -175,6 +177,7 @@ data class ChessStyle(
                         selectedOutline = Color(0xFF1B5E20),
                         destination = Color(0xD92B1D12),
                         destinationEdge = Color(0xFFD6AC40),
+                        endGlow = Color(0xE09C6BFF),
                     ),
                 squareBorder = SquareBorder(color = Color(0x802B1D12), widthShare = 0.015f),
                 frame = ThemeFrame.ILLUMINATED_VINES,
@@ -281,6 +284,11 @@ data class BoardMarks(
     val destinationEdge: Color? = null,
     /** An inset border on both last-move squares, where decoration could otherwise swallow them (`D108`). */
     val lastMoveBorder: Color? = null,
+    /**
+     * The glow on a king's square at a game's end (`M23.8`, `D112`): a colour none of the other
+     * marks use, so it cannot be mistaken for check, selection or the last move.
+     */
+    val endGlow: Color = Color(0xE066BB6A),
 )
 
 /** How a fixed preset draws the system bars. */

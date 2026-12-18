@@ -169,6 +169,7 @@ class MainActivity : ComponentActivity() {
                             onNewGame = viewModel.computerGame::newGame,
                             onKeepGame = { viewModel.computerGame.keepGame() },
                             onReview = viewModel::reviewComputerGame,
+                            onTouch = viewModel.computerGame::interrupt,
                         )
                     }
 
@@ -176,6 +177,9 @@ class MainActivity : ComponentActivity() {
                     ChessApp(
                         navigation = viewModel.navigation,
                         theme = preset,
+                        onlineMotion = viewModel.onlineMotion,
+                        localMotion = viewModel.localMotion,
+                        computerMotion = viewModel.computerMotion,
                         onChooseTheme = viewModel.appearance::choose,
                         feedback =
                             FeedbackChoices(

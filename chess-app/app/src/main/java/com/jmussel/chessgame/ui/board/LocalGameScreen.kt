@@ -77,6 +77,8 @@ fun LocalGameScreen(
     onNewGame: () -> Unit = {},
     /** Opens the finished game in the past-local-game review, at its final move (`M21.16`). */
     onReview: (() -> Unit)? = null,
+    /** How the board shows its latest newly occurring change (`M23.8`). */
+    motion: BoardMotion? = null,
 ) {
     if (state.loading) {
         Column(modifier = modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -116,6 +118,7 @@ fun LocalGameScreen(
                     },
                 dragDestinations = { square -> BoardInteraction.dragDestinations(game, square) },
                 onPieceDrop = { from, to -> play(BoardInteraction.onPieceDropped(game, from, to)) },
+                motion = motion,
             )
         },
         controls = {
