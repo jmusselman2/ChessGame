@@ -19,7 +19,7 @@ import java.io.IOException
 @OptIn(ExperimentalCoroutinesApi::class)
 class AppearanceTest {
     /** A store whose read waits for [answer], and which records every write. */
-    private class ScriptedStore : SettingsStore {
+    private class ScriptedStore : SettingsStore by InMemorySettingsStore() {
         val answer = CompletableDeferred<ThemePreset?>()
         val writes = mutableListOf<ThemePreset>()
 
@@ -57,7 +57,7 @@ class AppearanceTest {
     fun aFailedReadShowsClassicAndWritesNothing() =
         runTest {
             val store =
-                object : SettingsStore {
+                object : SettingsStore by InMemorySettingsStore() {
                     var writes = 0
 
                     override suspend fun readTheme(): ThemePreset? = throw IOException("unreadable")
@@ -131,7 +131,7 @@ class AppearanceTest {
         runTest {
             var reads = 0
             val store =
-                object : SettingsStore {
+                object : SettingsStore by InMemorySettingsStore() {
                     override suspend fun readTheme(): ThemePreset? {
                         reads++
                         return null

@@ -285,6 +285,16 @@ second, which reuses the first's piece shapes and noise, the same 108 files for 
 Hologram, Stained Glass, Illuminated Manuscript and Clockwork Kingdom
 (`theme_neon_*`, `theme_glass_*`, `theme_manuscript_*`, `theme_clockwork_*`).
 
+### Feedback sounds (`M23.7`)
+
+The seven sounds are synthesised by a script and committed with it, as their recorded
+provenance (`D109`). Nothing is downloaded or recorded:
+
+    python -I scripts/sounds/generate_sounds.py chess-app/app/src/main/res/raw
+
+It needs Python 3.11 or later with NumPy, and writes the same seven `feedback_*.wav` files
+(16-bit mono, 44.1 kHz) every time.
+
 ### Android Device Tests (instrumented)
 
 The Compose UI tests under `chess-app/app/src/androidTest` run on a device or
@@ -364,6 +374,9 @@ What they cover:
   the startup screen's Settings action (starting, waking, failed) open it, onboarding
   offers none, its sections come in order with no placeholder or disabled control, and a
   long username stays one line without moving the navigation.
+- `FeedbackSettingsUiTest` checks Settings' Feedback section (`M23.7`): Sound and Haptics on
+  by default and turned independently, and Haptics disabled with an explanation on a device
+  that cannot vibrate.
 - `ThemeUiTest` checks themes (`M23.6`): Settings offers all six presets in order with
   Classic chosen, text in the app's shell takes each scheme's colour, choosing one applies it at once to Settings itself, a narrow phone
   gets a list and a roomy screen a grid, theme names stay whole at font scale 2.0, every

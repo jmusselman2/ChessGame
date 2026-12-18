@@ -5,6 +5,8 @@
     <!-- Online games need the Chess server, which is authoritative for them (D004). Games
          whose players are all on this phone are stored on it and work offline (D084). -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Haptic feedback for moves and the game's end (M23.7, D109). -->
+    <uses-permission android:name="android.permission.VIBRATE" />
 
     <application
         android:allowBackup="true"

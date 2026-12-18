@@ -150,8 +150,20 @@ Endpoints: `/health`, `/me`, `/username`, `/users`, `/friends`, `/profiles/{user
   dashboard's username at the right of the top row opens it, and so does the startup
   screen's Settings action in every state short of `Ready`; onboarding and the game
   screens have no way in. Back follows the startup hand-over (`arriveAt`/`rebasedOn`).
-  Its sections are Appearance, which offers the themes, then Feedback, a heading only
-  until `M23.7` (Sound and Haptics) fills it.
+  Its sections are Appearance, which offers the themes, then Feedback, the Sound and
+  Haptics switches (`FeedbackSettings`, in the same settings store).
+- `feedback/` — sound and haptic cues (`M23.7`, `D109` amended 2026-12-17). `Cues` decides,
+  without Android, which cue a change deserves by comparing the last-known state with the
+  new one: online views (move lists compared, not lengths; nothing at or below a known
+  version), a dashboard entry for a game off screen, or two local `ChessGame`s. Precedence is
+  game end, check, capture, move, request. `ChessAppViewModel.cue` plays one only in the
+  foreground with a switch on, through `FeedbackOutput` (`AndroidFeedbackOutput`: SoundPool at
+  media volume, no audio focus, silent in silent or vibrate ringer mode and under Do Not
+  Disturb; haptics per cue, only with the system's touch feedback on). Online only a command's
+  answer, a hinted read and the read after the player's own Leave can cue; `knownVersions`
+  stops a version from playing twice. Pass-and-play cues from `updateLocalGame` and the
+  computer from `ComputerGame`'s `onChange`. The sounds come from
+  `scripts/sounds/generate_sounds.py`, committed with its output in `res/raw/feedback_*`.
 - `settings/` and `ui/theme/` — themes (`M23.6`, `D108`). `ThemePreset` lists the six
   presets, all of which Settings offers. `SettingsStore` is the `settings` DataStore, separate from
   `anonymous_session` and excluded from backup; `Appearance`, which the view model owns,

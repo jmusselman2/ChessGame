@@ -63,6 +63,7 @@ import com.jmussel.chessgame.ui.profile.ProfileUiState
 import com.jmussel.chessgame.ui.review.GameReview
 import com.jmussel.chessgame.ui.review.GameReviewScreen
 import com.jmussel.chessgame.ui.review.OnlineReviewState
+import com.jmussel.chessgame.ui.settings.FeedbackChoices
 import com.jmussel.chessgame.ui.settings.SettingsScreen
 import com.jmussel.chessgame.ui.theme.ChessGameTheme
 import com.jmussel.chessgame.ui.theme.ThemePreset
@@ -82,6 +83,10 @@ fun ChessApp(
     /** The theme the app is drawn in, which Settings shows as chosen (`M23.6`). */
     theme: ThemePreset = ThemePreset.DEFAULT,
     onChooseTheme: (ThemePreset) -> Unit = {},
+    /** The Sound and Haptics switches, and whether this device can vibrate (`M23.7`). */
+    feedback: FeedbackChoices = FeedbackChoices(),
+    onTurnSound: (Boolean) -> Unit = {},
+    onTurnHaptics: (Boolean) -> Unit = {},
     /** The player's own username, once the account has one. */
     username: String? = null,
     /** The player's own user id, which marks them in a group's members. */
@@ -197,7 +202,14 @@ fun ChessApp(
                     onRetry = onRetryHistory,
                     onOpenPastLocalGames = onOpenPastLocalGames,
                 )
-            Destination.Settings -> SettingsScreen(theme = theme, onChooseTheme = onChooseTheme)
+            Destination.Settings ->
+                SettingsScreen(
+                    theme = theme,
+                    onChooseTheme = onChooseTheme,
+                    feedback = feedback,
+                    onTurnSound = onTurnSound,
+                    onTurnHaptics = onTurnHaptics,
+                )
             Destination.ComputerGame ->
                 ComputerGameScreen(
                     state = computerGame,

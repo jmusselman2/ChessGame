@@ -131,6 +131,8 @@ class ComputerGame(
     private val engineDispatcher: CoroutineDispatcher,
     /** The human's colour in a new game from the entry: random (`D086`). Tests choose. */
     private val chooseSide: () -> Side = { if (Random.nextBoolean()) Side.WHITE else Side.BLACK },
+    /** Told of every change to the game on screen, before and after, with the human's side (`M23.7`). */
+    private val onChange: (before: ChessGame, after: ChessGame, human: Side) -> Unit = { _, _, _ -> },
 ) {
     /** The game on screen, or `null` before one has been read or started. */
     var state: ComputerGameUiState? by mutableStateOf(null)
@@ -328,6 +330,7 @@ class ComputerGame(
     ) {
         state = current.copy(boardState = next, thinking = false)
         session.save(current.id, current.game, next.game) { scope.launch { resume() } }
+        onChange(current.game, next.game, current.humanSide)
     }
 
     private fun thinkIfItsTheComputersTurn() {

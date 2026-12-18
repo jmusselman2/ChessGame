@@ -17,10 +17,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -64,15 +66,16 @@ import kotlin.math.roundToInt
  *
  * Its two sections come in a fixed order, [SettingsSections.ALL]. Appearance offers the
  * themes (`M23.6`, `D108`): choosing one applies it at once, to this screen too, with no Save
- * or Apply. `M23.7` fills Feedback with the Sound and Haptics switches; until then it is a
- * heading and nothing more, with no placeholder text and no disabled control (`D109`,
- * amended 2026-12-17).
+ * or Apply. Feedback has the Sound and Haptics switches (`M23.7`, `D109`).
  */
 @Composable
 fun SettingsScreen(
     modifier: Modifier = Modifier,
     theme: ThemePreset = ThemePreset.DEFAULT,
     onChooseTheme: (ThemePreset) -> Unit = {},
+    feedback: FeedbackChoices = FeedbackChoices(),
+    onTurnSound: (Boolean) -> Unit = {},
+    onTurnHaptics: (Boolean) -> Unit = {},
 ) {
     Column(
         modifier = modifier.verticalScroll(rememberScrollState()).padding(16.dp),
@@ -90,7 +93,10 @@ fun SettingsScreen(
                 modifier = Modifier.semantics { heading() },
                 style = MaterialTheme.typography.titleMedium,
             )
-            if (section == SettingsSections.APPEARANCE) ThemeChooser(chosen = theme, onChoose = onChooseTheme)
+            when (section) {
+                SettingsSections.APPEARANCE -> ThemeChooser(chosen = theme, onChoose = onChooseTheme)
+                SettingsSections.FEEDBACK -> FeedbackSwitches(feedback, onTurnSound, onTurnHaptics)
+            }
         }
     }
 }
@@ -290,6 +296,59 @@ private val THUMB_PIECES =
         (2 to 1) to Piece(Side.WHITE, PieceType.BISHOP),
     )
 
+/** The Sound and Haptics switches as Settings shows them (`M23.7`). */
+data class FeedbackChoices(
+    val sound: Boolean = true,
+    val haptics: Boolean = true,
+    /** Without a vibrator, Haptics is shown disabled with a short explanation. */
+    val canVibrate: Boolean = true,
+)
+
+/** Two separate switches, Sound and Haptics, each a whole row to tap. */
+@Composable
+private fun FeedbackSwitches(
+    choices: FeedbackChoices,
+    onTurnSound: (Boolean) -> Unit,
+    onTurnHaptics: (Boolean) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        SwitchRow(SettingsSections.SOUND, null, choices.sound, enabled = true, onTurn = onTurnSound)
+        SwitchRow(
+            SettingsSections.HAPTICS,
+            SettingsSections.NO_VIBRATOR.takeUnless { choices.canVibrate },
+            choices.haptics && choices.canVibrate,
+            enabled = choices.canVibrate,
+            onTurn = onTurnHaptics,
+        )
+    }
+}
+
+@Composable
+private fun SwitchRow(
+    label: String,
+    explanation: String?,
+    checked: Boolean,
+    enabled: Boolean,
+    onTurn: (Boolean) -> Unit,
+) {
+    Row(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .testTag(SettingsSections.switchTag(label))
+                .toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onTurn)
+                .padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(text = label, style = MaterialTheme.typography.bodyLarge)
+            explanation?.let { Text(text = it, style = MaterialTheme.typography.bodySmall) }
+        }
+        Switch(checked = checked, onCheckedChange = null, enabled = enabled)
+    }
+}
+
 /** What Settings is called and the sections it has, in order, decided without a screen. */
 object SettingsSections {
     const val TITLE = "Settings"
@@ -298,6 +357,13 @@ object SettingsSections {
 
     /** The sections, top to bottom (`D109`). */
     val ALL: List<String> = listOf(APPEARANCE, FEEDBACK)
+
+    const val SOUND = "Sound"
+    const val HAPTICS = "Haptics"
+    const val NO_VIBRATOR = "This device cannot vibrate."
+
+    /** The test tag on the switch row called [label]. */
+    fun switchTag(label: String): String = "switch-$label"
 
     /** From this width the themes are a two-column grid of thumbnails; below it, a list of cards. */
     val GRID_WIDTH: Dp = 560.dp
