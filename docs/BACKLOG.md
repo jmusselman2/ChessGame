@@ -202,7 +202,7 @@ amended and corrected 2026-12-17, `D112`, which superseded `D111`, `D113` and
 | `M23.1`  | Captured pieces beside the board          | `M22.7`, `M22.11`             | —      | `DONE`    |
 | `M23.2`  | Move history follows the current position | `M22.7`, `M22.10`, `M23.1`    | —      | `DONE`    |
 | `M23.3`  | Board accessibility and large text        | `M22.6`, `M22.7`, `M22.11`    | `F40`  | `DONE`    |
-| `M23.5`  | Settings foundation and navigation        | None                          | `F35`  | `TODO`    |
+| `M23.5`  | Settings foundation and navigation        | None                          | `F35`  | `IN PROGRESS` |
 | `M23.6`  | Custom themes                             | `M23.5` foundation checkpoint | `F8`   | `TODO`    |
 | `M23.7`  | Optional sound and haptic feedback        | `M23.6`                       | `F42`  | `TODO`    |
 | `M23.8`  | Elaborate animations                      | `M23.7`                       | `F9`   | `TODO`    |
@@ -1001,7 +1001,7 @@ without changing the board's size (`D073`) or a captured row's 40 dp height (`D1
 
 ## M23.5 — Settings foundation and navigation
 
-**Status:** TODO
+**Status:** IN PROGRESS
 
 **Depends on:** None. This is the first checkpoint in the owner-authorized
 `M23.5`–`M23.7` implementation group.
@@ -1074,6 +1074,49 @@ DONE, `M23.19` included, and the code is merged into `main` (see the `M23`
 introduction). Builds on the owner's own devices are allowed. An urgent tester fix is
 built from the last commit before checkpoint 1, plus that fix (`D109`, amended
 2026-12-17).
+
+### Checkpoint 1 Note — 2026-12-18
+
+Checkpoint 1 only: `M23.5` stays IN PROGRESS and is not resumed on its own. It becomes
+DONE with `M23.7`.
+
+**Built.**
+
+- `Destination.Settings` and `ui/settings/SettingsScreen.kt`. The screen is titled
+  **Settings** and has the headings **Appearance** and **Feedback**, in that order
+  (`SettingsSections.ALL`). All three are marked as headings for a screen reader. There is
+  no placeholder text and no control yet, so there is no disabled control either.
+- The dashboard's username, at the right-hand end of the top row, is now a text button
+  that opens Settings. A screen reader hears "<name>, Settings". It stays one line,
+  ellipsized; a name too long for the rest of the row moves to a line of its own, so the
+  navigation never moves.
+- The startup screen offers **Settings** in every state short of `Ready` (starting,
+  waking the server, failed with or without Try again), below the games on this phone.
+- Settings has the top row with Back only. Back follows the existing hand-over
+  (`ChessAppViewModel.arriveAt`, `AppNavigation.rebasedOn`), with no Settings-specific
+  navigation. Username onboarding, the local-game screens and the computer screens are
+  unchanged.
+
+**Verification.**
+
+- JVM: six new `ChessAppTest` cases cover Back from Settings opened on the dashboard, and
+  opened on the startup screen when startup arrives at the dashboard, arrives at username
+  onboarding, is still waiting, is waking the server, or has failed. Two new
+  `ShellChromeContentTest` cases cover Settings' top row and the name's spoken label.
+  `ChessAppTest` ran 144 and `ShellChromeContentTest` 8, with 0 failures.
+- Device: `SettingsUiTest` (5) on the Fire HD 8 (API 22), 5 of 5. It covers the
+  dashboard name opening Settings; the startup action while starting, waking, failed
+  with Try again and failed without; onboarding offering no Settings; the section order,
+  the headings, Back, no "coming soon" and no disabled control; and a long name staying
+  one line with all four navigation entries shown. The Pixel 7 was not attached. Before
+  the run, the Fire HD 8's installed build (0.1.14-m23-fixes, versionCode 28) and a stale
+  test package signed with another key were uninstalled, because a debug build cannot
+  replace them; the run uninstalls its own build afterwards. That device's data is
+  disposable. No device setting was changed.
+- `.\gradlew.bat build`: still running locally when this was committed; the owner asked
+  for the commit and push at once. CI runs the same command on the pushed commit, and
+  `M23.6` waits for that run to be green.
+- `git diff --check`: clean.
 
 ---
 

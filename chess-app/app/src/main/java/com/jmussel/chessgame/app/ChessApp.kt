@@ -16,6 +16,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -61,6 +63,7 @@ import com.jmussel.chessgame.ui.profile.ProfileUiState
 import com.jmussel.chessgame.ui.review.GameReview
 import com.jmussel.chessgame.ui.review.GameReviewScreen
 import com.jmussel.chessgame.ui.review.OnlineReviewState
+import com.jmussel.chessgame.ui.settings.SettingsScreen
 import com.jmussel.chessgame.ui.theme.ChessGameTheme
 
 /**
@@ -164,6 +167,7 @@ fun ChessApp(
                     onOpenLocalGame = { onOpen(Destination.LocalGame) },
                     onOpenComputerGame = onOpenComputerGame,
                     onOpenPastLocalGames = onOpenPastLocalGames,
+                    onOpenSettings = { onOpen(Destination.Settings) },
                 )
             Destination.UsernameOnboarding -> UsernameScreen(claim = usernameClaim, onClaim = onClaimUsername)
             Destination.Dashboard ->
@@ -189,6 +193,7 @@ fun ChessApp(
                     onRetry = onRetryHistory,
                     onOpenPastLocalGames = onOpenPastLocalGames,
                 )
+            Destination.Settings -> SettingsScreen()
             Destination.ComputerGame ->
                 ComputerGameScreen(
                     state = computerGame,
@@ -282,18 +287,23 @@ private fun ShellChrome(
         TextButton(onClick = { onOpen(Destination.LocalGame) }) { Text(text = LOCAL_GAME) }
         TextButton(onClick = onOpenComputerGame) { Text(text = PLAY_THE_COMPUTER) }
 
-        // At the far end, where an account conventionally sits. Plain text for now: it
-        // becomes the way into user settings (`F35`), and until then it must not look
-        // like something to tap.
+        // At the far end, where an account conventionally sits, and the way into Settings
+        // (`M23.5`). One line however long the name: a name too long for what is left of
+        // the row moves to a line of its own and is cut short there, so it never pushes the
+        // navigation aside.
         ShellChromeContent.ownUsername(navigation, username)?.let { name ->
             Spacer(modifier = Modifier.weight(1f))
-            Text(
-                text = name,
-                modifier = Modifier.padding(horizontal = 8.dp),
-                style = MaterialTheme.typography.titleSmall,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            TextButton(
+                onClick = { onOpen(Destination.Settings) },
+                modifier = Modifier.semantics { contentDescription = ShellChromeContent.usernameDescription(name) },
+            ) {
+                Text(
+                    text = name,
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 }
@@ -331,6 +341,9 @@ internal object ShellChromeContent {
         navigation: AppNavigation,
         username: String?,
     ): String? = username?.takeIf { hasChrome(navigation) && !navigation.canGoBack && it.isNotBlank() }
+
+    /** What a screen reader says for the name: whose it is, and that it opens Settings. */
+    fun usernameDescription(name: String): String = "$name, $SETTINGS"
 }
 
 /**
@@ -348,6 +361,7 @@ private fun StartupScreen(
     onOpenLocalGame: () -> Unit,
     onOpenComputerGame: () -> Unit,
     onOpenPastLocalGames: () -> Unit,
+    onOpenSettings: () -> Unit,
 ) {
     Column(
         modifier = Modifier.verticalScroll(rememberScrollState()).padding(16.dp),
@@ -387,6 +401,10 @@ private fun StartupScreen(
             TextButton(onClick = onOpenLocalGame) { Text(text = LOCAL_GAME) }
             TextButton(onClick = onOpenComputerGame) { Text(text = PLAY_THE_COMPUTER) }
             TextButton(onClick = onOpenPastLocalGames) { Text(text = PAST_LOCAL_GAMES) }
+
+            // This device's own choices need no server either (`M23.5`, `D109`).
+            Spacer(modifier = Modifier.height(8.dp))
+            TextButton(onClick = onOpenSettings) { Text(text = SETTINGS) }
         }
     }
 }
@@ -401,6 +419,7 @@ private const val PLAY_ON_THIS_PHONE = "Games on this phone work without the ser
 private const val STARTING = "Starting…"
 private const val SIGN_IN_PROBLEM = "Cannot sign in"
 private const val RETRY = "Try again"
+private const val SETTINGS = "Settings"
 
 @Preview(showBackground = true)
 @Composable

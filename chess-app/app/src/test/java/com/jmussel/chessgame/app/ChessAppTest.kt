@@ -810,6 +810,99 @@ class ChessAppTest {
             assertEquals(AppNavigation(listOf(Destination.Dashboard)), viewModel.navigation)
         }
 
+    // Settings (`M23.5`, `D109` as amended 2026-12-17): Back goes where it was opened from,
+    // and from the startup screen it follows the hand-over the local game already uses.
+
+    @Test
+    fun settingsOpenedFromTheDashboardGoesBackToIt() {
+        val viewModel = viewModel()
+        viewModel.restartAt(Destination.Dashboard)
+
+        viewModel.open(Destination.Settings)
+        assertEquals(listOf(Destination.Dashboard, Destination.Settings), viewModel.navigation.stack)
+
+        assertTrue(viewModel.back())
+        assertEquals(AppNavigation(listOf(Destination.Dashboard)), viewModel.navigation)
+    }
+
+    @Test
+    fun settingsOpenedDuringStartupStaysOpenWhenStartupReachesTheDashboard() =
+        runTest(dispatcher) {
+            val viewModel = viewModel(httpClient = httpClient(username = "Jordan"))
+            viewModel.start()
+            viewModel.open(Destination.Settings)
+
+            viewModel.startupJob?.join()
+
+            assertEquals(listOf(Destination.Dashboard, Destination.Settings), viewModel.navigation.stack)
+            assertTrue(viewModel.back())
+            assertEquals(AppNavigation(listOf(Destination.Dashboard)), viewModel.navigation)
+        }
+
+    @Test
+    fun settingsOpenedDuringStartupStaysOpenWhenStartupReachesOnboarding() =
+        runTest(dispatcher) {
+            val viewModel = viewModel(sessionStore = InMemorySessionStore())
+            viewModel.start()
+            viewModel.open(Destination.Settings)
+
+            viewModel.startupJob?.join()
+
+            assertEquals(listOf(Destination.UsernameOnboarding, Destination.Settings), viewModel.navigation.stack)
+            assertTrue(viewModel.back())
+            assertEquals(AppNavigation(listOf(Destination.UsernameOnboarding)), viewModel.navigation)
+        }
+
+    @Test
+    fun settingsOpenedWhileStartupIsStillWaitingGoesBackToTheStartupScreen() =
+        runTest(dispatcher) {
+            // A server that never answers: startup is still under way when the player leaves Settings.
+            val silentServer = HttpClient(mockEngineOn(dispatcher.scheduler) { awaitCancellation() })
+            val viewModel = viewModel(httpClient = silentServer)
+            viewModel.start()
+            runCurrent()
+            viewModel.open(Destination.Settings)
+            runCurrent()
+
+            assertEquals(StartupState.Loading, viewModel.startup)
+            assertEquals(listOf(Destination.Startup, Destination.Settings), viewModel.navigation.stack)
+            assertTrue(viewModel.back())
+            assertEquals(AppNavigation(), viewModel.navigation)
+        }
+
+    @Test
+    fun settingsOpenedWhileTheServerIsWakingGoesBackToTheStartupScreen() =
+        runTest(dispatcher) {
+            val viewModel = modelWaitingOutASleepingServer()
+            viewModel.open(Destination.Settings)
+            runCurrent()
+
+            assertTrue(viewModel.startup is StartupState.Waking)
+            assertTrue(viewModel.back())
+            assertEquals(AppNavigation(), viewModel.navigation)
+
+            viewModel.startupJob?.cancel()
+        }
+
+    @Test
+    fun settingsOpenedAfterAFailedStartupGoesBackToTheStartupScreen() =
+        runTest(dispatcher) {
+            val viewModel =
+                viewModel(
+                    httpClient = httpClient(username = "Jordan", refusals = 100),
+                    sessionStore = InMemorySessionStore(),
+                )
+            viewModel.start()
+            viewModel.startupJob?.join()
+            assertTrue(viewModel.startup is StartupState.Failed)
+
+            viewModel.open(Destination.Settings)
+            assertEquals(listOf(Destination.Startup, Destination.Settings), viewModel.navigation.stack)
+
+            assertTrue(viewModel.back())
+            assertEquals(AppNavigation(), viewModel.navigation)
+        }
+
     @Test
     fun claimingAUsernameGoesStraightOnToTheDashboard() =
         runTest(dispatcher) {

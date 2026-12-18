@@ -146,6 +146,12 @@ Endpoints: `/health`, `/me`, `/username`, `/users`, `/friends`, `/profiles/{user
   owns it, and its `back()` returns from New game's questions to the game.
   `ComputerGameScreen` draws it with the local game's board and prompts.
 - `ui/localhistory/` — Past local games: the list.
+- `ui/settings/` — Settings (`M23.5`, `D109`): device-local, needing no server. The
+  dashboard's username at the right of the top row opens it, and so does the startup
+  screen's Settings action in every state short of `Ready`; onboarding and the game
+  screens have no way in. Back follows the startup hand-over (`arriveAt`/`rebasedOn`).
+  Its sections, Appearance then Feedback, are headings only until `M23.6` (themes) and
+  `M23.7` (Sound and Haptics) fill them.
 - `ui/review/` — the read-only ply-by-ply review every finished game shares (`M22.10`):
   `GameReview`, which `GameReviews.ofLocal` builds from a local game's stored positions
   and `GameReviews.ofOnline` from the server's `GET /games/{id}/review` projection, and
