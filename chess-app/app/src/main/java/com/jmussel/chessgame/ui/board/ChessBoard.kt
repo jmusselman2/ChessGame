@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -108,6 +109,7 @@ private const val LAST_MOVE_CORNER = 0.24f
 private const val LABEL_SCALE = 0.2f
 private const val LABEL_INSET = 0.04f
 private const val SELECTED_OUTLINE_WIDTH = 0.08f
+private const val LAST_MOVE_BORDER = 0.07f
 
 /**
  * How a piece of each side is coloured, on the board and wherever a piece is shown beside it,
@@ -360,8 +362,10 @@ private fun SquareCell(
                     traversalIndex = focusOrder.toFloat()
                     // For tests only: a custom key no screen reader reads.
                     if (!edgeLabels.isEmpty) this[EdgeLabelsKey] = edgeLabels
-                }.drawBehind { paintSquare(square, style.squares, textures) }
-                .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+                }.drawBehind {
+                    paintSquare(square, style.squares, textures)
+                    style.squareBorder?.let { border -> insetBorder(border.color, size.minDimension * border.widthShare) }
+                }.then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
                 .drawBehind {
                     // The coordinates first, so every highlight is drawn over them and the
                     // destination marks after them; none of those is ever hidden (`M22.11`).
@@ -456,6 +460,19 @@ private fun rememberSquareTextures(paint: SquarePaint): SquareTextures? {
     val light = ImageBitmap.imageResource(paint.light)
     val dark = ImageBitmap.imageResource(paint.dark)
     return remember(light, dark) { SquareTextures(light, dark) }
+}
+
+/** A line [width] wide just inside this square's edge. */
+private fun DrawScope.insetBorder(
+    color: Color,
+    width: Float,
+) {
+    drawRect(
+        color = color,
+        topLeft = Offset(width / 2, width / 2),
+        size = Size(size.width - width, size.height - width),
+        style = Stroke(width = width),
+    )
 }
 
 /**
@@ -575,6 +592,9 @@ private fun DrawScope.highlight(
                     }
                 drawPath(triangle, marks.lastMoveCorner)
             }
+            // Where the board's decoration could swallow the fill, both squares also get an
+            // inset border (`D108`).
+            marks.lastMoveBorder?.let { insetBorder(it, size.minDimension * LAST_MOVE_BORDER) }
         }
 
         SquareHighlight.CHECK ->
@@ -640,7 +660,8 @@ fun PromotionChoice(
     side: Side = Side.WHITE,
 ) {
     val glyphSize = with(LocalDensity.current) { PROMOTION_GLYPH.toSp() }
-    val art = LocalChessStyle.current.pieces
+    val style = LocalChessStyle.current
+    val art = style.pieces
 
     // Named for a screen reader, which would otherwise have only a chess glyph to read (`M21.17`).
     val name = BoardRendering.nameFor(type)
@@ -648,6 +669,7 @@ fun PromotionChoice(
         onClick = onClick,
         modifier = modifier.size(PROMOTION_BUTTON).semantics { contentDescription = name },
         contentPadding = PaddingValues(0.dp),
+        colors = style.promotionButton?.let { ButtonDefaults.buttonColors(containerColor = it) } ?: ButtonDefaults.buttonColors(),
     ) {
         when (art) {
             PieceArt.Glyphs -> Text(text = BoardRendering.glyphFor(type).toString(), fontSize = glyphSize, lineHeight = glyphSize)

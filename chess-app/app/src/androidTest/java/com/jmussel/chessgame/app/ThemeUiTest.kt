@@ -1,11 +1,14 @@
 package com.jmussel.chessgame.app
 
 import androidx.activity.ComponentActivity
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -40,6 +43,7 @@ import com.jmussel.chessgame.ui.theme.THEME_FRAME_TAG
 import com.jmussel.chessgame.ui.theme.ThemeBackground
 import com.jmussel.chessgame.ui.theme.ThemeFrameLayer
 import com.jmussel.chessgame.ui.theme.ThemePreset
+import com.jmussel.chessgame.ui.theme.ThemedShell
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -70,29 +74,57 @@ class ThemeUiTest {
         onBack: () -> Unit = {},
     ) {
         ChessGameTheme(preset = preset) {
-            ThemeBackground {
-                ThemeFrameLayer {
-                    ChessApp(navigation = navigation, theme = preset, onChooseTheme = onChoose, onBack = onBack)
-                }
+            ThemedShell {
+                ChessApp(navigation = navigation, theme = preset, onChooseTheme = onChoose, onBack = onBack)
             }
         }
     }
 
     @Test
-    fun settingsOffersTheFinishedThemesInOrderWithClassicChosen() {
+    fun settingsOffersAllSixThemesInOrderWithClassicChosen() {
         composeRule.setContent { App(ThemePreset.CLASSIC) }
 
-        val classic = composeRule.onNodeWithTag(SettingsSections.themeTag(ThemePreset.CLASSIC)).assertIsSelected()
-        val marble = composeRule.onNodeWithTag(SettingsSections.themeTag(ThemePreset.MARBLE_BASALT)).assertIsNotSelected()
-        val first = classic.fetchSemanticsNode().boundsInRoot
-        val second = marble.fetchSemanticsNode().boundsInRoot
-        assertTrue("Classic comes first", first.top < second.top || (first.top == second.top && first.left < second.left))
-        listOf(ThemePreset.NEON_HOLOGRAM, ThemePreset.STAINED_GLASS, ThemePreset.ILLUMINATED_MANUSCRIPT, ThemePreset.CLOCKWORK_KINGDOM)
-            .forEach { composeRule.onNodeWithTag(SettingsSections.themeTag(it)).assertDoesNotExist() }
-        // Each option is one radio choice, named by its title alone.
-        listOf(ThemePreset.CLASSIC, ThemePreset.MARBLE_BASALT).forEach { preset ->
-            val node = composeRule.onNodeWithTag(SettingsSections.themeTag(preset)).fetchSemanticsNode()
-            assertEquals(preset.title, node.config[SemanticsProperties.Text].joinToString(""))
+        val options =
+            ThemePreset.entries.map { preset ->
+                preset to composeRule.onNodeWithTag(SettingsSections.themeTag(preset)).fetchSemanticsNode()
+            }
+        // In reading order, row by row, as `D108` lists them.
+        assertEquals(
+            ThemePreset.entries,
+            options
+                .sortedWith(
+                    compareBy({
+                        it.second.positionInRoot.y
+                            .toInt()
+                    }, { it.second.positionInRoot.x }),
+                ).map { it.first },
+        )
+        ThemePreset.entries.forEach { preset ->
+            val node = composeRule.onNodeWithTag(SettingsSections.themeTag(preset))
+            if (preset == ThemePreset.CLASSIC) node.assertIsSelected() else node.assertIsNotSelected()
+            // Each option is one radio choice, named by its title alone.
+            assertEquals(preset.title, node.fetchSemanticsNode().config[SemanticsProperties.Text].joinToString(""))
+        }
+    }
+
+    @Test
+    fun textInTheShellTakesTheSchemesColourInEveryTheme() {
+        // On a preset's transparent scaffold, text once fell back to black: unreadable on Neon
+        // Hologram, Stained Glass and Clockwork Kingdom.
+        var preset by mutableStateOf(ThemePreset.CLASSIC)
+        var expected: Color? = null
+        var seen: Color? = null
+        composeRule.setContent {
+            ChessGameTheme(preset = preset) {
+                expected = MaterialTheme.colorScheme.onBackground
+                ThemedShell { seen = LocalContentColor.current }
+            }
+        }
+
+        ThemePreset.entries.forEach { theme ->
+            composeRule.runOnIdle { preset = theme }
+            composeRule.waitForIdle()
+            composeRule.runOnIdle { assertEquals(theme.title, expected, seen) }
         }
     }
 
@@ -120,14 +152,15 @@ class ThemeUiTest {
         var viewport by mutableStateOf(Viewport("Pixel 7 stock portrait", 411.dp, 914.dp))
         composeRule.setContent { InViewport(viewport, 1f) { App(ThemePreset.CLASSIC) } }
         val classic = { composeRule.onNodeWithTag(SettingsSections.themeTag(ThemePreset.CLASSIC)).fetchSemanticsNode().boundsInRoot }
-        val marble = { composeRule.onNodeWithTag(SettingsSections.themeTag(ThemePreset.MARBLE_BASALT)).fetchSemanticsNode().boundsInRoot }
+        // Classic's neighbour, first and second in `D108`'s order.
+        val neon = { composeRule.onNodeWithTag(SettingsSections.themeTag(ThemePreset.NEON_HOLOGRAM)).fetchSemanticsNode().boundsInRoot }
 
-        assertTrue("one column: Marble & Basalt below Classic", marble().top >= classic().bottom)
+        assertTrue("one column: Neon Hologram below Classic", neon().top >= classic().bottom)
 
         composeRule.runOnIdle { viewport = Viewport("Fire HD 8 portrait", 601.dp, 914.dp) }
         composeRule.waitForIdle()
-        assertEquals("two columns: side by side", classic().top, marble().top, 1f)
-        assertTrue(marble().left >= classic().right)
+        assertEquals("two columns: side by side", classic().top, neon().top, 1f)
+        assertTrue(neon().left >= classic().right)
     }
 
     @Test

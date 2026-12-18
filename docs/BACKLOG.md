@@ -203,7 +203,7 @@ amended and corrected 2026-12-17, `D112`, which superseded `D111`, `D113` and
 | `M23.2`  | Move history follows the current position | `M22.7`, `M22.10`, `M23.1`    | —      | `DONE`    |
 | `M23.3`  | Board accessibility and large text        | `M22.6`, `M22.7`, `M22.11`    | `F40`  | `DONE`    |
 | `M23.5`  | Settings foundation and navigation        | None                          | `F35`  | `IN PROGRESS` |
-| `M23.6`  | Custom themes                             | `M23.5` foundation checkpoint | `F8`   | `IN PROGRESS` |
+| `M23.6`  | Custom themes                             | `M23.5` foundation checkpoint | `F8`   | `DONE`    |
 | `M23.7`  | Optional sound and haptic feedback        | `M23.6`                       | `F42`  | `TODO`    |
 | `M23.8`  | Elaborate animations                      | `M23.7`                       | `F9`   | `TODO`    |
 | `M23.9`  | Online Review has one Back                | `M22.10`                      | —      | `DONE`    |
@@ -1125,7 +1125,7 @@ DONE with `M23.7`.
 
 ## M23.6 — Custom themes
 
-**Status:** IN PROGRESS
+**Status:** DONE
 
 **Depends on:** the implemented, pushed and green-CI `M23.5` foundation checkpoint.
 That checkpoint meets this dependency while `M23.5` is still IN PROGRESS (Task
@@ -1378,6 +1378,87 @@ and finish. Two differences, stated rather than lowered silently:
   about 1.5 dp of the move list's first letters. The text stays readable; stage (b) pulls
   the leaves in.
 - CI: the stage (a) commit `5c7a581`, run 50256378176, green.
+- `git diff --check`: clean.
+
+### Stage (b) and Completion Note — 2026-12-18
+
+Stage (b) followed the owner's approval of the pilot, with no further stop. All six presets
+are offered, and `M23.6` is DONE. `M23.5` stays IN PROGRESS until `M23.7`.
+
+**The four presets.** Each has one fixed colour scheme, script-generated art, a backdrop, a
+frame and its own system bars:
+
+- *Neon Hologram:* a night-blue backdrop with a faint cyan grid; dark teal squares with a
+  glowing cyan line round each; pieces as glowing wireframes, cyan for White and magenta for
+  Black; a cyan circuit trace with magenta nodes in each margin. Last move is a pale cyan
+  wash, selection amber, destinations white, check red.
+- *Stained Glass:* a dark nave; mottled cream and cobalt glass squares, each leaded; pale ice
+  and ruby glass pieces set in lead; a strip of coloured panes in lead down each margin.
+- *Illuminated Manuscript:* vellum; parchment and pale lapis squares; lapis pieces for White
+  and vermilion for Black, ink-outlined and gilded; a gilded vine with lapis and vermilion
+  leaves, and a flower at its foot.
+- *Clockwork Kingdom:* blued steel; brushed brass and dark walnut squares; brushed brass
+  pieces for White, and gunmetal trimmed in brass for Black so they read on the walnut;
+  riveted brass rails ending in gears.
+
+In Stained Glass, Illuminated Manuscript and Clockwork Kingdom the last move is a golden-yellow
+fill with an inset border on both squares (`D108`). Light presets (Marble & Basalt,
+Illuminated Manuscript) ask for dark bar icons and dark ones for light; below API 23 every
+fixed preset puts its own dark backing behind both bars.
+
+The art comes from `scripts/themes/generate_presets.py`, which reuses the pilot's piece
+shapes and noise; it and its 108 files are committed together as their recorded
+provenance, and a second run reproduces them byte for byte. The pilot's 27 files are
+unchanged.
+
+**Found and fixed on the devices.**
+
+- *Text on the dark presets was black.* A preset's scaffold is transparent so its backdrop
+  shows, and a transparent container has no content colour, so plain text fell back to
+  black: unreadable on Neon Hologram, Stained Glass and Clockwork Kingdom (Marble & Basalt,
+  being light, hid it). `ThemedShell` now gives the scaffold the scheme's `onBackground`,
+  Classic's own default, and `ThemeUiTest.textInTheShellTakesTheSchemesColourInEveryTheme`
+  guards it. The shell moved out of `MainActivity` so the tests draw the real one.
+- *Promotion choices hid their pieces* where the theme's button colour matched them (cyan on
+  cyan, brass on brass, lapis on lapis). Those presets give the promotion buttons a fill the
+  pieces stand out on (`ChessStyle.promotionButton`); Marble & Basalt keeps the approved green.
+- *Illuminated Manuscript's coordinates* on the pale lapis squares were 2.85:1; they are ink
+  now, about 4.8:1.
+- *The laurel at a column's foot* is pulled in to within 12 dp of the screen edge, clear of
+  text that starts at 16 dp (noted at stage (a)).
+
+**Verification.**
+
+- JVM: `ThemePresetTest` (9: the six presets and their order and ids, Classic's board values,
+  every fixed preset's squares, 24 distinct pictures, frame, backdrop and bars, no picture
+  shared between presets, the golden last move, the promotion fills) and `ThemeContrastTest`
+  (2: every scheme, both of Classic's included, meets WCAG AA 4.5:1 for text on background,
+  surface, surface variant, primary, containers and error; each fixed preset's coordinates
+  read at 3:1 or better on both squares). The app's unit tests ran 887, 0 failures.
+- Device, Fire HD 8: the whole instrumented suite ran 130 tests, 3 skipped by their own
+  guards and 1 failure, in `ThemeUiTest`'s grid test, which still assumed Classic and Marble &
+  Basalt share a row; with all six offered, Classic's neighbour is Neon Hologram. Corrected,
+  `ThemeUiTest` (8) and `SettingsUiTest` (5) ran 13 of 13.
+- `.\gradlew.bat build`: green, with `TEST_DATABASE_URL` cleared for the run as before.
+- APK: the release APK is 11,304,133 bytes, +1,250,648 bytes (12.4%) over checkpoint 1's
+  10,053,485, for all six presets.
+- Memory, Fire HD 8, a fresh process with a local game on screen: Classic 58.4 MB PSS; Neon
+  Hologram 69.9, Stained Glass 69.6, Illuminated Manuscript 69.6, Marble & Basalt 69.0 and
+  Clockwork Kingdom 69.1, about 11 MB more, mostly GPU textures (12.6–13.5 MB against 6.5).
+- Physical, with beta-key builds `0.1.16-m23.6b-test` (versionCode 30) on the owner's own
+  devices: for each of the four presets, on the Pixel 7 at the owner's display size and the
+  Fire HD 8, in portrait and landscape, screenshots of Settings, the dashboard, the board
+  with last move, selection, a destination dot and a capture ring, the promotion prompt,
+  check with both captured rows, and a piece held mid-drag; and on the Pixel 7 at the stock
+  411 × 914 dp, a game with the board using the whole width at its unchanged size and each
+  frame stopping at it. Classic was photographed on the Pixel 7 in the system's light and
+  dark modes, unchanged and still following dynamic colour. Changing themes with a game in
+  progress, and restoring the saved theme after the process restarts, were exercised again.
+- Device settings changed and restored: Pixel 7 `user_rotation` (0), density override (356,
+  reset to 420 for the stock shots), night mode (`yes`, switched to `no` for Classic's light
+  shots) and `stay_on_while_plugged_in` (0); Fire HD 8 `accelerometer_rotation` (1),
+  `user_rotation` (0) and `stay_on_while_plugged_in` (0). Each was read back at its original
+  value. `font_scale` and the 3-button navigation mode were not changed.
 - `git diff --check`: clean.
 
 ### Owner approvals

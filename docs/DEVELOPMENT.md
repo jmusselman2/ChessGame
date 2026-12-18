@@ -277,9 +277,13 @@ provenance (`D108`). Nothing is downloaded. The build uses the committed files; 
 is needed only to draw them again:
 
     python -I scripts/themes/generate_marble_basalt.py chess-app/app/src/main/res/drawable-nodpi
+    python -I scripts/themes/generate_presets.py chess-app/app/src/main/res/drawable-nodpi
 
-It needs Python 3.11 or later with NumPy and Pillow (verified with 3.11.9, NumPy 2.4.6
-and Pillow 12.3.0), and writes the same 27 `theme_marble_*` files every time.
+They need Python 3.11 or later with NumPy and Pillow (verified with 3.11.9, NumPy 2.4.6
+and Pillow 12.3.0). The first writes the same 27 `theme_marble_*` files every time; the
+second, which reuses the first's piece shapes and noise, the same 108 files for Neon
+Hologram, Stained Glass, Illuminated Manuscript and Clockwork Kingdom
+(`theme_neon_*`, `theme_glass_*`, `theme_manuscript_*`, `theme_clockwork_*`).
 
 ### Android Device Tests (instrumented)
 
@@ -360,8 +364,8 @@ What they cover:
   the startup screen's Settings action (starting, waking, failed) open it, onboarding
   offers none, its sections come in order with no placeholder or disabled control, and a
   long username stays one line without moving the navigation.
-- `ThemeUiTest` checks themes (`M23.6`): Settings offers the finished presets in order
-  with Classic chosen, choosing one applies it at once to Settings itself, a narrow phone
+- `ThemeUiTest` checks themes (`M23.6`): Settings offers all six presets in order with
+  Classic chosen, text in the app's shell takes each scheme's colour, choosing one applies it at once to Settings itself, a narrow phone
   gets a list and a roomy screen a grid, theme names stay whole at font scale 2.0, every
   theme says the same about every square and adds nothing a screen reader reads, the
   frame takes no touch, and a full-width board keeps its size.

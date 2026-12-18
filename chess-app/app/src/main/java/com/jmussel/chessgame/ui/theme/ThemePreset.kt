@@ -24,11 +24,8 @@ enum class ThemePreset(
         /** What new and existing installations use until the player chooses another. */
         val DEFAULT: ThemePreset = CLASSIC
 
-        /**
-         * The presets Settings offers, in `D108`'s order. Until `M23.6`'s stage (b) only the
-         * finished ones are listed: Classic and the Marble & Basalt pilot.
-         */
-        val AVAILABLE: List<ThemePreset> = listOf(CLASSIC, MARBLE_BASALT)
+        /** The presets Settings offers: all six, in `D108`'s order. */
+        val AVAILABLE: List<ThemePreset> = entries
 
         /**
          * The offered preset stored as [id], or `null` for nothing stored, a value this build
