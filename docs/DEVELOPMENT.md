@@ -285,6 +285,16 @@ second, which reuses the first's piece shapes and noise, the same 108 files for 
 Hologram, Stained Glass, Illuminated Manuscript and Clockwork Kingdom
 (`theme_neon_*`, `theme_glass_*`, `theme_manuscript_*`, `theme_clockwork_*`).
 
+### Feedback sounds (`M23.7`)
+
+The seven sounds are synthesised by a script and committed with it, as their recorded
+provenance (`D109`). Nothing is downloaded or recorded:
+
+    python -I scripts/sounds/generate_sounds.py chess-app/app/src/main/res/raw
+
+It needs Python 3.11 or later with NumPy, and writes the same seven `feedback_*.wav` files
+(16-bit mono, 44.1 kHz) every time.
+
 ### Android Device Tests (instrumented)
 
 The Compose UI tests under `chess-app/app/src/androidTest` run on a device or

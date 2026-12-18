@@ -156,6 +156,15 @@ Endpoints: `/health`, `/me`, `/username`, `/users`, `/friends`, `/profiles/{user
   `ChessBoard` and `CapturedPiecesRow` as a picture with one description, and the options
   as compact cards (`M23.22`, `D116`). `SettingsLayout.forWindow` decides, without a screen,
   whether it is pinned, scrolls with the page or has a pane of its own.
+- `feedback/` — sound and haptic cues (`M23.7`, `D109` amended 2026-12-17). `Cues` decides,
+  without Android, which cue a change deserves by comparing the last-known state with the
+  new one: online views (move lists compared, not lengths; nothing at or below a known
+  version), a dashboard entry for a game off screen, or two local `ChessGame`s. Precedence is
+  game end, check, capture, move, request. `FeedbackOutput` plays one
+  (`AndroidFeedbackOutput`: SoundPool at media volume, no audio focus, silent in silent or
+  vibrate ringer mode and under Do Not Disturb; haptics per cue, only with the system's
+  touch feedback on). Nothing calls it yet. The sounds come from
+  `scripts/sounds/generate_sounds.py`, committed with its output in `res/raw/feedback_*`.
 - `settings/` and `ui/theme/` — themes (`M23.6`, `D108`). `ThemePreset` lists the six
   presets, all of which Settings offers. `SettingsStore` is the `settings` DataStore, separate from
   `anonymous_session` and excluded from backup; `Appearance`, which the view model owns,

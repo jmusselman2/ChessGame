@@ -204,7 +204,7 @@ amended and corrected 2026-12-17, `D112`, which superseded `D111`, `D113` and
 | `M23.3`  | Board accessibility and large text        | `M22.6`, `M22.7`, `M22.11`    | `F40`  | `DONE`    |
 | `M23.5`  | Settings foundation and navigation        | None                          | `F35`  | `IN PROGRESS` |
 | `M23.6`  | Custom themes                             | `M23.5` foundation checkpoint | `F8`   | `DONE`    |
-| `M23.7`  | Optional sound and haptic feedback        | `M23.6`                       | `F42`  | `TODO`    |
+| `M23.7`  | Optional sound and haptic feedback        | `M23.6`                       | `F42`  | `IN PROGRESS` |
 | `M23.8`  | Elaborate animations                      | `M23.7`                       | `F9`   | `TODO`    |
 | `M23.9`  | Online Review has one Back                | `M22.10`                      | —      | `DONE`    |
 | `M23.10` | Leaving says what the leave did           | `M22.1`                       | —      | `DONE`    |
@@ -1445,7 +1445,7 @@ and each arrival of files is added here in order, one line each with its date.
 
 ## M23.7 — Optional sound and haptic feedback
 
-**Status:** TODO
+**Status:** IN PROGRESS
 
 **Depends on:** `M23.6` DONE, with its CI green (`D109`, amended 2026-12-17). This is
 the final task in the owner-authorized `M23.5`–`M23.7` Settings group.
