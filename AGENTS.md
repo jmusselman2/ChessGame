@@ -163,7 +163,11 @@ Endpoints: `/health`, `/me`, `/username`, `/users`, `/friends`, `/profiles/{user
   screen's Settings action in every state short of `Ready`; onboarding and the game
   screens have no way in. Back follows the startup hand-over (`arriveAt`/`rebasedOn`).
   Its sections are Appearance, which offers the themes, then Feedback, the Sound and
-  Haptics switches (`FeedbackSettings`, in the same settings store).
+  Haptics switches (`FeedbackSettings`, in the same settings store). Appearance shows a
+  sample game (`ThemePreviewSample`, built with `ChessRules`) in the current theme, drawn by
+  `ChessBoard` and `CapturedPiecesRow` as a picture with one description, and the options
+  as compact cards (`M23.22`, `D116`). `SettingsLayout.forWindow` decides, without a screen,
+  whether it is pinned, scrolls with the page or has a pane of its own.
 - `feedback/` — sound and haptic cues (`M23.7`, `D109` amended 2026-12-17). `Cues` decides,
   without Android, which cue a change deserves by comparing the last-known state with the
   new one: online views (move lists compared, not lengths; nothing at or below a known

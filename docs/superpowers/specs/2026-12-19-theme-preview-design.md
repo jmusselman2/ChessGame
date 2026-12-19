@@ -92,12 +92,13 @@ gaps, and is never wider than the content. With the window sizes below:
 | Window, portrait | Board | A game's board |
 |---|---|---|
 | Stock Pixel 7, 411 × 914 dp | 304 dp | 411 dp |
-| Owner's Pixel 7, about 485 × 1078 dp | 384 dp | 485 dp |
-| Fire HD 8, about 601 × 962 dp | 328 dp | 569 dp |
+| Owner's Pixel 7, 485 × 1078 dp | 368 dp (estimated 384) | 485 dp |
+| Fire HD 8, 601 × 962 dp | 328 dp | 569 dp |
 
-The owner's Pixel 7 and the Fire HD 8 portrait heights, and a 24 dp status bar with a
-48 dp navigation bar, are estimates; device checks confirm them. At font scale 1.0 all
-six themes fit below the preview on all three windows, with part of Feedback beneath.
+`M23.22` measured the last two. The owner's Pixel 7 has about 61 dp of status bar, not the
+24 dp assumed, which leaves 922 dp below the Back row rather than 958; the Fire's window is
+as estimated. At font scale 1.0 all six themes fit below the preview on both devices, with
+Feedback beneath.
 
 ### Layout: landscape
 
@@ -111,12 +112,14 @@ Below the Back row, two panes inside 16 dp padding, 16 dp apart:
 
 | Window, landscape | Board | A game's board |
 |---|---|---|
-| Owner's Pixel 7, 969 × 457 dp | 288 dp | 457 dp |
+| Owner's Pixel 7, 969 × 451 dp | 280 dp (estimated 288) | 451 dp |
 | Stock Pixel 7, 3-button, 866 × 383 dp | 208 dp | 383 dp |
-| Fire HD 8, 962 × 553 dp | 384 dp | 553 dp |
+| Fire HD 8, 962 × 529 dp | 360 dp (estimated 384) | 529 dp |
 
-The 969 × 457 and 962 × 553 windows are measured and recorded in `docs/DECISIONS.md`
-(`D073`, `D104`); the 866 dp width of a stock Pixel 7 is an estimate. Two panes apply
+The design took 969 × 457 and 962 × 553 from `docs/DECISIONS.md` (`D073`, `D104`); the
+windows Settings is given were measured by `M23.22` as 969 × 451 and 962 × 529 (the Fire's
+24 dp status bar comes out of the 553). The 866 dp width of a stock Pixel 7 is still an
+estimate. Two panes apply
 whenever the window is wider than it is tall, subject to *Large text and small windows*.
 
 ### Theme options
@@ -176,7 +179,8 @@ These are known and accepted:
   square size on phones and about 58% on the Fire.
 - At these sizes some boards draw the small piece pictures. A picture is drawn from its
   64-pixel `_small` version below 72 pixels per square (`ChessBoard`). The Fire HD 8's
-  preview squares are about 41 dp, about 55 pixels, so they use the small pictures, while
+  preview squares are 41 dp in portrait, about 55 pixels, and 45 dp in landscape, about 60,
+  so they use the small pictures, while
   its game board uses the large ones.
 - On a narrow phone a game's board reaches into the side margins and the frame stops at
   its edges (`D108`, amended); the preview stays inside the 16 dp padding, so the frame
@@ -218,7 +222,10 @@ These are known and accepted:
 ## Left to the builder
 
 Where the sample position and `SettingsLayout` live, the exact wording of the preview's
-description, and the exact tint.
+description, and the exact tint. As built: both in `chess-app`'s `ui/settings/`, "Sample game
+in <theme>", and a 16% `primary` tint. A wide window too short for two panes shows its one
+page with a board of at least 160 dp, since half of so short a window would be a speck
+(`D116`).
 
 ## Documents to update with the work
 

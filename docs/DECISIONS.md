@@ -8042,6 +8042,11 @@ task for the tester-APK rule and the `M20`–`M23` evaluation.
 **Amended 2026-12-17 by `D114`:** `M23.19`, which depends on nothing, counts as an `M23`
 task for the tester-APK rule.
 
+**Amended 2026-12-19 by `D116`:** Appearance shows a sample game in the chosen theme, and
+its options are compact cards in two columns, replacing "a two-column thumbnail grid on
+roomy screens and a one-column card list on narrow phones". `M23.22` counts as an `M23`
+task.
+
 **Relates to:** `D033`, `D073`, `D085`, `D108`, `D112`, `D113`, `D114`, `M23.5`,
 `M23.6`, `M23.7`, `M23.8`, `M23.19`, `M23.20`
 
@@ -8736,3 +8741,51 @@ the move they could see. The player's eye follows the piece, so the piece decide
   the server or either database before a move is accepted (`docs/ARCHITECTURE.md`, 11.1).
 - The instrumented `PieceDragUiTest` aims the held piece at its destination, not the
   finger, and `M23.21`'s entry lists each assertion it changed.
+
+---
+
+## D116 — Settings Shows a Sample Game in the Chosen Theme
+
+**Date:** 2026-12-19
+
+**Status:** Accepted
+
+**Amends:** `D109`, Appearance's "two-column thumbnail grid on roomy screens and a one-column
+card list on narrow phones"; `D108` and `D110`, for the preview only, in the square semantics
+they give game boards.
+
+**Relates to:** `D073`, `D087`, `D104`, `D108`, `D109`, `D110`, `M23.6`, `M23.22`
+
+### Decision
+
+These are the project owner's rulings for `M23.22`, "Theme preview in Settings", approved on
+2026-12-19 with their mockups. The design detail is
+`docs/superpowers/specs/2026-12-19-theme-preview-design.md`, which is nonbinding (`D062`).
+
+1. **Appearance shows a sample game** in the current theme, drawn by the game's own board and
+   captured-piece rows. Choosing a theme stays one tap, applied at once.
+2. **The preview is a picture, not a board.** It takes no tap or drag, runs no animation and
+   keeps no squares from the Back gesture. A screen reader hears one description naming the
+   theme, and no square or captured row inside it. This is an exemption from the square
+   semantics `D108` and `D110` give every game board, which stand for every game board.
+3. **Placement.** In portrait the preview takes half the height below the Back row and is
+   pinned above the scrolling options and Feedback; in landscape it has the left of two panes.
+   The board and the choice of panes are decided at font scale 1.0 (`D110`, rule 6). A portrait
+   preview stays pinned only while the whole options grid fits below it at the actual font
+   scale, and otherwise the screen scrolls as one page. A landscape window whose board would be
+   under 160 dp also scrolls as one page, its board half the height as in portrait but no
+   smaller than 160 dp.
+4. **The options are compact.** Two columns, one above font scale 1.3, each an outlined card
+   holding its picture and name. No radio circle is drawn; the chosen option has a thicker
+   `primary` outline and a tint, and keeps its radio semantics.
+5. **A theme name may be drawn cut short.** It is one line and never wraps, ending in "…" when
+   it does not fit, while the option's semantics carry the whole title.
+6. **`M23.22` is an `M23` task** for the tester-APK rule and the `M20`–`M23` evaluation.
+
+### Rationale
+
+A 4×2 corner does not show what a theme looks like in a game: the move marks, the check and the
+captured pieces, with all six pieces of each side. Using the game's own drawing means the
+preview cannot drift from a game. It is something to look at, so reading 64 squares to a screen
+reader before the choices would only be in the way. Six compact options fit beside it in both
+orientations.

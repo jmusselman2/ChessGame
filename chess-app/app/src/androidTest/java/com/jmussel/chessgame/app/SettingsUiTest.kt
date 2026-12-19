@@ -18,6 +18,7 @@ import androidx.compose.ui.test.isNotEnabled
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import com.jmussel.chessgame.navigation.AppNavigation
@@ -89,7 +90,8 @@ class SettingsUiTest {
 
         composeRule.onNodeWithText(SettingsSections.TITLE).assertIsDisplayed()
         val appearance = composeRule.onNodeWithText(SettingsSections.APPEARANCE).assertIsDisplayed()
-        val feedback = composeRule.onNodeWithText(SettingsSections.FEEDBACK).assertIsDisplayed()
+        // Below the preview and the options, so it may need scrolling to (`M23.22`).
+        val feedback = composeRule.onNodeWithText(SettingsSections.FEEDBACK).performScrollTo().assertIsDisplayed()
         assertTrue(
             "Appearance comes before Feedback",
             appearance.fetchSemanticsNode().boundsInRoot.top < feedback.fetchSemanticsNode().boundsInRoot.top,

@@ -24,6 +24,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.toSize
 import com.jmussel.chessgame.core.chess.Square
 import com.jmussel.chessgame.core.chess.StandardPosition
 import com.jmussel.chessgame.navigation.AppNavigation
@@ -148,31 +149,63 @@ class ThemeUiTest {
     }
 
     @Test
-    fun aNarrowPhoneGetsAListAndARoomyScreenAGrid() {
-        var viewport by mutableStateOf(Viewport("Pixel 7 stock portrait", 411.dp, 914.dp))
-        composeRule.setContent { InViewport(viewport, 1f) { App(ThemePreset.CLASSIC) } }
-        val classic = { composeRule.onNodeWithTag(SettingsSections.themeTag(ThemePreset.CLASSIC)).fetchSemanticsNode().boundsInRoot }
-        // Classic's neighbour, first and second in `D108`'s order.
-        val neon = { composeRule.onNodeWithTag(SettingsSections.themeTag(ThemePreset.NEON_HOLOGRAM)).fetchSemanticsNode().boundsInRoot }
+    fun theOptionsAreTwoColumnsAtEveryWidthAndOneAboveLargeText() {
+        var viewport by mutableStateOf(Viewport("Pixel 7 stock portrait", 411.dp, 842.dp))
+        var fontScale by mutableStateOf(1f)
+        composeRule.setContent { InViewport(viewport, fontScale) { App(ThemePreset.CLASSIC) } }
+        val bounds = { preset: ThemePreset ->
+            composeRule
+                .onNodeWithTag(SettingsSections.themeTag(preset))
+                .performScrollTo()
+                .fetchSemanticsNode()
+                .let {
+                    androidx.compose.ui.geometry
+                        .Rect(it.positionInRoot, it.size.toSize())
+                }
+        }
+        val windows =
+            listOf(
+                Viewport("Pixel 7 stock portrait", 411.dp, 842.dp),
+                Viewport("Fire HD 8 portrait", 601.dp, 890.dp),
+                Viewport("Fire HD 8 landscape", 962.dp, 553.dp),
+            )
 
-        assertTrue("one column: Neon Hologram below Classic", neon().top >= classic().bottom)
-
-        composeRule.runOnIdle { viewport = Viewport("Fire HD 8 portrait", 601.dp, 914.dp) }
-        composeRule.waitForIdle()
-        assertEquals("two columns: side by side", classic().top, neon().top, 1f)
-        assertTrue(neon().left >= classic().right)
+        listOf(1f, 1.3f, 2f).forEach { scale ->
+            windows.forEach { window ->
+                composeRule.runOnIdle {
+                    viewport = window
+                    fontScale = scale
+                }
+                composeRule.waitForIdle()
+                // Classic and Neon Hologram, first and second in `D108`'s order.
+                val classic = bounds(ThemePreset.CLASSIC)
+                val neon = bounds(ThemePreset.NEON_HOLOGRAM)
+                if (scale <= 1.3f) {
+                    assertEquals("$window at $scale: side by side", classic.top, neon.top, 1f)
+                    assertTrue("$window at $scale", neon.left >= classic.right)
+                } else {
+                    assertEquals("$window at $scale: one column", classic.left, neon.left, 1f)
+                    assertTrue("$window at $scale", neon.top >= classic.bottom)
+                }
+            }
+        }
     }
 
     @Test
-    fun largeTextKeepsEveryThemeNameWholeInBothLayouts() {
+    fun largeTextNeverWrapsAThemeNameAndEveryOptionStillSaysItWhole() {
         var shown by mutableStateOf(Viewport("small phone portrait", 360.dp, 640.dp))
         var preset by mutableStateOf(ThemePreset.MARBLE_BASALT)
         composeRule.setContent { InViewport(shown, 2f) { App(preset) } }
-        listOf(Viewport("small phone portrait", 360.dp, 640.dp), Viewport("Fire HD 8 portrait", 601.dp, 914.dp)).forEach { viewport ->
+        listOf(Viewport("small phone portrait", 360.dp, 640.dp), Viewport("Fire HD 8 portrait", 601.dp, 890.dp)).forEach { viewport ->
             composeRule.runOnIdle { shown = viewport }
             composeRule.waitForIdle()
             ThemePreset.AVAILABLE.forEach { option ->
-                composeRule.onNodeWithTag(SettingsSections.themeTag(option)).performScrollTo()
+                val node = composeRule.onNodeWithTag(SettingsSections.themeTag(option)).performScrollTo()
+                // A drawn name may end in "…" (`D116`); what is read out is never cut.
+                assertEquals(
+                    option.title,
+                    node.fetchSemanticsNode().config[SemanticsProperties.Text].joinToString(""),
+                )
                 val layouts = mutableListOf<TextLayoutResult>()
                 composeRule
                     .onNodeWithText(option.title, useUnmergedTree = true)
@@ -182,10 +215,8 @@ class ThemeUiTest {
                     ?.action
                     ?.invoke(layouts)
                 val layout = layouts.single()
-                assertFalse(
-                    "$viewport: ${option.title} is cut short",
-                    layout.didOverflowHeight || (0 until layout.lineCount).any { layout.isLineEllipsized(it) },
-                )
+                assertEquals("$viewport: ${option.title} wraps", 1, layout.lineCount)
+                assertTrue("$viewport: ${option.title} is clipped in height", layout.size.height >= layout.getLineBottom(0) - 1)
             }
         }
         composeRule.runOnIdle { preset = ThemePreset.CLASSIC }

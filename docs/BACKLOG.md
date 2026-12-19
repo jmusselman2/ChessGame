@@ -219,7 +219,7 @@ amended and corrected 2026-12-17, `D112`, which superseded `D111`, `D113` and
 | `M23.19` | Keep the sign-in session out of backup    | None                          | —      | `DONE`    |
 | `M23.20` | Immediate piece dragging                  | `M23.8`                       | —      | `DONE`    |
 | `M23.21` | Drop target follows the held piece        | `M23.20`                      | —      | `DONE`    |
-| `M23.22` | Theme preview in Settings                 | `M23.6`                       | —      | `TODO`    |
+| `M23.22` | Theme preview in Settings                 | `M23.6`                       | —      | `DONE`    |
 
 ---
 
@@ -3083,7 +3083,7 @@ from, which should change nothing.
 
 ## M23.22 — Theme preview in Settings
 
-**Status:** TODO
+**Status:** DONE
 
 **Depends on:** `M23.6`. It follows `M23.21` in `M23`'s order.
 
@@ -3197,3 +3197,62 @@ not claimed as passed.
 
 `M23.22` counts towards "every `M23` task" for the tester-APK rule and the `M20`–`M23`
 evaluation (`D116`).
+
+### Completion Note — 2026-12-19
+
+`M23.22` is DONE (`D116`).
+
+**Built.** In `chess-app`'s `ui/settings/`: `ThemePreviewSample` (the twelve moves replayed
+through `ChessRules`, with its marks and captured rows), `SettingsLayout.forWindow` (the
+arrangement, board side, columns and picture size), and `SettingsScreen`, which draws the
+preview with `ChessBoard` and `CapturedPiecesRow` and the options as compact cards. The large
+tiles, the large cards, `RadioButton` and `SettingsSections.GRID_WIDTH` are gone. One point the
+criteria did not settle: a wide window too short for two panes scrolls as one page with a board
+of half its height but no smaller than 160 dp (`D116`, point 3).
+
+**Changed tests**, each for a requirement this task changed:
+
+- `SettingsUiTest.settingsHasAppearanceThenFeedbackAndNothingUnfinished` scrolls to
+  "Feedback" before checking it. The order check is unchanged.
+- `ThemeUiTest.aNarrowPhoneGetsAListAndARoomyScreenAGrid` is replaced by
+  `theOptionsAreTwoColumnsAtEveryWidthAndOneAboveLargeText`.
+- `ThemeUiTest.largeTextKeepsEveryThemeNameWholeInBothLayouts` is replaced by
+  `largeTextNeverWrapsAThemeNameAndEveryOptionStillSaysItWhole`: a drawn name may end in "…"
+  (`D116`), but never wraps and is read whole.
+
+No other test changed.
+
+**New tests.** JVM: `ThemePreviewSampleTest` (4) and `SettingsLayoutTest` (5).
+Instrumented: `ThemePreviewUiTest` (5).
+
+**Verification.**
+
+- `./gradlew build`: BUILD SUCCESSFUL. `git diff --check`: clean.
+- Device, Pixel 7 and Fire HD 8: `SettingsUiTest`, `ThemeUiTest`, `ThemePreviewUiTest` and
+  `FeedbackSettingsUiTest`, 20 tests on each, 0 failures; the Fire skips the pixel check
+  (API 22).
+- Device, both: all six themes in portrait and landscape at font scale 1.0 and 2.0, from
+  screenshots of a debug build.
+- Fire HD 8, switching themes, from a screen recording: each switch, ripple included, settled in
+  about 0.3–0.7 s; the second pass through all six showed no pause longer than 40 ms.
+- Windows measured (after system bars, Back row included):
+
+  | Device | Window | Board |
+  |---|---|---|
+  | Pixel 7, portrait | 485 × 970 dp | 368 dp (design estimated 384) |
+  | Pixel 7, landscape | 969 × 451 dp | 280 dp (design estimated 288) |
+  | Fire HD 8, portrait | 601 × 890 dp | 328 dp (as estimated) |
+  | Fire HD 8, landscape | 962 × 529 dp | 360 dp (design estimated 384) |
+
+  The rule is as specified; the two landscape windows and the Pixel's portrait one are shorter
+  than assumed.
+- Device settings. Changed and restored: Pixel 7 font scale (0.85), rotation (auto on, 0) and
+  stay-awake (off); Fire HD 8 font scale (1.0, applied by two reboots, as Android 5 reads it
+  only at startup), rotation (auto on, 0) and stay-awake (off). Each was read back after.
+  Display size was not touched.
+- The test runs removed the `0.1.22-m23-review` build from both devices (a test build will not
+  install over a higher version, and the runs uninstall afterwards). Both now have a debug
+  build of this change, which points at a local server.
+
+**Owner review (pending, not claimed as passed).** How the preview and the compact options look
+on the Pixel 7 and the Fire HD 8, in both orientations and at large text.

@@ -510,10 +510,17 @@ while offline.
 Settings initially has two sections, in order:
 
 1. **Appearance.** The themes are Classic, Neon Hologram, Stained Glass, Illuminated
-   Manuscript, Marble & Basalt and Clockwork Kingdom, in that order (`D108`). Roomy
-   screens use a two-column thumbnail grid; narrow phones use a one-column card list.
-   Choosing one applies it immediately, including to Settings itself. There is no Save
-   or Apply button. Classic is the app as it looks today: it follows the device's
+   Manuscript, Marble & Basalt and Clockwork Kingdom, in that order (`D108`). Above the
+   options a sample game shows the chosen theme: the board with the last move, a king in
+   check and a selected piece's moves, between the two captured-piece rows (`D116`). It
+   is a picture: it takes no tap or drag, does not animate, and a screen reader hears one
+   description naming the theme. In portrait it stays put while the options and Feedback
+   scroll beneath it, unless large text leaves no room, when the whole screen scrolls; in
+   landscape it is on the left and everything else scrolls on the right. The options are
+   small cards, a picture and a name, in two columns (one at large text); the chosen one
+   is outlined and tinted, and a long name ends in "…" while being read out in full.
+   Choosing one applies it immediately, including to Settings itself and the sample.
+   There is no Save or Apply button. Classic is the app as it looks today: it follows the device's
    dynamic colour where available and its light or dark mode, with the current board
    and pieces. Each of the other five has one fixed look, which ignores the device's
    dark mode and dynamic colour, and a decorative frame that never moves or covers

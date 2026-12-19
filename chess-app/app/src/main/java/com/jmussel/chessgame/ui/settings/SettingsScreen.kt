@@ -8,9 +8,11 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -18,27 +20,34 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedCard
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -48,6 +57,9 @@ import com.jmussel.chessgame.core.chess.Piece
 import com.jmussel.chessgame.core.chess.PieceType
 import com.jmussel.chessgame.core.chess.Side
 import com.jmussel.chessgame.ui.board.BoardRendering
+import com.jmussel.chessgame.ui.board.CapturedPieces
+import com.jmussel.chessgame.ui.board.CapturedPiecesRow
+import com.jmussel.chessgame.ui.board.ChessBoard
 import com.jmussel.chessgame.ui.board.PieceImage
 import com.jmussel.chessgame.ui.board.PieceStyle
 import com.jmussel.chessgame.ui.theme.ChessGameTheme
@@ -64,9 +76,13 @@ import kotlin.math.roundToInt
  * needs no server and works while startup is still waiting or has failed. It offers no
  * username editing: that waits for real authentication (`D098`).
  *
- * Its two sections come in a fixed order, [SettingsSections.ALL]. Appearance offers the
- * themes (`M23.6`, `D108`): choosing one applies it at once, to this screen too, with no Save
- * or Apply. Feedback has the Sound and Haptics switches (`M23.7`, `D109`).
+ * Its two sections come in a fixed order, [SettingsSections.ALL]. Appearance shows a sample
+ * game in the chosen theme (`M23.22`, `D116`) and offers the themes (`M23.6`, `D108`): choosing
+ * one applies it at once, to this screen and its preview, with no Save or Apply. Feedback has
+ * the Sound and Haptics switches (`M23.7`, `D109`).
+ *
+ * [SettingsLayout] decides from the window whether the preview is pinned above the options,
+ * scrolls with them, or sits in a pane of its own beside them.
  */
 @Composable
 fun SettingsScreen(
@@ -77,102 +93,185 @@ fun SettingsScreen(
     onTurnSound: (Boolean) -> Unit = {},
     onTurnHaptics: (Boolean) -> Unit = {},
 ) {
-    Column(
-        modifier = modifier.verticalScroll(rememberScrollState()).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Text(
-            text = SettingsSections.TITLE,
-            modifier = Modifier.semantics { heading() },
-            style = MaterialTheme.typography.titleSmall,
-        )
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        // What is given here is what the Back row above leaves of the window.
+        val layout = SettingsLayout.forWindow(maxWidth, maxHeight + SettingsLayout.BACK_ROW, LocalDensity.current.fontScale)
+        val headings: @Composable () -> Unit = {
+            Heading(SettingsSections.TITLE, MaterialTheme.typography.titleSmall)
+            Heading(SettingsSections.APPEARANCE, MaterialTheme.typography.titleMedium)
+        }
+        val preview: @Composable () -> Unit = { ThemePreview(theme, layout.boardSide) }
+        val settings: @Composable () -> Unit = {
+            ThemeChooser(theme, onChooseTheme, layout.columns, layout.thumbnailSquare)
+            Heading(SettingsSections.FEEDBACK, MaterialTheme.typography.titleMedium)
+            FeedbackSwitches(feedback, onTurnSound, onTurnHaptics)
+        }
+        val spaced = Arrangement.spacedBy(SettingsLayout.SPACING)
+        val padding = SettingsLayout.PADDING
 
-        SettingsSections.ALL.forEach { section ->
-            Text(
-                text = section,
-                modifier = Modifier.semantics { heading() },
-                style = MaterialTheme.typography.titleMedium,
-            )
-            when (section) {
-                SettingsSections.APPEARANCE -> ThemeChooser(chosen = theme, onChoose = onChooseTheme)
-                SettingsSections.FEEDBACK -> FeedbackSwitches(feedback, onTurnSound, onTurnHaptics)
-            }
+        when (layout.arrangement) {
+            SettingsArrangement.PINNED ->
+                Column(modifier = Modifier.fillMaxSize()) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(start = padding, end = padding, top = padding),
+                        verticalArrangement = spaced,
+                    ) {
+                        headings()
+                        Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { preview() }
+                    }
+                    Spacer(modifier = Modifier.height(SettingsLayout.SPACING))
+                    HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant)
+                    Column(
+                        modifier =
+                            Modifier
+                                .weight(1f)
+                                .fillMaxWidth()
+                                .testTag(SettingsSections.SCROLLING_TAG)
+                                .verticalScroll(rememberScrollState())
+                                .padding(start = padding, end = padding, top = SettingsLayout.SPACING, bottom = padding),
+                        verticalArrangement = spaced,
+                    ) { settings() }
+                }
+
+            SettingsArrangement.PAGE ->
+                Column(
+                    modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(padding),
+                    verticalArrangement = spaced,
+                ) {
+                    headings()
+                    Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { preview() }
+                    settings()
+                }
+
+            SettingsArrangement.TWO_PANES ->
+                Row(
+                    modifier = Modifier.fillMaxSize().padding(padding),
+                    horizontalArrangement = Arrangement.spacedBy(padding),
+                ) {
+                    preview()
+                    Column(
+                        modifier =
+                            Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .testTag(SettingsSections.SCROLLING_TAG)
+                                .verticalScroll(rememberScrollState()),
+                        verticalArrangement = spaced,
+                    ) {
+                        headings()
+                        settings()
+                    }
+                }
         }
     }
 }
 
+@Composable
+private fun Heading(
+    text: String,
+    style: TextStyle,
+) {
+    Text(text = text, modifier = Modifier.semantics { heading() }, style = style)
+}
+
 /**
- * The themes, in `D108`'s order: a two-column grid of thumbnails where the screen is roomy,
- * one column of cards on a narrow phone. One is chosen at a time, as with radio buttons.
+ * The sample game in the app's current theme, drawn by the game's own board and captured rows
+ * ([ThemePreviewSample]).
+ *
+ * A picture, not a board (`D116`): it takes no tap or drag, runs no animation, and a screen
+ * reader hears one description naming [theme] instead of its squares and rows.
+ */
+@Composable
+private fun ThemePreview(
+    theme: ThemePreset,
+    side: Dp,
+) {
+    Column(
+        modifier =
+            Modifier
+                .testTag(SettingsSections.PREVIEW_TAG)
+                .clearAndSetSemantics { contentDescription = SettingsSections.previewDescription(theme) }
+                .width(side),
+        verticalArrangement = Arrangement.spacedBy(CapturedPieces.ROW_GAP),
+    ) {
+        CapturedPiecesRow(row = ThemePreviewSample.captures.top, modifier = Modifier.fillMaxWidth())
+        ChessBoard(
+            board = ThemePreviewSample.game.state.board,
+            side = side,
+            selectedSquare = ThemePreviewSample.selected,
+            legalDestinations = ThemePreviewSample.destinations,
+            lastMove = ThemePreviewSample.lastMove,
+            checkedKing = ThemePreviewSample.checkedKing,
+            onSquareClick = null,
+        )
+        CapturedPiecesRow(row = ThemePreviewSample.captures.bottom, modifier = Modifier.fillMaxWidth())
+    }
+}
+
+/**
+ * The themes, in `D108`'s order, row by row in [columns]. One is chosen at a time, as with
+ * radio buttons.
  */
 @Composable
 private fun ThemeChooser(
     chosen: ThemePreset,
     onChoose: (ThemePreset) -> Unit,
+    columns: Int,
+    square: Dp,
 ) {
-    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-        val grid = maxWidth >= SettingsSections.GRID_WIDTH
-        Column(
-            modifier = Modifier.fillMaxWidth().selectableGroup(),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            if (grid) {
-                ThemePreset.AVAILABLE.chunked(2).forEach { pair ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        pair.forEach { preset ->
-                            ThemeTile(preset, preset == chosen, onChoose, Modifier.weight(1f))
-                        }
-                        if (pair.size == 1) Spacer(modifier = Modifier.weight(1f))
-                    }
+    Column(
+        modifier = Modifier.fillMaxWidth().selectableGroup(),
+        verticalArrangement = Arrangement.spacedBy(SettingsLayout.OPTION_GAP),
+    ) {
+        ThemePreset.AVAILABLE.chunked(columns).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(SettingsLayout.OPTION_GAP)) {
+                row.forEach { preset ->
+                    ThemeOption(preset, preset == chosen, onChoose, square, Modifier.weight(1f))
                 }
-            } else {
-                ThemePreset.AVAILABLE.forEach { preset -> ThemeCard(preset, preset == chosen, onChoose) }
+                repeat(columns - row.size) { Spacer(modifier = Modifier.weight(1f)) }
             }
         }
     }
 }
 
-/** One theme on a narrow phone: its thumbnail beside its name. */
+/** One theme: its picture and then its name, on one line. The chosen one is outlined and tinted. */
 @Composable
-private fun ThemeCard(
+private fun ThemeOption(
     preset: ThemePreset,
     selected: Boolean,
     onChoose: (ThemePreset) -> Unit,
+    square: Dp,
+    modifier: Modifier,
 ) {
+    val colors = MaterialTheme.colorScheme
     OutlinedCard(
-        modifier = Modifier.fillMaxWidth().themeOption(preset, selected, onChoose),
+        modifier = modifier.themeOption(preset, selected, onChoose),
+        shape = RoundedCornerShape(12.dp),
+        colors =
+            CardDefaults.outlinedCardColors(
+                containerColor =
+                    if (selected) colors.primary.copy(alpha = CHOSEN_TINT).compositeOver(colors.surface) else colors.surface,
+            ),
         border = optionBorder(selected),
     ) {
         Row(
-            modifier = Modifier.padding(12.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = SettingsLayout.OPTION_MIN_HEIGHT)
+                    .padding(horizontal = 10.dp, vertical = SettingsLayout.OPTION_VERTICAL_PADDING),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            RadioButton(selected = selected, onClick = null)
-            ThemeThumbnail(preset, Modifier.size(THUMBNAIL_IN_CARD))
-            Text(text = preset.title, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-        }
-    }
-}
-
-/** One theme on a roomy screen: its thumbnail above its name. */
-@Composable
-private fun ThemeTile(
-    preset: ThemePreset,
-    selected: Boolean,
-    onChoose: (ThemePreset) -> Unit,
-    modifier: Modifier,
-) {
-    OutlinedCard(
-        modifier = modifier.themeOption(preset, selected, onChoose),
-        border = optionBorder(selected),
-    ) {
-        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            ThemeThumbnail(preset, Modifier.fillMaxWidth().height(THUMBNAIL_IN_TILE))
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                RadioButton(selected = selected, onClick = null)
-                Text(text = preset.title, style = MaterialTheme.typography.bodyLarge)
-            }
+            ThemeThumbnail(preset, square)
+            Text(
+                text = preset.title,
+                style = MaterialTheme.typography.bodyMedium,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
         }
     }
 }
@@ -196,63 +295,69 @@ private fun optionBorder(selected: Boolean): BorderStroke =
 
 /**
  * A corner of [preset]'s board with a piece of each side on it, drawn in that preset's own
- * squares and pieces whatever the app's theme is. A picture only: nothing in it is read aloud.
+ * squares and pieces whatever the app's theme is: four squares by two, seen through a window
+ * three squares wide, so half a square is trimmed from each side and both pieces stay whole.
+ * A picture only: nothing in it is read aloud.
  */
 @Composable
 private fun ThemeThumbnail(
     preset: ThemePreset,
-    modifier: Modifier,
+    cell: Dp,
 ) {
     val style = ChessStyle.of(preset)
     val textures =
         (style.squares as? SquarePaint.Textured)?.let {
             ImageBitmap.imageResource(it.light) to ImageBitmap.imageResource(it.dark)
         }
-    BoxWithConstraints(modifier = modifier.clearAndSetSemantics { }, contentAlignment = Alignment.Center) {
-        val cell = minOf(maxWidth / THUMB_FILES, maxHeight / THUMB_RANKS)
-        Box(modifier = Modifier.size(cell * THUMB_FILES, cell * THUMB_RANKS)) {
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                val side = size.width / THUMB_FILES
-                for (rank in 0 until THUMB_RANKS) {
-                    for (file in 0 until THUMB_FILES) {
-                        val light = (rank + file) % 2 == 0
-                        val at = Offset(file * side, rank * side)
-                        val squareSize = Size(side, side)
-                        when (val paint = style.squares) {
-                            is SquarePaint.Plain -> drawRect(if (light) paint.light else paint.dark, at, squareSize)
-                            is SquarePaint.Textured -> {
-                                val texture = textures?.let { if (light) it.first else it.second }
-                                if (texture == null) {
-                                    drawRect(if (light) paint.lightTone else paint.darkTone, at, squareSize)
-                                } else {
-                                    val sample = minOf(THUMB_SAMPLE, texture.width, texture.height)
-                                    drawImage(
-                                        image = texture,
-                                        srcOffset =
-                                            IntOffset(
-                                                (file * 71) % (texture.width - sample + 1),
-                                                (rank * 83) % (texture.height - sample + 1),
-                                            ),
-                                        srcSize = IntSize(sample, sample),
-                                        dstOffset = IntOffset(at.x.roundToInt(), at.y.roundToInt()),
-                                        dstSize = IntSize(side.roundToInt(), side.roundToInt()),
-                                        filterQuality = FilterQuality.High,
-                                    )
-                                }
+    Box(
+        modifier =
+            Modifier
+                .testTag(SettingsSections.pictureTag(preset))
+                .clearAndSetSemantics { }
+                .size(cell * THUMB_WINDOW, cell * THUMB_RANKS)
+                .clipToBounds(),
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val side = size.width / THUMB_WINDOW
+            for (rank in 0 until THUMB_RANKS) {
+                for (file in 0 until THUMB_FILES) {
+                    val light = (rank + file) % 2 == 0
+                    val at = Offset((file - THUMB_TRIM) * side, rank * side)
+                    val squareSize = Size(side, side)
+                    when (val paint = style.squares) {
+                        is SquarePaint.Plain -> drawRect(if (light) paint.light else paint.dark, at, squareSize)
+                        is SquarePaint.Textured -> {
+                            val texture = textures?.let { if (light) it.first else it.second }
+                            if (texture == null) {
+                                drawRect(if (light) paint.lightTone else paint.darkTone, at, squareSize)
+                            } else {
+                                val sample = minOf(THUMB_SAMPLE, texture.width, texture.height)
+                                drawImage(
+                                    image = texture,
+                                    srcOffset =
+                                        IntOffset(
+                                            (file * 71) % (texture.width - sample + 1),
+                                            (rank * 83) % (texture.height - sample + 1),
+                                        ),
+                                    srcSize = IntSize(sample, sample),
+                                    dstOffset = IntOffset(at.x.roundToInt(), at.y.roundToInt()),
+                                    dstSize = IntSize(side.roundToInt(), side.roundToInt()),
+                                    filterQuality = FilterQuality.High,
+                                )
                             }
                         }
                     }
                 }
             }
-            THUMB_PIECES.forEach { (place, piece) ->
-                Box(
-                    modifier =
-                        Modifier
-                            .padding(start = cell * place.first, top = cell * place.second)
-                            .size(cell),
-                    contentAlignment = Alignment.Center,
-                ) { ThumbnailPiece(piece, style.pieces, cell) }
-            }
+        }
+        THUMB_PIECES.forEach { (place, piece) ->
+            Box(
+                modifier =
+                    Modifier
+                        .padding(start = cell * (place.first - THUMB_TRIM), top = cell * place.second)
+                        .size(cell),
+                contentAlignment = Alignment.Center,
+            ) { ThumbnailPiece(piece, style.pieces, cell) }
         }
     }
 }
@@ -264,14 +369,17 @@ private fun ThumbnailPiece(
     cell: Dp,
 ) {
     when (art) {
-        PieceArt.Glyphs ->
+        PieceArt.Glyphs -> {
+            val fontSize = with(LocalDensity.current) { (cell * THUMB_GLYPH).toSp() }
             Text(
                 text = BoardRendering.glyphFor(piece.type).toString(),
                 color = PieceStyle.fill(piece.side),
-                fontSize = with(LocalDensity.current) { (cell * THUMB_GLYPH).toSp() },
+                fontSize = fontSize,
+                lineHeight = fontSize,
                 modifier = Modifier.width(cell),
                 textAlign = TextAlign.Center,
             )
+        }
         is PieceArt.Images -> PieceImage(piece = piece, art = art, size = cell)
     }
 }
@@ -280,12 +388,15 @@ private const val THUMB_FILES = 4
 private const val THUMB_RANKS = 2
 private const val THUMB_SAMPLE = 160
 
+/** The width of the picture's window in squares, and what it trims from each side. */
+private const val THUMB_WINDOW = 3
+private const val THUMB_TRIM = 0.5f
+
+/** How strong the `primary` tint over the chosen option is. */
+private const val CHOSEN_TINT = 0.16f
+
 /** How much of a thumbnail square a Classic glyph fills, as on the board. */
 private const val THUMB_GLYPH = 0.72f
-private val THUMBNAIL_IN_CARD = 96.dp
-
-/** A grid tile's thumbnail height: enough to see the pieces, short enough that a landscape screen keeps room below. */
-private val THUMBNAIL_IN_TILE = 112.dp
 
 /** Where the thumbnail's pieces stand, by (file, rank) from its top-left corner. */
 private val THUMB_PIECES =
@@ -365,8 +476,17 @@ object SettingsSections {
     /** The test tag on the switch row called [label]. */
     fun switchTag(label: String): String = "switch-$label"
 
-    /** From this width the themes are a two-column grid of thumbnails; below it, a list of cards. */
-    val GRID_WIDTH: Dp = 560.dp
+    /** The test tag on the sample game. */
+    const val PREVIEW_TAG = "themePreview"
+
+    /** The test tag on the part of Settings that scrolls while the preview stays put. */
+    const val SCROLLING_TAG = "settingsScrolling"
+
+    /** What a screen reader says for the whole sample game. */
+    fun previewDescription(preset: ThemePreset): String = "Sample game in ${preset.title}"
+
+    /** The test tag on [preset]'s picture inside its option. */
+    fun pictureTag(preset: ThemePreset): String = "themePicture-${preset.id}"
 
     /** The test tag on [preset]'s option. */
     fun themeTag(preset: ThemePreset): String = "theme-${preset.id}"
