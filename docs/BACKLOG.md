@@ -202,8 +202,8 @@ amended and corrected 2026-12-17, `D112`, which superseded `D111`, `D113` and
 | `M23.1`  | Captured pieces beside the board          | `M22.7`, `M22.11`             | —      | `DONE`    |
 | `M23.2`  | Move history follows the current position | `M22.7`, `M22.10`, `M23.1`    | —      | `DONE`    |
 | `M23.3`  | Board accessibility and large text        | `M22.6`, `M22.7`, `M22.11`    | `F40`  | `DONE`    |
-| `M23.5`  | Settings foundation and navigation        | None                          | `F35`  | `TODO`    |
-| `M23.6`  | Custom themes                             | `M23.5` foundation checkpoint | `F8`   | `IN PROGRESS` |
+| `M23.5`  | Settings foundation and navigation        | None                          | `F35`  | `IN PROGRESS` |
+| `M23.6`  | Custom themes                             | `M23.5` foundation checkpoint | `F8`   | `DONE`    |
 | `M23.7`  | Optional sound and haptic feedback        | `M23.6`                       | `F42`  | `TODO`    |
 | `M23.8`  | Elaborate animations                      | `M23.7`                       | `F9`   | `TODO`    |
 | `M23.9`  | Online Review has one Back                | `M22.10`                      | —      | `DONE`    |
@@ -219,7 +219,7 @@ amended and corrected 2026-12-17, `D112`, which superseded `D111`, `D113` and
 | `M23.19` | Keep the sign-in session out of backup    | None                          | —      | `DONE`    |
 | `M23.20` | Immediate piece dragging                  | `M23.8`                       | —      | `TODO`    |
 | `M23.21` | Drop target follows the held piece        | `M23.20`                      | —      | `TODO`    |
-| `M23.22` | Theme preview in Settings                 | `M23.6`                       | —      | `IN PROGRESS` |
+| `M23.22` | Theme preview in Settings                 | `M23.6`                       | —      | `DONE`    |
 
 ---
 
@@ -1003,7 +1003,7 @@ without changing the board's size (`D073`) or a captured row's 40 dp height (`D1
 
 ## M23.5 — Settings foundation and navigation
 
-**Status:** TODO
+**Status:** IN PROGRESS
 
 **Depends on:** None. This is the first checkpoint in the owner-authorized
 `M23.5`–`M23.7` implementation group.
@@ -1081,7 +1081,7 @@ built from the last commit before checkpoint 1, plus that fix (`D109`, amended
 
 ## M23.6 — Custom themes
 
-**Status:** IN PROGRESS
+**Status:** DONE
 
 **Depends on:** the implemented, pushed and green-CI `M23.5` foundation checkpoint.
 That checkpoint meets this dependency while `M23.5` is still IN PROGRESS (Task
@@ -1223,11 +1223,223 @@ report, and wait for the owner.
 `M23.5` stays IN PROGRESS throughout. `M23.7` does not start until `M23.6` is DONE and
 its CI is green.
 
+### Stage (a) Note — 2026-12-18
+
+Stage (a) only: `M23.6` stays IN PROGRESS, and stage (b) waits for the owner's approval
+under *Owner approvals*.
+
+**The theme system.**
+
+- `ThemePreset` lists the six presets in `D108`'s order, each with a stable stored id;
+  `ThemePreset.AVAILABLE` is what Settings offers until stage (b): Classic and Marble &
+  Basalt. An unknown or not-offered stored id reads as nothing, so the app shows Classic.
+- `SettingsStore` is a DataStore named `settings`, separate from `anonymous_session`.
+  `preferencesStoreFile(SETTINGS_STORE_NAME)` gives the path both backup rule files
+  exclude (`datastore/settings.preferences_pb`), so renaming the store fails a test.
+- `Appearance`, owned by the view model, reads the saved theme once, as the model is made.
+  `LaunchSplash.keepsOnScreen` now also waits for that read, within the same 3-second
+  limit from the same start. A failed or late read shows Classic and never writes; a late
+  read is applied when it arrives, unless the player chose a theme first. Only the
+  player's choice is written.
+- `ChessGameTheme(preset)` gives Classic exactly the old colour path (dynamic colour, the
+  system's light or dark mode) and the other presets one fixed scheme each, and provides
+  `LocalChessStyle`. `ChessStyle.CLASSIC` holds the board's values from before themes,
+  and a test pins them; Classic still draws the font's glyphs and has no frame.
+- Every piece a preset with pictures shows uses `PieceImage`: on the board, upside down
+  on the face-to-face board, in the captured rows, on the promotion buttons (which now
+  know the promoting side) and as a dragged piece. Pictures, like glyphs, are cleared from
+  the semantics tree. Marks keep `BoardRendering.feedbackFor`'s order and shapes; only
+  their colours come from the preset, and a preset may give the destination dot and ring
+  a thin edge.
+- `ThemeBackground` draws a preset's backdrop edge to edge and `ThemeFrameLayer` its frame
+  behind the content, inside the 16 dp side margins, with no semantics and no input.
+  Content that reaches into a margin marks itself `frameKeepOut()`; `GameLayout` marks the
+  board and its captured rows, so where a one-column board drops its side margins (a stock
+  Pixel 7 at 411 dp), or a two-pane board starts at the edge, the frame stops at the
+  board's top and bottom edges. The board's size does not change. In landscape and above
+  font scale 1.3 the frame drops its laurel.
+- System bars: a fixed preset asks for dark bar icons through `enableEdgeToEdge`. Below
+  API 23, where edge-to-edge makes both bars translucent grey and dark icons are not
+  possible, the translucent flags are cleared and both bars get a deep-green backing.
+  Classic calls `enableEdgeToEdge()` as before.
+- Settings' Appearance section is a one-column list of cards on narrow phones and a
+  two-column grid of tiles from 560 dp. Each option is one radio choice named by its
+  title; its thumbnail, a corner of that preset's board with four of its pieces, is not
+  read aloud. Choosing applies at once, Settings included, with no Save or Apply.
+
+**Marble & Basalt.** Cream marble surfaces, deep-green stone for filled buttons, gold for
+outlines, and a polished-stone board: Carrara-white and deep-green marble squares with
+restrained veining and a faint glare, each square showing a different part of its stone.
+The pieces are a sculpted Staunton-style set, ivory Carrara for White and polished basalt
+for Black, lit from the upper left with a specular highlight, carved collar grooves and a
+soft contact shadow. Marks are a gold last-move fill with darker gold corners, a red check
+glow, blue selection, and gold destination dots and rings with a dark edge, so each shows
+on both stones. The frame is a fluted gold column in each side margin, with a capital
+and volutes, a base, and olive leaves at its foot.
+
+All of its art comes from `scripts/themes/generate_marble_basalt.py`, original and drawn
+from fixed seeds; the script and its 27 output files are committed together as the art's
+recorded provenance, and running it again reproduces them byte for byte. Nothing was
+downloaded or generated by an outside tool.
+
+**Against the mockup.** The board, pieces and palette reach the mockup's mood, materials
+and finish. Two differences, stated rather than lowered silently:
+
+- The mockup's olive branch spreads across the bottom-right corner, behind the move list.
+  A frame may not sit behind text, so the leaves are kept to the foot of each column,
+  inside the side margin.
+- The mockup's frame and buttons carry engraved gold borders. Here, filled buttons are
+  deep green and outlined ones gold-edged through the colour scheme. Ornamental borders on
+  individual controls would need per-control drawing, which stage (a) does not add.
+
+**Verification.**
+
+- JVM: `ThemePresetTest` (7, including Classic's board values pinned), `AppearanceTest` (7:
+  a new installation, a saved theme, a failed read, a stalled read that arrives later, a
+  choice, a choice before a slow read, one read only), `SettingsBackupRulesTest` (4), and
+  three new `LaunchSplashTest` cases for the theme read. The app's unit tests ran 883, 0
+  failures.
+- Device, Fire HD 8 (API 22): the whole instrumented suite ran 129 tests, 3 skipped by
+  their own guards and 1 failure, in the new `ThemeUiTest`. The test was wrong, not the
+  app: it measured the board in the activity's dp inside a forced window that rescales
+  density. It was corrected, and `ThemeUiTest` (7) and `SettingsUiTest` (5) then ran 12 of
+  12. Every existing class passed with the theme system in place.
+- `.\gradlew.bat build`: green, with `TEST_DATABASE_URL` cleared for the run because the
+  development machine's Docker PostgreSQL cannot start (Windows hypervisor off); the
+  server's database tests skip themselves then, and CI runs them.
+- Art: a second run of the generator reproduced all 27 files byte for byte.
+- APK: the release APK grew from 10,053,485 bytes at checkpoint 1 (`b20d95f`) to
+  10,374,272 bytes, +320,787 bytes (3.2%), nearly all of it the 271 KB of art.
+- Memory, Fire HD 8, a fresh process with a local game on screen: 56.9 MB PSS in Classic,
+  67.5 MB in Marble & Basalt (+6.2 MB of GPU textures, +4.5 MB of decoded bitmaps).
+- Physical, Fire HD 8, a beta-key build (`0.1.15-m23.6a-test`, versionCode 29, beta
+  server) on the owner's own device: portrait and landscape screenshots of the dashboard,
+  Settings, the board with captured rows on both sides, last move, check, selection,
+  destination dots and capture rings, the promotion prompt and a piece held mid-drag. The
+  theme was restored after the process was killed, and changed with a game in progress.
+  Then on the Pixel 7 (API 37) with the same build installed over `0.1.14-m23.3-test`,
+  keeping its account: the same portrait and landscape set at the owner's display size,
+  and one portrait at the stock 411 × 914 dp. There the one-column board uses the whole
+  width at its unchanged size and the frame stops at the captured rows above and below
+  it. On API 37 the bars use dark icons on cream, with no backing.
+- Device settings changed and restored on the Fire HD 8: `accelerometer_rotation` (1) and
+  `user_rotation` (0) for landscape, both restored; `stay_on_while_plugged_in` (0), set on
+  for the run and restored to 0.
+- Device settings changed and restored on the Pixel 7: `user_rotation` (0) for landscape;
+  the display density override (356) reset to the stock 420 for the 411 × 914 dp shot;
+  `stay_on_while_plugged_in` (0), set on for the run. All three restored and read back;
+  `font_scale` (0.85), `accelerometer_rotation` (0) and the 3-button navigation mode were
+  not changed.
+- Found in the stock 411 dp shot, for stage (b): the laurel at a column's foot comes within
+  about 1.5 dp of the move list's first letters. The text stays readable; stage (b) pulls
+  the leaves in.
+- CI: the stage (a) commit `5c7a581`, run 50256378176, green.
+- `git diff --check`: clean.
+
+### Stage (b) and Completion Note — 2026-12-18
+
+Stage (b) followed the owner's approval of the pilot, with no further stop. All six presets
+are offered, and `M23.6` is DONE. `M23.5` stays IN PROGRESS until `M23.7`.
+
+**The four presets.** Each has one fixed colour scheme, script-generated art, a backdrop, a
+frame and its own system bars:
+
+- *Neon Hologram:* a night-blue backdrop with a faint cyan grid; dark teal squares with a
+  glowing cyan line round each; pieces as glowing wireframes, cyan for White and magenta for
+  Black; a cyan circuit trace with magenta nodes in each margin. Last move is a pale cyan
+  wash, selection amber, destinations white, check red.
+- *Stained Glass:* a dark nave; mottled cream and cobalt glass squares, each leaded; pale ice
+  and ruby glass pieces set in lead; a strip of coloured panes in lead down each margin.
+- *Illuminated Manuscript:* vellum; parchment and pale lapis squares; lapis pieces for White
+  and vermilion for Black, ink-outlined and gilded; a gilded vine with lapis and vermilion
+  leaves, and a flower at its foot.
+- *Clockwork Kingdom:* blued steel; brushed brass and dark walnut squares; brushed brass
+  pieces for White, and gunmetal trimmed in brass for Black so they read on the walnut;
+  riveted brass rails ending in gears.
+
+In Stained Glass, Illuminated Manuscript and Clockwork Kingdom the last move is a golden-yellow
+fill with an inset border on both squares (`D108`). Light presets (Marble & Basalt,
+Illuminated Manuscript) ask for dark bar icons and dark ones for light; below API 23 every
+fixed preset puts its own dark backing behind both bars.
+
+The art comes from `scripts/themes/generate_presets.py`, which reuses the pilot's piece
+shapes and noise; it and its 108 files are committed together as their recorded
+provenance, and a second run reproduces them byte for byte. The pilot's 27 files are
+unchanged.
+
+**Found and fixed on the devices.**
+
+- *Text on the dark presets was black.* A preset's scaffold is transparent so its backdrop
+  shows, and a transparent container has no content colour, so plain text fell back to
+  black: unreadable on Neon Hologram, Stained Glass and Clockwork Kingdom (Marble & Basalt,
+  being light, hid it). `ThemedShell` now gives the scaffold the scheme's `onBackground`,
+  Classic's own default, and `ThemeUiTest.textInTheShellTakesTheSchemesColourInEveryTheme`
+  guards it. The shell moved out of `MainActivity` so the tests draw the real one.
+- *Promotion choices hid their pieces* where the theme's button colour matched them (cyan on
+  cyan, brass on brass, lapis on lapis). Those presets give the promotion buttons a fill the
+  pieces stand out on (`ChessStyle.promotionButton`); Marble & Basalt keeps the approved green.
+- *Illuminated Manuscript's coordinates* on the pale lapis squares were 2.85:1; they are ink
+  now, about 4.8:1.
+- *The laurel at a column's foot* is pulled in to within 12 dp of the screen edge, clear of
+  text that starts at 16 dp (noted at stage (a)).
+
+**Verification.**
+
+- JVM: `ThemePresetTest` (9: the six presets and their order and ids, Classic's board values,
+  every fixed preset's squares, 24 distinct pictures, frame, backdrop and bars, no picture
+  shared between presets, the golden last move, the promotion fills) and `ThemeContrastTest`
+  (2: every scheme, both of Classic's included, meets WCAG AA 4.5:1 for text on background,
+  surface, surface variant, primary, containers and error; each fixed preset's coordinates
+  read at 3:1 or better on both squares). The app's unit tests ran 887, 0 failures.
+- Device, Fire HD 8: the whole instrumented suite ran 130 tests, 3 skipped by their own
+  guards and 1 failure, in `ThemeUiTest`'s grid test, which still assumed Classic and Marble &
+  Basalt share a row; with all six offered, Classic's neighbour is Neon Hologram. Corrected,
+  `ThemeUiTest` (8) and `SettingsUiTest` (5) ran 13 of 13.
+- `.\gradlew.bat build`: green, with `TEST_DATABASE_URL` cleared for the run as before.
+- APK: the release APK is 11,304,133 bytes, +1,250,648 bytes (12.4%) over checkpoint 1's
+  10,053,485, for all six presets.
+- Memory, Fire HD 8, a fresh process with a local game on screen: Classic 58.4 MB PSS; Neon
+  Hologram 69.9, Stained Glass 69.6, Illuminated Manuscript 69.6, Marble & Basalt 69.0 and
+  Clockwork Kingdom 69.1, about 11 MB more, mostly GPU textures (12.6–13.5 MB against 6.5).
+- Physical, with beta-key builds `0.1.16-m23.6b-test` (versionCode 30) on the owner's own
+  devices: for each of the four presets, on the Pixel 7 at the owner's display size and the
+  Fire HD 8, in portrait and landscape, screenshots of Settings, the dashboard, the board
+  with last move, selection, a destination dot and a capture ring, the promotion prompt,
+  check with both captured rows, and a piece held mid-drag; and on the Pixel 7 at the stock
+  411 × 914 dp, a game with the board using the whole width at its unchanged size and each
+  frame stopping at it. Classic was photographed on the Pixel 7 in the system's light and
+  dark modes, unchanged and still following dynamic colour. Changing themes with a game in
+  progress, and restoring the saved theme after the process restarts, were exercised again.
+- Device settings changed and restored: Pixel 7 `user_rotation` (0), density override (356,
+  reset to 420 for the stock shots), night mode (`yes`, switched to `no` for Classic's light
+  shots) and `stay_on_while_plugged_in` (0); Fire HD 8 `accelerometer_rotation` (1),
+  `user_rotation` (0) and `stay_on_while_plugged_in` (0). Each was read back at its original
+  value. `font_scale` and the 3-button navigation mode were not changed.
+- `git diff --check`: clean.
+- CI: the stage (b) commit `3371dba`, run 50285747208, green.
+
 ### Owner approvals
 
-None recorded yet. Each stop (at stage (a), or waiting for replacement art), each
-approval or rejection, and each arrival of files is added here in order, one line each
-with its date.
+Each stop (at stage (a), or waiting for replacement art), each approval or rejection,
+and each arrival of files is added here in order, one line each with its date.
+
+- 2026-12-18 — Start: the owner told the autopilot to start `M23.6` at once, before
+  checkpoint 1's required CI run (50246270974, for `b20d95f`) had finished. This waives
+  only that wait; the stage (a) stop is unchanged.
+- 2026-12-18 — Stop (missing prerequisite): stage (a) is committed and pushed with green
+  required CI (`5c7a581`, run 50256378176), and its Fire HD 8 screenshots are taken. The
+  Pixel 7 is not attached, so its portrait and landscape screenshots and the 411 × 914 dp
+  portrait cannot be taken. Waiting for the owner to attach it. When it is attached, the
+  Pixel 7 screenshots are taken and the stage (a) approval stop follows.
+- 2026-12-18 — Answer: the owner attached the Pixel 7 and asked for its screenshots. This
+  clears the missing-prerequisite stop.
+- 2026-12-18 — Stop (owner approval, stage (a)): the Marble & Basalt pilot is complete,
+  pushed with green CI (`5c7a581`), and reported with screenshots from the Pixel 7 and the
+  Fire HD 8, in portrait and landscape, and the 411 × 914 dp portrait. Waiting for the
+  owner to approve or reject the pilot art. Stage (b) starts only after an approval
+  recorded below.
+- 2026-12-18 — Approval: the owner approved the Marble & Basalt pilot. `M23.6` resumes
+  with stage (b).
 
 ---
 
@@ -2495,9 +2707,9 @@ automated and device checks pass. Its feel, and the Fire HD 8, are listed for ow
 
 ## M23.22 — Theme preview in Settings
 
-**Status:** IN PROGRESS
+**Status:** DONE
 
-**Depends on:** `M23.6`.
+**Depends on:** `M23.6`. It follows `M23.21` in `M23`'s order.
 
 **Source:** the project owner, 2026-12-19: Settings does not show what a theme looks like
 in a real game. The owner approved the design after a review and five rounds of mockups.
@@ -2506,8 +2718,10 @@ The design, with its measurements and the mockups' link, is
 (`D062`), and these criteria and `D116` win over it. Effort: Medium; Compose and the
 sample position in `chess-app`, with no server work.
 
-**Added 2026-12-19** by the project owner: "I want to make marble & basalt the default."
-(`D116`, point 7; see *The default theme*.)
+**Reopened 2026-12-19** by the project owner after the preview and options were built:
+"I want to make marble & basalt the default." The task now includes that. What was built
+stays as it is (see *First completion note* below); only *The default theme* and the
+documents it names are outstanding.
 
 ### Objective
 
@@ -2633,3 +2847,97 @@ not claimed as passed.
 
 `M23.22` counts towards "every `M23` task" for the tester-APK rule and the `M20`–`M23`
 evaluation (`D116`).
+
+### First completion note — 2026-12-19 (preview and options; reopened the same day)
+
+`M23.22` was marked DONE (`D116`) with the work below, before the default theme was added.
+
+**Built.** In `chess-app`'s `ui/settings/`: `ThemePreviewSample` (the twelve moves replayed
+through `ChessRules`, with its marks and captured rows), `SettingsLayout.forWindow` (the
+arrangement, board side, columns and picture size), and `SettingsScreen`, which draws the
+preview with `ChessBoard` and `CapturedPiecesRow` and the options as compact cards. The large
+tiles, the large cards, `RadioButton` and `SettingsSections.GRID_WIDTH` are gone. One point the
+criteria did not settle: a wide window too short for two panes scrolls as one page with a board
+of half its height but no smaller than 160 dp (`D116`, point 3).
+
+**Changed tests**, each for a requirement this task changed:
+
+- `SettingsUiTest.settingsHasAppearanceThenFeedbackAndNothingUnfinished` scrolls to
+  "Feedback" before checking it. The order check is unchanged.
+- `ThemeUiTest.aNarrowPhoneGetsAListAndARoomyScreenAGrid` is replaced by
+  `theOptionsAreTwoColumnsAtEveryWidthAndOneAboveLargeText`.
+- `ThemeUiTest.largeTextKeepsEveryThemeNameWholeInBothLayouts` is replaced by
+  `largeTextNeverWrapsAThemeNameAndEveryOptionStillSaysItWhole`: a drawn name may end in "…"
+  (`D116`), but never wraps and is read whole.
+
+No other test changed.
+
+**New tests.** JVM: `ThemePreviewSampleTest` (4) and `SettingsLayoutTest` (5).
+Instrumented: `ThemePreviewUiTest` (5).
+
+**Verification.**
+
+- `./gradlew build`: BUILD SUCCESSFUL. `git diff --check`: clean.
+- Device, Pixel 7 and Fire HD 8: `SettingsUiTest`, `ThemeUiTest`, `ThemePreviewUiTest` and
+  `FeedbackSettingsUiTest`, 20 tests on each, 0 failures; the Fire skips the pixel check
+  (API 22).
+- Device, both: all six themes in portrait and landscape at font scale 1.0 and 2.0, from
+  screenshots of a debug build.
+- Fire HD 8, switching themes, from a screen recording: each switch, ripple included, settled in
+  about 0.3–0.7 s; the second pass through all six showed no pause longer than 40 ms.
+- Windows measured (after system bars, Back row included):
+
+  | Device | Window | Board |
+  |---|---|---|
+  | Pixel 7, portrait | 485 × 970 dp | 368 dp (design estimated 384) |
+  | Pixel 7, landscape | 969 × 451 dp | 280 dp (design estimated 288) |
+  | Fire HD 8, portrait | 601 × 890 dp | 328 dp (as estimated) |
+  | Fire HD 8, landscape | 962 × 529 dp | 360 dp (design estimated 384) |
+
+  The rule is as specified; the two landscape windows and the Pixel's portrait one are shorter
+  than assumed.
+- Device settings. Changed and restored: Pixel 7 font scale (0.85), rotation (auto on, 0) and
+  stay-awake (off); Fire HD 8 font scale (1.0, applied by two reboots, as Android 5 reads it
+  only at startup), rotation (auto on, 0) and stay-awake (off). Each was read back after.
+  Display size was not touched.
+- The test runs removed the `0.1.22-m23-review` build from both devices (a test build will not
+  install over a higher version, and the runs uninstall afterwards). Both now have a debug
+  build of this change, which points at a local server.
+
+**Owner review (pending, not claimed as passed).** How the preview and the compact options look
+on the Pixel 7 and the Fire HD 8, in both orientations and at large text.
+
+### Completion note — 2026-12-19 (the default theme)
+
+`M23.22` is DONE (`D116`, point 7).
+
+**Built.** `ThemePreset.DEFAULT` is `MARBLE_BASALT`, and `ChessGameTheme`'s parameter defaults
+to it. `Appearance` already started from the default, so an unread, failed or unknown saved
+value shows it too; only comments changed there and in `LaunchSplash`. The system splash
+before the first themed frame is unchanged and follows the device's light or dark mode.
+
+**Changed tests**, each because Classic is no longer what an unnamed theme means:
+
+- `ThemePresetTest.classicIsTheDefault` is `marbleAndBasaltIsTheDefault`.
+- `AppearanceTest`: a new installation, a failed read and a stalled read expect the default;
+  saved and chosen themes use Neon Hologram so they differ from it; `aSavedClassicChoiceIsKept`
+  is new.
+- `CapturedPiecesUiTest` draws in Classic by name: its light and dark pixel check is of
+  Classic's glyphs.
+- `GameLayoutUiTest.thePromotionPromptIsWhollyInViewWithTwoPanes` finds each choice by its
+  name and its piece by tag, as the default theme draws a picture rather than a glyph.
+
+**Verification.**
+
+- `./gradlew build`: BUILD SUCCESSFUL. `git diff --check`: clean.
+- Device, Pixel 7 and Fire HD 8: the whole instrumented suite ran with three failures, all in
+  the two files above; after the fixes both files passed on both devices.
+- Device, both, signed release `0.1.24-m23-review` (version code 38, beta server): a fresh
+  install opens in Marble & Basalt, and a screen recording shows it as the first frame after
+  the splash.
+- Device, both, debug build: Classic chosen in Settings is still Classic after a force-stop
+  and restart. The signed release was then installed again.
+- Device settings: only stay-awake was changed, and it was restored to off and read back.
+
+**Owner review (pending, not claimed as passed).** As above for the preview and options, and
+now also how the app looks in Marble & Basalt from a fresh install.

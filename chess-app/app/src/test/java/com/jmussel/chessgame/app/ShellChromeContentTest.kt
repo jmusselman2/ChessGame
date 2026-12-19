@@ -59,6 +59,23 @@ class ShellChromeContentTest {
     }
 
     @Test
+    fun settingsHasTheTopRowWithBackAndNoName() {
+        val fromDashboard = dashboard.open(Destination.Settings)
+        val fromStartup = AppNavigation().open(Destination.Settings)
+
+        listOf(fromDashboard, fromStartup).forEach { navigation ->
+            assertTrue(ShellChromeContent.hasChrome(navigation))
+            assertTrue(navigation.canGoBack)
+            assertNull(ShellChromeContent.ownUsername(navigation, "Taylor"))
+        }
+    }
+
+    @Test
+    fun theNameSaysItOpensSettings() {
+        assertEquals("Taylor, Settings", ShellChromeContent.usernameDescription("Taylor"))
+    }
+
+    @Test
     fun anAccountWithoutAUsernameShowsNothing() {
         assertNull(ShellChromeContent.ownUsername(dashboard, null))
         assertNull(ShellChromeContent.ownUsername(dashboard, ""))

@@ -360,9 +360,15 @@ What they cover:
 - `ReviewControlsUiTest` checks that Review's Start, Previous, Next and End keep the same
   bounds at every ply, in one-column, two-pane and short windows at font scales 1.0 and
   2.0 (`M23.14`).
-- `ThemeUiTest` checks themes (`M23.6`): text in the app's shell takes each scheme's colour,
-  every theme says the same about every square and adds nothing a screen reader reads, and a
-  full-width board keeps its size.
+- `SettingsUiTest` checks Settings' foundation (`M23.5`): the dashboard's username and
+  the startup screen's Settings action (starting, waking, failed) open it, onboarding
+  offers none, its sections come in order with no placeholder or disabled control, and a
+  long username stays one line without moving the navigation.
+- `ThemeUiTest` checks themes (`M23.6`): Settings offers all six presets in order with
+  Classic chosen, text in the app's shell takes each scheme's colour, choosing one applies it at once to Settings itself, a narrow phone
+  gets a list and a roomy screen a grid, theme names stay whole at font scale 2.0, every
+  theme says the same about every square and adds nothing a screen reader reads, the
+  frame takes no touch, and a full-width board keeps its size.
 - `LocalGameRotationTest` recreates `MainActivity` with a local game in progress, then
   leaves it with Back and checks that "Local game" resumes it (`M21.2`). It deletes the
   device's local games first.

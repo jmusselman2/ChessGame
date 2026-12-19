@@ -47,6 +47,12 @@ sealed interface Destination {
     /** Games that are over. */
     data object History : Destination
 
+    /**
+     * This device's own choices (`M23.5`, `D109`): reached from the dashboard's username
+     * and from the startup screen, and usable without the server.
+     */
+    data object Settings : Destination
+
     /** Pass-and-play on one device, which needs no account and no server, even to reach it (`D084`). */
     data object LocalGame : Destination
 

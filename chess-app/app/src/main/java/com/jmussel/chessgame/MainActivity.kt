@@ -174,6 +174,8 @@ class MainActivity : ComponentActivity() {
                 ThemedShell {
                     ChessApp(
                         navigation = viewModel.navigation,
+                        theme = preset,
+                        onChooseTheme = viewModel.appearance::choose,
                         startup = viewModel.startup,
                         username = viewModel.currentUser?.username,
                         userId = viewModel.currentUser?.userId,

@@ -7,14 +7,24 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.toSize
 import com.jmussel.chessgame.core.chess.Square
 import com.jmussel.chessgame.core.chess.StandardPosition
 import com.jmussel.chessgame.navigation.AppNavigation
@@ -28,6 +38,7 @@ import com.jmussel.chessgame.ui.board.VIEWPORT_TAG
 import com.jmussel.chessgame.ui.board.Viewport
 import com.jmussel.chessgame.ui.board.keepScreenOn
 import com.jmussel.chessgame.ui.board.squareTag
+import com.jmussel.chessgame.ui.settings.SettingsSections
 import com.jmussel.chessgame.ui.theme.ChessGameTheme
 import com.jmussel.chessgame.ui.theme.THEME_FRAME_TAG
 import com.jmussel.chessgame.ui.theme.ThemeBackground
@@ -42,8 +53,9 @@ import org.junit.Rule
 import org.junit.Test
 
 /**
- * What no theme may change (`M23.6`, `D108`): that text can be read, what the board says to a
- * screen reader, its marks and its size. Not run by CI: see `docs/DEVELOPMENT.md`.
+ * Themes (`M23.6`, `D108`): choosing one in Settings, which rethemes Settings at once, the
+ * responsive selector, and what no theme may change: what the board says to a screen reader,
+ * its marks, and the touches that reach the controls. Not run by CI: see `docs/DEVELOPMENT.md`.
  */
 class ThemeUiTest {
     @get:Rule
@@ -52,14 +64,47 @@ class ThemeUiTest {
     @Before
     fun keepTheScreenOn() = keepScreenOn(composeRule.activity)
 
+    private val settings = AppNavigation(listOf(Destination.Dashboard)).open(Destination.Settings)
+
     /** The app as `MainActivity` draws it, in [preset], at [navigation]. */
     @Composable
     private fun App(
         preset: ThemePreset,
-        navigation: AppNavigation,
+        navigation: AppNavigation = settings,
+        onChoose: (ThemePreset) -> Unit = {},
+        onBack: () -> Unit = {},
     ) {
         ChessGameTheme(preset = preset) {
-            ThemedShell { ChessApp(navigation = navigation) }
+            ThemedShell {
+                ChessApp(navigation = navigation, theme = preset, onChooseTheme = onChoose, onBack = onBack)
+            }
+        }
+    }
+
+    @Test
+    fun settingsOffersAllSixThemesInOrderWithClassicChosen() {
+        composeRule.setContent { App(ThemePreset.CLASSIC) }
+
+        val options =
+            ThemePreset.entries.map { preset ->
+                preset to composeRule.onNodeWithTag(SettingsSections.themeTag(preset)).fetchSemanticsNode()
+            }
+        // In reading order, row by row, as `D108` lists them.
+        assertEquals(
+            ThemePreset.entries,
+            options
+                .sortedWith(
+                    compareBy({
+                        it.second.positionInRoot.y
+                            .toInt()
+                    }, { it.second.positionInRoot.x }),
+                ).map { it.first },
+        )
+        ThemePreset.entries.forEach { preset ->
+            val node = composeRule.onNodeWithTag(SettingsSections.themeTag(preset))
+            if (preset == ThemePreset.CLASSIC) node.assertIsSelected() else node.assertIsNotSelected()
+            // Each option is one radio choice, named by its title alone.
+            assertEquals(preset.title, node.fetchSemanticsNode().config[SemanticsProperties.Text].joinToString(""))
         }
     }
 
@@ -85,6 +130,99 @@ class ThemeUiTest {
     }
 
     @Test
+    fun choosingAThemeAppliesItAtOnceToSettingsItself() {
+        var preset by mutableStateOf(ThemePreset.CLASSIC)
+        composeRule.setContent { App(preset, onChoose = { preset = it }) }
+        composeRule.onNodeWithTag(THEME_FRAME_TAG).assertDoesNotExist()
+
+        composeRule.onNodeWithTag(SettingsSections.themeTag(ThemePreset.MARBLE_BASALT)).performClick()
+
+        composeRule.runOnIdle { assertEquals(ThemePreset.MARBLE_BASALT, preset) }
+        composeRule.onNodeWithTag(SettingsSections.themeTag(ThemePreset.MARBLE_BASALT)).assertIsSelected()
+        composeRule.onNodeWithTag(THEME_FRAME_TAG).assertExists()
+        // Nothing to save or apply.
+        composeRule.onNodeWithText("Save", ignoreCase = true).assertDoesNotExist()
+        composeRule.onNodeWithText("Apply", ignoreCase = true).assertDoesNotExist()
+
+        composeRule.onNodeWithTag(SettingsSections.themeTag(ThemePreset.CLASSIC)).performClick()
+        composeRule.onNodeWithTag(THEME_FRAME_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    fun theOptionsAreTwoColumnsAtEveryWidthAndOneAboveLargeText() {
+        var viewport by mutableStateOf(Viewport("Pixel 7 stock portrait", 411.dp, 842.dp))
+        var fontScale by mutableStateOf(1f)
+        composeRule.setContent { InViewport(viewport, fontScale) { App(ThemePreset.CLASSIC) } }
+        val bounds = { preset: ThemePreset ->
+            composeRule
+                .onNodeWithTag(SettingsSections.themeTag(preset))
+                .performScrollTo()
+                .fetchSemanticsNode()
+                .let {
+                    androidx.compose.ui.geometry
+                        .Rect(it.positionInRoot, it.size.toSize())
+                }
+        }
+        val windows =
+            listOf(
+                Viewport("Pixel 7 stock portrait", 411.dp, 842.dp),
+                Viewport("Fire HD 8 portrait", 601.dp, 890.dp),
+                Viewport("Fire HD 8 landscape", 962.dp, 553.dp),
+            )
+
+        listOf(1f, 1.3f, 2f).forEach { scale ->
+            windows.forEach { window ->
+                composeRule.runOnIdle {
+                    viewport = window
+                    fontScale = scale
+                }
+                composeRule.waitForIdle()
+                // Classic and Neon Hologram, first and second in `D108`'s order.
+                val classic = bounds(ThemePreset.CLASSIC)
+                val neon = bounds(ThemePreset.NEON_HOLOGRAM)
+                if (scale <= 1.3f) {
+                    assertEquals("$window at $scale: side by side", classic.top, neon.top, 1f)
+                    assertTrue("$window at $scale", neon.left >= classic.right)
+                } else {
+                    assertEquals("$window at $scale: one column", classic.left, neon.left, 1f)
+                    assertTrue("$window at $scale", neon.top >= classic.bottom)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun largeTextNeverWrapsAThemeNameAndEveryOptionStillSaysItWhole() {
+        var shown by mutableStateOf(Viewport("small phone portrait", 360.dp, 640.dp))
+        var preset by mutableStateOf(ThemePreset.MARBLE_BASALT)
+        composeRule.setContent { InViewport(shown, 2f) { App(preset) } }
+        listOf(Viewport("small phone portrait", 360.dp, 640.dp), Viewport("Fire HD 8 portrait", 601.dp, 890.dp)).forEach { viewport ->
+            composeRule.runOnIdle { shown = viewport }
+            composeRule.waitForIdle()
+            ThemePreset.AVAILABLE.forEach { option ->
+                val node = composeRule.onNodeWithTag(SettingsSections.themeTag(option)).performScrollTo()
+                // A drawn name may end in "…" (`D116`); what is read out is never cut.
+                assertEquals(
+                    option.title,
+                    node.fetchSemanticsNode().config[SemanticsProperties.Text].joinToString(""),
+                )
+                val layouts = mutableListOf<TextLayoutResult>()
+                composeRule
+                    .onNodeWithText(option.title, useUnmergedTree = true)
+                    .fetchSemanticsNode()
+                    .config
+                    .getOrNull(SemanticsActions.GetTextLayoutResult)
+                    ?.action
+                    ?.invoke(layouts)
+                val layout = layouts.single()
+                assertEquals("$viewport: ${option.title} wraps", 1, layout.lineCount)
+                assertTrue("$viewport: ${option.title} is clipped in height", layout.size.height >= layout.getLineBottom(0) - 1)
+            }
+        }
+        composeRule.runOnIdle { preset = ThemePreset.CLASSIC }
+    }
+
+    @Test
     fun everyThemeSaysTheSameAboutEverySquareAndAddsNothingToRead() {
         var preset by mutableStateOf(ThemePreset.CLASSIC)
         composeRule.setContent {
@@ -107,7 +245,7 @@ class ThemeUiTest {
         }
 
         val said =
-            ThemePreset.entries.map { theme ->
+            ThemePreset.AVAILABLE.map { theme ->
                 composeRule.runOnIdle { preset = theme }
                 composeRule.waitForIdle()
                 // A piece's picture, like a glyph, has no words of its own.
@@ -131,6 +269,17 @@ class ThemeUiTest {
             }
         assertEquals("every theme reads the board the same", said.first(), said.last())
         assertTrue(said.first().any { it.third != null })
+    }
+
+    @Test
+    fun theFrameNeverTakesATouchMeantForWhatIsInFrontOfIt() {
+        var backs = 0
+        composeRule.setContent { App(ThemePreset.MARBLE_BASALT, onBack = { backs++ }) }
+
+        // Back's left edge is over the left column.
+        composeRule.onNodeWithText("Back").performTouchInput { click(Offset(2f, height / 2f)) }
+
+        composeRule.runOnIdle { assertEquals(1, backs) }
     }
 
     @Test

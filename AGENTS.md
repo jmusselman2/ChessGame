@@ -147,8 +147,17 @@ Endpoints: `/health`, `/me`, `/username`, `/users`, `/friends`, `/profiles/{user
   owns it, and its `back()` returns from New game's questions to the game.
   `ComputerGameScreen` draws it with the local game's board and prompts.
 - `ui/localhistory/` — Past local games: the list.
+- `ui/settings/` — Settings (`M23.5`, `D109`): device-local, needing no server. The
+  dashboard's username at the right of the top row opens it, and so does the startup
+  screen's Settings action in every state short of `Ready`; onboarding and the game
+  screens have no way in. Back follows the startup hand-over (`arriveAt`/`rebasedOn`).
+  Its one section so far is Appearance, which offers the themes. Appearance shows a
+  sample game (`ThemePreviewSample`, built with `ChessRules`) in the current theme, drawn by
+  `ChessBoard` and `CapturedPiecesRow` as a picture with one description, and the options
+  as compact cards (`M23.22`, `D116`). `SettingsLayout.forWindow` decides, without a screen,
+  whether it is pinned, scrolls with the page or has a pane of its own.
 - `settings/` and `ui/theme/` — themes (`M23.6`, `D108`). `ThemePreset` lists the six
-  presets. `SettingsStore` is the `settings` DataStore, separate from
+  presets, all of which Settings offers. `SettingsStore` is the `settings` DataStore, separate from
   `anonymous_session` and excluded from backup; `Appearance`, which the view model owns,
   reads the saved theme once at launch (the splash waits for it, `LaunchSplash`) and
   saves the player's choice. `ChessGameTheme(preset)` provides the colour scheme and `LocalChessStyle`:
