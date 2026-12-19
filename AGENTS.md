@@ -123,11 +123,17 @@ Endpoints: `/health`, `/me`, `/username`, `/users`, `/friends`, `/profiles/{user
   occupant ("e4, White pawn"), with its marks as its state description and its glyph kept
   out of the semantics tree; the board is one traversal group visited in drawing order, and
   a board that takes no input passes no `onSquareClick`, so its squares offer no tap
-  (`D110`, `M23.3`). A piece may be dragged after a long press
-  (`M22.12`): `ChessBoard` only reports where it was dropped, and
-  `BoardInteraction.onPieceDropped` or `OnlineGame.onPieceDropped` treats a legal drop as
-  the two taps it stands for and any other as nothing. The long press is what keeps a
-  swipe across the board scrolling a short screen. Every live game screen passes
+  (`D110`, `M23.3`). A piece is dragged as soon as the finger moves
+  (`M22.12`, `D113`, `M23.20`); only where `GameLayout` puts the board in a scrolling area
+  (`LocalBoardInScroll`) does a long press stay, so a swipe there still scrolls. `ChessBoard`
+  only reports where it was dropped, and `BoardInteraction.onPieceDropped` or
+  `OnlineGame.onPieceDropped` treats a legal drop as the two taps it stands for and any other
+  as nothing. The held piece is drawn larger, beyond the finger, in an unclipped popup, and a
+  drop lands on the square under its drawn centre, not under the finger (`D115`); an
+  illegal or cancelled drop slides back; a drop waiting for a prompt (`promptOpen`) or the
+  server (`awaitingServer`, faded) is drawn on its new square without touching the game; and
+  the edge squares with movable pieces are kept from the Back gesture
+  (`backGestureSquares`). Every live game screen passes
   `GameLayout` two captured-piece rows (`CapturedPieces`, `CapturedPiecesRow`, `D104`,
   `M23.1`): the pieces each side captured and the leader's `+N`, from
   `ChessRules.capturedPiece` and `ChessRules.materialBalance` locally and from the
@@ -178,9 +184,9 @@ Endpoints: `/health`, `/me`, `/username`, `/users`, `/friends`, `/profiles/{user
   presets, all of which Settings offers. `SettingsStore` is the `settings` DataStore, separate from
   `anonymous_session` and excluded from backup; `Appearance`, which the view model owns,
   reads the saved theme once at launch (the splash waits for it, `LaunchSplash`) and
-  saves the player's choice. `ChessGameTheme(preset)` provides the colour scheme and `LocalChessStyle`:
-  squares, an optional line round each square, piece art, coordinate and mark colours,
-  frame, backdrop and system bars.
+  saves the player's choice. `ChessGameTheme(preset)` provides the colour scheme and
+  `LocalChessStyle`: squares, an optional line round each square, piece art, coordinate
+  and mark colours, frame, backdrop and system bars.
   Marble & Basalt is the default (`ThemePreset.DEFAULT`, `D116`). `ChessStyle.CLASSIC`
   holds the board's values from before themes, and Classic still
   draws the font's glyphs. Other presets draw `PieceImage` bitmaps on the board, in the

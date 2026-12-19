@@ -17,6 +17,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.Layout
@@ -236,7 +237,10 @@ fun GameLayout(
                             verticalArrangement = Arrangement.spacedBy(SPACING),
                         ) {
                             onBack?.let { GameBackButton(onClick = it, modifier = Modifier.padding(horizontal = SPACING)) }
-                            CentredBoard(side = spec.boardSide, board = board, captures = captures)
+                            // A swipe here scrolls, so a piece is picked up by a long press (`D113`).
+                            CompositionLocalProvider(LocalBoardInScroll provides true) {
+                                CentredBoard(side = spec.boardSide, board = board, captures = captures)
+                            }
                             Column(
                                 modifier = Modifier.padding(horizontal = PANEL_PADDING),
                                 verticalArrangement = Arrangement.spacedBy(SPACING),

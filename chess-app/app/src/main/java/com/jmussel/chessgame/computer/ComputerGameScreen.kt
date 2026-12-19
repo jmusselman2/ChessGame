@@ -149,6 +149,7 @@ private fun Game(
                 onPieceDrop = { from, to -> if (state.humansTurn) actions.onUpdate(BoardInteraction.onPieceDropped(board, from, to)) },
                 motion = motion,
                 onTouch = actions.onTouch,
+                promptOpen = board.pendingPromotion != null || board.declaredMove != null,
             )
         },
         controls = {

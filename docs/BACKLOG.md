@@ -217,8 +217,8 @@ amended and corrected 2026-12-17, `D112`, which superseded `D111`, `D113` and
 | `M23.17` | Turn lines name the side as a word        | `D041`                        | —      | `DONE`    |
 | `M23.18` | Database health probe and scheduled check | None                          | —      | `DONE`    |
 | `M23.19` | Keep the sign-in session out of backup    | None                          | —      | `DONE`    |
-| `M23.20` | Immediate piece dragging                  | `M23.8`                       | —      | `TODO`    |
-| `M23.21` | Drop target follows the held piece        | `M23.20`                      | —      | `TODO`    |
+| `M23.20` | Immediate piece dragging                  | `M23.8`                       | —      | `DONE`    |
+| `M23.21` | Drop target follows the held piece        | `M23.20`                      | —      | `DONE`    |
 | `M23.22` | Theme preview in Settings                 | `M23.6`                       | —      | `DONE`    |
 
 ---
@@ -2792,9 +2792,10 @@ one-time move for existing installations.
 
 ## M23.20 — Immediate piece dragging
 
-**Status:** TODO
+**Status:** DONE
 
 **Depends on:** `M23.8`. Start only after `M23.8` is DONE and its required CI is green.
+It is the last task in `M23`'s order.
 
 **Source:** the project owner, 2026-12-17 (`D113`, which amends `M22.12`'s long-press
 rule). Effort: Medium; Compose only, with no server work.
@@ -2883,11 +2884,114 @@ passed.
 evaluation. When it is DONE, give the owner a Pixel 7 build, a Fire HD 8 build, and one
 checklist of everything in `M23` that is pending owner review (`D113`).
 
+### Completion Note — 2026-12-18
+
+`M23.20` is DONE (`D113`), and with it every task in `M23`'s current order.
+
+**Built.** All in `ChessBoard`, with the three game screens passing two flags.
+
+- *Pickup.* A piece is picked up as soon as the finger moves past the touch slop, with no
+  hold; a press let go first is a tap, and holding still picks nothing up. `GameLayout`
+  provides `LocalBoardInScroll` in its scrolling arrangement only (`spec.scrolls`, the short
+  windows), where the long press stays so that a swipe still scrolls. A swipe that does not
+  start on a piece the player may move is unchanged everywhere.
+- *The held piece.* Drawn 1.5 times a square and three quarters of a square beyond the finger,
+  towards its own player's far side, so an upside-down piece (`D087`) rises downwards. It is in
+  a popup, so the board's edge never clips it and nothing beside the board covers it. The legal
+  square under the finger is the target, outlined in the theme's selection colour.
+  *(Superseded by `M23.21` and `D115`.)*
+- *Slide back.* An illegal, cancelled or system-cancelled drop slides back from where it was let
+  go, with `M23.8`'s timing, and at once with the device's animations off. Newer state ends it.
+- *Prompts and online drops.* A legal drop is remembered with the board it was dropped on. While
+  that board is still shown and `promptOpen` (a promotion or draw-claim prompt) or
+  `awaitingServer` (`OnlineGameState.Ready.submitting`) holds, the piece is drawn on its new
+  square, faded for the server, hiding its old square and whatever it would take (en passant
+  included). Once settled, a drop that was not made (Cancel, a refusal, a lost answer) slides back
+  if its old square still holds it; an accepted one does not slide again (`M23.8`'s dropped-piece
+  rule). This is drawing only: the game, its version, the controls, the captured rows and what a
+  screen reader hears are the server's until it answers, and a lost answer keeps
+  `GameSync.CommandOutcomeUnknown` and resends nothing.
+- *The Back gesture.* `backGestureSquares` picks the squares on the files drawn at the left and
+  right that hold a piece that may be dragged, nearest that piece's own player first, as many as
+  fit in 200 dp a side; each is excluded with `systemGestureExclusion`. A board that takes no
+  input excludes nothing.
+- The drop rules in `BoardInteraction` and `OnlineGame` are unchanged.
+
+**Existing test updated.** `PieceDragUiTest.aCancelledDragOrOneLetGoWhereItStartedChangesNothing`
+held a piece still past the long press and let it go where it started, expecting no selection.
+Under `D113` holding still picks nothing up and a press let go without moving is a tap, which
+selects, so its second half now moves away and comes back before letting go; it still expects
+nothing to change.
+
+**Verification.**
+
+- JVM: `BackGestureSquaresTest` (5: only edge squares with a movable piece, none when nothing can
+  move, the 200 dp limit keeping the player's back rank first, each side counted from its own
+  player on a face-to-face board, the edge files following the orientation). The app's unit tests
+  ran 956, 0 failures.
+- Device, Fire HD 8: the whole instrumented suite ran 147 tests, 0 failures, 3 skipped by their
+  own guards. `PieceDragUiTest` (16, 9 new): pickup with no hold and the held piece shown; a press
+  moving less than the slop and held past the long press still a tap; a short window still
+  picking up by a long press, and its swipe still scrolling; an illegal drop sliding back and
+  changing nothing; a promotion prompt keeping the piece on its new square and Cancel sliding it
+  back; White's held piece above the finger and Black's below; an online drop waiting faded with
+  the game unchanged, then accepted without sliding back; refused and lost, each sliding back;
+  newer server state ending the wait. Two runs first lost every test to the Fire's lock screen
+  ("No compose hierarchies found"), not to the code; with it dismissed and the screen kept on,
+  they passed.
+- `.\gradlew.bat build`: green, with `TEST_DATABASE_URL` cleared for the run as before.
+- APK: 11,669,153 bytes, +11,384 over `M23.8`.
+- Physical, Pixel 7, beta-key build `0.1.20-m23.20-test` (versionCode 34), pass-and-play, with
+  gesture navigation: the excluded region read back from the window manager was exactly a1, a2,
+  h1 and h2 (White to move), and a7, a8, h7 and h8 after White's move. An inward swipe from the
+  empty a3 square at the screen edge went Back, so the gesture was live; the a2 pawn dragged inward
+  from the left edge to a4 played 1. a4, and the h7 pawn dragged inward from the right edge to h5
+  played 1... h5, each without leaving the game.
+- *Device settings,* each recorded first and read back afterwards. Pixel 7: navigation mode 0
+  (3-button, the `threebutton` overlay) switched to gesture navigation for the check and back
+  to 0 with `threebutton` enabled; stay awake 0, on for the check and back to 0. Fire HD 8: stay
+  awake 0, on for the runs and back to 0; its swipe lock screen was dismissed (it has no code).
+
+**Pending owner review, not claimed as passed:** how dragging feels.
+
+- CI: the commit `c281b93`, run 50421700615, green.
+
+### Handover — 2026-12-18
+
+Every task in `M23`'s current order is DONE with green CI. As `D113` asks, the owner has:
+
+- **Builds.** `0.1.21-m23-review` (versionCode 35, beta key, beta server), built from
+  `c281b93`, installed on the Pixel 7 (updated in place, still `test1234`) and on the Fire HD 8
+  (a fresh install, signed in as `test2345`). The same APK serves both (minSdk 22). Tester
+  APKs still wait until the code is merged into `main` (`D109`, amended 2026-12-17).
+- **One checklist of everything in `M23` pending owner review:**
+  1. *Themes (`M23.6`).* The four stage-(b) presets (Neon Hologram, Stained Glass, Illuminated
+     Manuscript, Clockwork Kingdom), which no stop asked the owner about, and against the
+     mockup: the large olive branch kept to small laurel at the column feet, and plain or
+     gold-edged buttons without engraved gold borders.
+  2. *Sound and haptics (`M23.7`).* Hearing each of the seven sounds and feeling each haptic
+     pattern.
+  3. *Animations (`M23.8`).* How each looks: a move, a capture, castling, en passant,
+     promotion, the check pulse, the game-end glow, Undo, takeback and Redo. Interrupting
+     one by a tap, a drag, Undo and an opponent's move. On the Fire HD 8 every theme slides at
+     about 30 frames a second.
+  4. *Dragging (`M23.20`, `M23.21`).* How it feels: picking up with no hold, the held piece's size
+     and lift, the target outline under the piece's drawn centre (`M23.21`), sliding back, the
+     faded online drop, and the long press kept in
+     short windows such as split screen.
+  5. *A decision, not a check (`M23.19`).* Whether to schedule the proposed fix for a backup
+     made before `M23.19` restoring the sign-in session (a no-backup marker), described in its
+     completion note.
+- **What follows.** `M23` stays Active until the owner closes it (`D103`). The `M20`–`M23`
+  independent evaluation runs once, after the owner brings `codex-autopilot` up to date by
+  hand and before `M23` is closed; `docs/INDEPENDENT-EVALUATION.md` and
+  `docs/CODEX_EVALUATION_STATE.md` are updated for it first.
+
 ---
 
 ## M23.21 — Drop target follows the held piece
 
-**Status:** TODO
+**Status:** DONE
 
 **Depends on:** `M23.20`.
 
@@ -2922,7 +3026,58 @@ three-quarters of a square from the piece.
 ### Completion and handover
 
 No owner-approval stop: the owner's ruling is recorded in `D115`. `M23.21` is DONE when its
-automated and device checks pass. Its feel, and the Fire HD 8, are listed for owner review.
+automated and device checks pass. Its feel, and the Fire HD 8, are listed for owner review
+below.
+
+### Completion Note — 2026-12-18
+
+`M23.21` is DONE (`D115`).
+
+**Built.** In `ChessBoard.kt`. The pickup, the held piece's size and popup, and the lift are
+unchanged. The held piece is now drawn by `HeldPiece` at `heldPieceCentre(finger)`; the
+pointer handler takes its target and its drop from `landingSquare(finger, origin)`, which is
+the square under that centre, `null` off the board, and `null` when the finger is still over
+the origin. `squareAt` is the one square lookup. The slide back starts at the held piece's
+drawn centre, so it does not jump on release. `DropTargetKey` is a semantic key, for tests
+only, set on the outlined square, as `EdgeLabelsKey` already is.
+
+**Changed assertions.** No expected value was changed. In `PieceDragUiTest`, the finger now
+aims at `fingerAimedAt(to, upsideDown)` so the drawn centre lands on the destination:
+`dragOnBoard` (which gained an `upsideDown` argument), `quickDrag` and
+`aPieceIsPickedUpAsSoonAsTheFingerMovesWithNoHold`. The Black drops in
+`aLegalDropPlaysTheMoveForEitherPlayerOfAFaceToFaceGame`,
+`anIllegalDropReturnsThePieceAndChangesNothing` and
+`aShortScreenStillPicksAPieceUpByALongPress` pass `upsideDown = true`, since Black's pieces
+are upside down on a face-to-face board (`D087`). Without the aim change those tests would
+have dropped one square short.
+
+**New tests.** `DropLandingTest` (JVM, 6): the upright and upside-down centres, a drop
+landing under the piece and not the finger, an upside-down drop landing below the finger, a
+centre off the board, and the let-go over the origin. `PieceDragUiTest`:
+`aDropLandsOnTheSquareUnderThePieceNotUnderTheFinger`,
+`anUpsideDownPieceDropsOnTheSquareBelowTheFinger` and
+`aPieceLiftedOffTheBoardHasNoTargetAndSlidesBack`. An illegal drop onto a non-legal centre
+square is covered by the existing `anIllegalDropReturnsThePieceAndChangesNothing`.
+
+**Verification.**
+
+- `./gradlew :server:test --rerun-tasks` with `TEST_DATABASE_URL` on the project's PostgreSQL 18
+  (`docker compose up -d`, port 55432): 754 tests, 0 failures, 0 skipped. The database tests
+  ran, not no-op'd.
+- `./gradlew build --continue`: BUILD SUCCESSFUL. Its own run was cached (7 s) after the
+  `--rerun-tasks` server run above. The counts are: chess-app unit tests 962, 0 failures
+  (including `DropLandingTest` 6 and `BackGestureSquaresTest` 5); chess-core 448; chess-ai 20.
+  `ktlintCheck` passes.
+- `git diff --check`: clean.
+- Device, Pixel 7 (Android 17): `PieceDragUiTest`, 19 tests, 0 failures, 0 skipped, including the
+  three new ones. This is the automated check only. The run uninstalls the app afterwards, as
+  `docs/DEVELOPMENT.md` says, and the Pixel 7 has no ChessGame app installed now.
+- Not run on the Fire HD 8 for this task.
+
+**Owner review (pending, not claimed as passed).** How the drop feels on a Pixel 7: a White
+pawn dragged up two squares and down again, with the outline on the square under the pawn's
+centre; a Black piece on a face-to-face board; and a release over the square the piece came
+from, which should change nothing.
 
 ---
 

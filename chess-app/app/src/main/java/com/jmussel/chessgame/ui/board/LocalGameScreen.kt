@@ -119,6 +119,7 @@ fun LocalGameScreen(
                 dragDestinations = { square -> BoardInteraction.dragDestinations(game, square) },
                 onPieceDrop = { from, to -> play(BoardInteraction.onPieceDropped(game, from, to)) },
                 motion = motion,
+                promptOpen = game.pendingPromotion != null || game.declaredMove != null,
             )
         },
         controls = {
