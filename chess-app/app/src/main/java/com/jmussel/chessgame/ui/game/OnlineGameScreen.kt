@@ -235,6 +235,8 @@ private fun Game(
                 dragDestinations = { square -> OnlineGame.dragDestinations(state, square) },
                 onPieceDrop = onPieceDropped,
                 motion = motion,
+                promptOpen = state.pendingPromotion != null,
+                awaitingServer = state.submitting,
             )
         },
         controls = {

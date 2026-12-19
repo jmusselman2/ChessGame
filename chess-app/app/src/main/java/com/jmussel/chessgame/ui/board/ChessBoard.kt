@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
@@ -35,6 +36,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -50,6 +52,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -75,6 +78,8 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
 import com.jmussel.chessgame.core.chess.Board
 import com.jmussel.chessgame.core.chess.Piece
 import com.jmussel.chessgame.core.chess.PieceType
@@ -87,6 +92,7 @@ import com.jmussel.chessgame.ui.theme.ChessStyle
 import com.jmussel.chessgame.ui.theme.LocalChessStyle
 import com.jmussel.chessgame.ui.theme.PieceArt
 import com.jmussel.chessgame.ui.theme.SquarePaint
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlin.math.PI
@@ -122,6 +128,7 @@ private const val LABEL_SCALE = 0.2f
 private const val LABEL_INSET = 0.04f
 private const val SELECTED_OUTLINE_WIDTH = 0.08f
 private const val LAST_MOVE_BORDER = 0.07f
+private const val DROP_TARGET_WIDTH = 0.1f
 
 /**
  * How a piece of each side is coloured, on the board and wherever a piece is shown beside it,
@@ -179,13 +186,19 @@ fun squareTag(square: Square): String = "square-$square"
  * read. The board is one traversal group, visited in drawing order before anything beside it
  * (`M23.3`).
  *
- * A piece may also be dragged (`M22.12`): held for a long press, then moved and dropped.
- * [dragDestinations] says where the piece on a square may go, or `null` where no drag may
- * start, and [onPieceDrop] is told where it was dropped; both belong to [BoardInteraction]
- * or `OnlineGame`, as a tap's meaning does. The long press keeps an ordinary swipe across the
- * board scrolling the screen, the Android convention for dragging inside scrolling content.
- * While a piece is held the board shows it under the finger, its square selected and its
- * destinations marked; none of that reaches the game until it is dropped.
+ * A piece may also be dragged (`M22.12`, `D113`): picked up as soon as the finger moves past the
+ * touch slop, then dropped. Where the board sits in a scrolling area ([LocalBoardInScroll]) a
+ * long press picks it up instead, so an ordinary swipe still scrolls. [dragDestinations] says
+ * where the piece on a square may go, or `null` where no drag may start, and [onPieceDrop] is
+ * told where it was dropped; both belong to [BoardInteraction] or `OnlineGame`, as a tap's
+ * meaning does. While a piece is held it is drawn larger and beyond the finger, towards its own
+ * player's far side, in a popup the board's edge never clips; its square is selected, its
+ * destinations marked and the legal square under the finger outlined. None of that reaches the
+ * game until it is dropped. An illegal or cancelled drop slides back. A legal drop that waits
+ * for a prompt ([promptOpen]) stays on its new square, and one waiting for the server
+ * ([awaitingServer]) stays there faded; once settled, a drop that was not made slides back if
+ * its old square is still right. The edge squares holding pieces that can move are kept from
+ * Android's Back gesture.
  *
  * A [motion] shows a newly occurring change (`M23.8`, `D112`): pieces slide and fade, then the
  * check mark pulses once and a game's end glows. It runs only while [board] is still its
@@ -211,8 +224,14 @@ fun ChessBoard(
     motion: BoardMotion? = null,
     /** Told of any touch on the board, whatever it turns out to be. */
     onTouch: () -> Unit = {},
+    /** A promotion or draw-claim prompt is open (`D041`): a piece just dropped stays on its new square. */
+    promptOpen: Boolean = false,
+    /** A command is on its way to the server: a piece just dropped waits on its new square, faded. */
+    awaitingServer: Boolean = false,
 ) {
     val cellSize = side / Square.FILES
+    val inScroll = LocalBoardInScroll.current
+    val currentInScroll by rememberUpdatedState(inScroll)
     val currentTouch by rememberUpdatedState(onTouch)
     val context = LocalContext.current
     var running by remember { mutableStateOf<BoardMotion?>(null) }
@@ -265,12 +284,53 @@ fun ChessBoard(
     val style = LocalChessStyle.current
     val textures = rememberSquareTextures(style.squares)
     var drag by remember { mutableStateOf<PieceDrag?>(null) }
+    // A legal drop not yet on the board: waiting for a prompt or for the server (`D113`).
+    var held by remember { mutableStateOf<HeldDrop?>(null) }
+    // A piece sliding back to its square after an illegal, cancelled or refused drop.
+    var returning by remember { mutableStateOf<ReturningPiece?>(null) }
+    val back = remember { Animatable(1f) }
     val currentBoard by rememberUpdatedState(board)
     val currentOrientation by rememberUpdatedState(orientation)
     val currentDestinations by rememberUpdatedState(dragDestinations)
     val currentDrop by rememberUpdatedState(onPieceDrop)
     val shownSelection = drag?.from ?: selectedSquare
     val shownDestinations = drag?.destinations ?: legalDestinations
+
+    // A drop waiting on a prompt or the server, while the board is still the one it was dropped on.
+    val waiting = held?.takeIf { it.boardAtDrop == board && (promptOpen || awaitingServer) }
+    LaunchedEffect(held, board, promptOpen, awaitingServer) {
+        val drop = held ?: return@LaunchedEffect
+        if (drop.boardAtDrop == board && (promptOpen || awaitingServer)) return@LaunchedEffect
+        held = null
+        // Settled: a move that was made leaves its square empty. One that was not (a cancelled
+        // prompt, a refusal, a lost answer) slides back if its old square is still right.
+        if (board.pieceAt(drop.from) == drop.piece) {
+            returning = ReturningPiece(drop.piece, drop.from, startCentre = null, startSquare = drop.to)
+        }
+    }
+    LaunchedEffect(returning) {
+        val piece = returning ?: return@LaunchedEffect
+        if (!animationsOn(context)) {
+            returning = null
+            return@LaunchedEffect
+        }
+        back.snapTo(0f)
+        back.animateTo(1f, tween(SLIDE_MILLIS, easing = FastOutSlowInEasing))
+        if (returning === piece) returning = null
+    }
+    // Newer state ends a piece's slide back at once.
+    val shownReturning = returning?.takeIf { board.pieceAt(it.home) == it.piece }
+
+    // The edge squares holding pieces the player can move are kept from the Back gesture,
+    // within Android's 200 dp a side, the squares nearest the player first (`D113`).
+    val keptFromBack =
+        if (onSquareClick == null) {
+            emptySet()
+        } else {
+            remember(board, orientation, dragDestinations, cellSize) {
+                backGestureSquares(board, orientation, cellSize) { dragDestinations(it) != null }
+            }
+        }
 
     // A piece is a picture of a piece, so it is sized with the square rather than with the
     // system font size: `toSp` undoes the font scale, non-linear scaling included.
@@ -304,23 +364,44 @@ fun ChessBoard(
                         val piece = currentBoard.pieceAt(from) ?: return@awaitEachGesture
                         val destinations = currentDestinations(from) ?: return@awaitEachGesture
 
-                        // Lifted, moved away (a scroll, or a swipe) or taken by something else
-                        // before the long press: not a drag. Only a press held still picks it up.
-                        val endedEarly =
-                            withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
-                                do {
-                                    val change = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id }
-                                } while (
-                                    change != null &&
-                                    change.pressed &&
-                                    !change.isConsumed &&
-                                    (change.position - down.position).getDistance() <= viewConfiguration.touchSlop
-                                )
-                            }
-                        if (endedEarly != null) return@awaitEachGesture
+                        var at = down.position
+                        if (currentInScroll) {
+                            // Inside a scrolling layout a swipe scrolls (`M22.12`): only a press held
+                            // still for a long press picks the piece up. Lifted, moved away or taken
+                            // by something else before then, it is not a drag.
+                            val endedEarly =
+                                withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+                                    do {
+                                        val change = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id }
+                                    } while (
+                                        change != null &&
+                                        change.pressed &&
+                                        !change.isConsumed &&
+                                        (change.position - down.position).getDistance() <= viewConfiguration.touchSlop
+                                    )
+                                }
+                            if (endedEarly != null) return@awaitEachGesture
+                        } else {
+                            // Elsewhere the piece is picked up as soon as the finger moves past the
+                            // touch slop, with no hold (`D113`). Lifted first, it was a tap, and
+                            // holding still picks nothing up.
+                            var change: PointerInputChange?
+                            do {
+                                change = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id }
+                            } while (
+                                change != null &&
+                                change.pressed &&
+                                !change.isConsumed &&
+                                (change.position - down.position).getDistance() <= viewConfiguration.touchSlop
+                            )
+                            if (change == null || !change.pressed || change.isConsumed) return@awaitEachGesture
+                            change.consume()
+                            at = change.position
+                        }
 
                         var dropped: Square? = null
-                        drag = PieceDrag(from, piece, destinations, down.position)
+                        var cancelledOrLost = false
+                        drag = PieceDrag(from, piece, destinations, at, squareUnder(at)?.takeIf { it in destinations })
                         try {
                             while (true) {
                                 val event = awaitPointerEvent(PointerEventPass.Initial)
@@ -328,17 +409,30 @@ fun ChessBoard(
                                 // A pointer the system cancels arrives already consumed: no drop.
                                 val cancelled = change.isConsumed
                                 event.changes.forEach { it.consume() }
+                                at = change.position
                                 if (!change.pressed) {
-                                    if (!cancelled) dropped = squareUnder(change.position)
+                                    if (cancelled) cancelledOrLost = true else dropped = squareUnder(change.position)
                                     break
                                 }
-                                drag = drag?.copy(at = change.position)
+                                drag =
+                                    drag?.copy(at = change.position, target = squareUnder(change.position)?.takeIf { it in destinations })
                             }
+                        } catch (interrupted: CancellationException) {
+                            cancelledOrLost = true
+                            throw interrupted
                         } finally {
                             drag = null
+                            // An illegal or cancelled drop slides back from where it was let go and
+                            // changes nothing (`D113`).
+                            val target = dropped?.takeIf { it != from && it in destinations }
+                            if (target == null) {
+                                returning = ReturningPiece(piece, from, startCentre = at, startSquare = null)
+                            }
                         }
+                        if (cancelledOrLost) return@awaitEachGesture
                         dropped?.takeIf { it != from }?.let {
                             lastDrop = from to it
+                            if (it in destinations) held = HeldDrop(from, it, piece, currentBoard)
                             currentDrop(from, it)
                         }
                     }
@@ -368,8 +462,14 @@ fun ChessBoard(
                             labels = labels,
                             feedback = BoardRendering.feedbackFor(square, shownSelection, shownDestinations, lastMove, checkedKing),
                             isUpsideDown = square.piece?.let { BoardRendering.isUpsideDown(it, orientation, faceToFace) } == true,
-                            // The held piece is drawn under the finger instead, and a moving one by the motion.
-                            isLifted = drag?.from == square.square || (sliding != null && square.square in sliding.heldSquares),
+                            // The held piece is drawn under the finger instead, a moving one by the
+                            // motion, a waiting drop on its new square, and one sliding back on its way.
+                            isLifted =
+                                drag?.from == square.square ||
+                                    (sliding != null && square.square in sliding.heldSquares) ||
+                                    (waiting != null && square.square in waiting.hides) ||
+                                    shownReturning?.home == square.square,
+                            isDropTarget = drag?.let { held -> held.target == square.square } == true,
                             pulse = if (starting == null && active?.checkPulse == square.square) ({ pulse.value }) else null,
                             glow = if (starting == null && active != null && square.square in active.glow) ({ glow.value }) else null,
                             focusOrder = rowIndex * Square.FILES + columnIndex,
@@ -377,7 +477,8 @@ fun ChessBoard(
                             modifier =
                                 Modifier
                                     .weight(1f)
-                                    .fillMaxSize(),
+                                    .fillMaxSize()
+                                    .then(if (square.square in keptFromBack) Modifier.systemGestureExclusion() else Modifier),
                         )
                     }
                 }
@@ -388,24 +489,39 @@ fun ChessBoard(
             MotionLayer(shown, progress, cellSize, glyphSize, style.pieces, orientation, faceToFace)
         }
 
+        waiting?.let { drop ->
+            // On its new square, faded while the server decides (`D113`).
+            PlacedPiece(
+                piece = drop.piece,
+                at = { centreOnBoard(drop.to, orientation, (cellSize * Square.FILES).toPx()) },
+                cellSize = cellSize,
+                glyphSize = glyphSize,
+                art = style.pieces,
+                isUpsideDown = BoardRendering.isUpsideDown(drop.piece, orientation, faceToFace),
+                alpha = if (awaitingServer && !promptOpen) WAITING_ALPHA else 1f,
+                tag = HELD_DROP_TAG,
+            )
+        }
+
+        shownReturning?.let { piece ->
+            PlacedPiece(
+                piece = piece.piece,
+                at = {
+                    val boardSide = (cellSize * Square.FILES).toPx()
+                    val start = piece.startCentre ?: centreOnBoard(piece.startSquare!!, orientation, boardSide)
+                    val end = centreOnBoard(piece.home, orientation, boardSide)
+                    start + (end - start) * back.value
+                },
+                cellSize = cellSize,
+                glyphSize = glyphSize,
+                art = style.pieces,
+                isUpsideDown = BoardRendering.isUpsideDown(piece.piece, orientation, faceToFace),
+                tag = RETURNING_PIECE_TAG,
+            )
+        }
+
         drag?.let { held ->
-            Box(
-                modifier =
-                    Modifier
-                        .offset {
-                            val half = (cellSize / 2).roundToPx()
-                            IntOffset(held.at.x.roundToInt() - half, held.at.y.roundToInt() - half)
-                        }.size(cellSize),
-                contentAlignment = Alignment.Center,
-            ) {
-                PieceArtwork(
-                    piece = held.piece,
-                    art = style.pieces,
-                    glyphSize = glyphSize,
-                    cellSize = cellSize,
-                    isUpsideDown = BoardRendering.isUpsideDown(held.piece, orientation, faceToFace),
-                )
-            }
+            HeldPiece(held, cellSize, glyphSize, style.pieces, BoardRendering.isUpsideDown(held.piece, orientation, faceToFace))
         }
     }
 }
@@ -416,7 +532,154 @@ private data class PieceDrag(
     val piece: Piece,
     val destinations: Set<Square>,
     val at: Offset,
+    /** The legal square under the finger, which a drop would land on, if any. */
+    val target: Square? = null,
 )
+
+/** A legal drop not yet on the board, and the board it was dropped on. */
+private data class HeldDrop(
+    val from: Square,
+    val to: Square,
+    val piece: Piece,
+    val boardAtDrop: Board,
+) {
+    /** The squares whose own pieces it hides: where it came from, and what it would take. */
+    val hides: Set<Square>
+        get() = setOfNotNull(from, to, passedPawn())
+
+    /** The pawn an en passant capture would take, which is not on [to]. */
+    private fun passedPawn(): Square? {
+        if (piece.type != PieceType.PAWN || from.file == to.file || boardAtDrop.pieceAt(to) != null) return null
+        return Square.of(to.file, from.rank)
+    }
+}
+
+/** A piece sliding back to [home], from a point on the board or from a square's centre. */
+private class ReturningPiece(
+    val piece: Piece,
+    val home: Square,
+    val startCentre: Offset?,
+    val startSquare: Square?,
+)
+
+/** The test tags on a drop waiting on its new square, a piece sliding back, and a held piece. */
+const val HELD_DROP_TAG = "heldDrop"
+const val RETURNING_PIECE_TAG = "returningPiece"
+const val HELD_PIECE_TAG = "heldPiece"
+
+/** How opaque a drop waiting for the server is drawn. */
+private const val WAITING_ALPHA = 0.5f
+
+/** How much larger than a square a held piece is drawn, and how far above the finger it rises. */
+private const val HELD_SCALE = 1.5f
+private const val HELD_LIFT = 0.75f
+
+/** Android's limit on the Back gesture area an app may reserve on each side. */
+private val BACK_GESTURE_LIMIT = 200.dp
+
+/**
+ * Tells a board whether it sits inside a scrolling area, where a long press stays the way to
+ * pick a piece up so that a swipe still scrolls (`D113`). [GameLayout] provides it.
+ */
+val LocalBoardInScroll = staticCompositionLocalOf { false }
+
+/**
+ * The edge squares to keep from Android's Back gesture: on the left and right files as drawn,
+ * those holding a piece that [canMove], nearest that piece's own player first, as many as fit in
+ * [BACK_GESTURE_LIMIT] a side.
+ */
+internal fun backGestureSquares(
+    board: Board,
+    orientation: Side,
+    cellSize: Dp,
+    canMove: (Square) -> Boolean,
+): Set<Square> {
+    val fit = (BACK_GESTURE_LIMIT.value / cellSize.value).toInt()
+    val rows = BoardRendering.rows(board, orientation)
+    return listOf(0, Square.FILES - 1)
+        .flatMap { column ->
+            rows
+                .mapIndexedNotNull { rowIndex, row ->
+                    val square = row[column]
+                    val piece = square.piece ?: return@mapIndexedNotNull null
+                    if (!canMove(square.square)) return@mapIndexedNotNull null
+                    // Rows from the piece's own player: the bottom for the side drawn there.
+                    val fromPlayer = if (piece.side == orientation) Square.RANKS - 1 - rowIndex else rowIndex
+                    square.square to fromPlayer
+                }.sortedBy { it.second }
+                .take(fit)
+                .map { it.first }
+        }.toSet()
+}
+
+/** A piece drawn centred on a point of the board, given in pixels and read only as it lays out. */
+@Composable
+private fun PlacedPiece(
+    piece: Piece,
+    at: androidx.compose.ui.unit.Density.() -> Offset,
+    cellSize: Dp,
+    glyphSize: TextUnit,
+    art: PieceArt,
+    isUpsideDown: Boolean,
+    tag: String,
+    alpha: Float = 1f,
+) {
+    Box(
+        modifier =
+            Modifier
+                .offset {
+                    val centre = at()
+                    val half = (cellSize / 2).toPx()
+                    IntOffset((centre.x - half).roundToInt(), (centre.y - half).roundToInt())
+                }.size(cellSize)
+                .graphicsLayer { this.alpha = alpha }
+                .clearAndSetSemantics { this[SemanticsProperties.TestTag] = tag },
+        contentAlignment = Alignment.Center,
+    ) {
+        PieceArtwork(piece = piece, art = art, glyphSize = glyphSize, cellSize = cellSize, isUpsideDown = isUpsideDown)
+    }
+}
+
+/**
+ * The piece under the finger: larger than a square and a little beyond the finger, towards its
+ * own player's far side, so the finger never hides it (`D113`). It is drawn in a popup, so it is
+ * never clipped by the board's edge or covered by anything beside the board.
+ */
+@Composable
+private fun HeldPiece(
+    held: PieceDrag,
+    cellSize: Dp,
+    glyphSize: TextUnit,
+    art: PieceArt,
+    isUpsideDown: Boolean,
+) {
+    val density = LocalDensity.current
+    val size = cellSize * HELD_SCALE
+    val offset =
+        with(density) {
+            val half = size.toPx() / 2
+            val lift = (cellSize * HELD_LIFT).toPx() * (if (isUpsideDown) 1 else -1)
+            IntOffset((held.at.x - half).roundToInt(), (held.at.y + lift - half).roundToInt())
+        }
+    Popup(
+        alignment = Alignment.TopStart,
+        offset = offset,
+        properties = PopupProperties(focusable = false, clippingEnabled = false),
+    ) {
+        Box(
+            modifier = Modifier.size(size).clearAndSetSemantics { this[SemanticsProperties.TestTag] = HELD_PIECE_TAG },
+            contentAlignment = Alignment.Center,
+        ) {
+            PieceArtwork(
+                piece = held.piece,
+                art = art,
+                glyphSize = glyphSize * HELD_SCALE,
+                cellSize = size,
+                isUpsideDown = isUpsideDown,
+            )
+        }
+    }
+}
 
 @Composable
 private fun SquareCell(
@@ -434,6 +697,8 @@ private fun SquareCell(
     focusOrder: Int,
     onClick: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    /** The legal square a held piece would drop on, outlined while it is held (`D113`). */
+    isDropTarget: Boolean = false,
     /** How far through its one pulse the check mark is, read as it draws; `null` when it is not pulsing. */
     pulse: (() -> Float)? = null,
     /** How far through its one glow a game-end king's square is, read as it draws; `null` when it is not glowing. */
@@ -462,6 +727,7 @@ private fun SquareCell(
                     feedback.highlights.forEach { highlight(it, style.marks) }
                     pulse?.invoke()?.takeIf { it > 0f }?.let { checkPulse(it, style.marks.check) }
                     glow?.invoke()?.takeIf { it > 0f }?.let { endGlow(it, style.marks.endGlow) }
+                    if (isDropTarget) insetBorder(style.marks.selectedOutline, size.minDimension * DROP_TARGET_WIDTH)
                 },
         contentAlignment = Alignment.Center,
     ) {
@@ -876,6 +1142,17 @@ private fun MotionLayer(
             pieceAt(slide.piece, drawnAt(slide.from, orientation), drawnAt(slide.to, orientation)) { 1f }
         }
     }
+}
+
+/** The centre of [square] on a board [boardSide] pixels wide, with [orientation] at the bottom. */
+private fun centreOnBoard(
+    square: Square,
+    orientation: Side,
+    boardSide: Float,
+): Offset {
+    val (row, column) = drawnAt(square, orientation)
+    val cell = boardSide / Square.FILES
+    return Offset((column + 0.5f) * cell, (row + 0.5f) * cell)
 }
 
 /** Where [square] is drawn, as (row, column) from the top left, with [orientation] at the bottom. */

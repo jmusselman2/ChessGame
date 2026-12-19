@@ -217,7 +217,7 @@ amended and corrected 2026-12-17, `D112`, which superseded `D111`, `D113` and
 | `M23.17` | Turn lines name the side as a word        | `D041`                        | —      | `DONE`    |
 | `M23.18` | Database health probe and scheduled check | None                          | —      | `DONE`    |
 | `M23.19` | Keep the sign-in session out of backup    | None                          | —      | `DONE`    |
-| `M23.20` | Immediate piece dragging                  | `M23.8`                       | —      | `TODO`    |
+| `M23.20` | Immediate piece dragging                  | `M23.8`                       | —      | `DONE`    |
 
 ---
 
@@ -2760,6 +2760,7 @@ domain, beside the local-game database and the settings store, which stay exclud
   Backup, cloud backup and device transfer, so renaming the store fails a test.
   `LocalGameBackupRulesTest` (3) and `SettingsBackupRulesTest` (4) still pass.
 - `.\gradlew.bat build`: green, with `TEST_DATABASE_URL` cleared for the run as before.
+- CI: the commit `80779a7`, run 50413393976, green.
 - Physical, Pixel 7: signed in as `test1234` on `0.1.18-m23.8-test` (versionCode 32), then updated
   in place to `0.1.19-m23.19-test` (versionCode 33): still signed in as `test1234`. The rules change
   what is backed up, not what is on the device. No device setting was changed.
@@ -2789,7 +2790,7 @@ one-time move for existing installations.
 
 ## M23.20 — Immediate piece dragging
 
-**Status:** TODO
+**Status:** DONE
 
 **Depends on:** `M23.8`. Start only after `M23.8` is DONE and its required CI is green.
 It is the last task in `M23`'s order.
@@ -2878,3 +2879,72 @@ passed.
 `M23.20` counts towards "every `M23` task" for the tester-APK rule and the `M20`–`M23`
 evaluation. When it is DONE, give the owner a Pixel 7 build, a Fire HD 8 build, and one
 checklist of everything in `M23` that is pending owner review (`D113`).
+
+### Completion Note — 2026-12-18
+
+`M23.20` is DONE (`D113`), and with it every task in `M23`'s current order.
+
+**Built.** All in `ChessBoard`, with the three game screens passing two flags.
+
+- *Pickup.* A piece is picked up as soon as the finger moves past the touch slop, with no
+  hold; a press let go first is a tap, and holding still picks nothing up. `GameLayout`
+  provides `LocalBoardInScroll` in its scrolling arrangement only (`spec.scrolls`, the short
+  windows), where the long press stays so that a swipe still scrolls. A swipe that does not
+  start on a piece the player may move is unchanged everywhere.
+- *The held piece.* Drawn 1.5 times a square and three quarters of a square beyond the finger,
+  towards its own player's far side, so an upside-down piece (`D087`) rises downwards. It is in
+  a popup, so the board's edge never clips it and nothing beside the board covers it. The legal
+  square under the finger is the target, outlined in the theme's selection colour.
+- *Slide back.* An illegal, cancelled or system-cancelled drop slides back from where it was let
+  go, with `M23.8`'s timing, and at once with the device's animations off. Newer state ends it.
+- *Prompts and online drops.* A legal drop is remembered with the board it was dropped on. While
+  that board is still shown and `promptOpen` (a promotion or draw-claim prompt) or
+  `awaitingServer` (`OnlineGameState.Ready.submitting`) holds, the piece is drawn on its new
+  square, faded for the server, hiding its old square and whatever it would take (en passant
+  included). Once settled, a drop that was not made (Cancel, a refusal, a lost answer) slides back
+  if its old square still holds it; an accepted one does not slide again (`M23.8`'s dropped-piece
+  rule). This is drawing only: the game, its version, the controls, the captured rows and what a
+  screen reader hears are the server's until it answers, and a lost answer keeps
+  `GameSync.CommandOutcomeUnknown` and resends nothing.
+- *The Back gesture.* `backGestureSquares` picks the squares on the files drawn at the left and
+  right that hold a piece that may be dragged, nearest that piece's own player first, as many as
+  fit in 200 dp a side; each is excluded with `systemGestureExclusion`. A board that takes no
+  input excludes nothing.
+- The drop rules in `BoardInteraction` and `OnlineGame` are unchanged.
+
+**Existing test updated.** `PieceDragUiTest.aCancelledDragOrOneLetGoWhereItStartedChangesNothing`
+held a piece still past the long press and let it go where it started, expecting no selection.
+Under `D113` holding still picks nothing up and a press let go without moving is a tap, which
+selects, so its second half now moves away and comes back before letting go; it still expects
+nothing to change.
+
+**Verification.**
+
+- JVM: `BackGestureSquaresTest` (5: only edge squares with a movable piece, none when nothing can
+  move, the 200 dp limit keeping the player's back rank first, each side counted from its own
+  player on a face-to-face board, the edge files following the orientation). The app's unit tests
+  ran 956, 0 failures.
+- Device, Fire HD 8: the whole instrumented suite ran 147 tests, 0 failures, 3 skipped by their
+  own guards. `PieceDragUiTest` (16, 9 new): pickup with no hold and the held piece shown; a press
+  moving less than the slop and held past the long press still a tap; a short window still
+  picking up by a long press, and its swipe still scrolling; an illegal drop sliding back and
+  changing nothing; a promotion prompt keeping the piece on its new square and Cancel sliding it
+  back; White's held piece above the finger and Black's below; an online drop waiting faded with
+  the game unchanged, then accepted without sliding back; refused and lost, each sliding back;
+  newer server state ending the wait. Two runs first lost every test to the Fire's lock screen
+  ("No compose hierarchies found"), not to the code; with it dismissed and the screen kept on,
+  they passed.
+- `.\gradlew.bat build`: green, with `TEST_DATABASE_URL` cleared for the run as before.
+- APK: 11,669,153 bytes, +11,384 over `M23.8`.
+- Physical, Pixel 7, beta-key build `0.1.20-m23.20-test` (versionCode 34), pass-and-play, with
+  gesture navigation: the excluded region read back from the window manager was exactly a1, a2,
+  h1 and h2 (White to move), and a7, a8, h7 and h8 after White's move. An inward swipe from the
+  empty a3 square at the screen edge went Back, so the gesture was live; the a2 pawn dragged inward
+  from the left edge to a4 played 1. a4, and the h7 pawn dragged inward from the right edge to h5
+  played 1... h5, each without leaving the game.
+- *Device settings,* each recorded first and read back afterwards. Pixel 7: navigation mode 0
+  (3-button, the `threebutton` overlay) switched to gesture navigation for the check and back
+  to 0 with `threebutton` enabled; stay awake 0, on for the check and back to 0. Fire HD 8: stay
+  awake 0, on for the runs and back to 0; its swipe lock screen was dismissed (it has no code).
+
+**Pending owner review, not claimed as passed:** how dragging feels.

@@ -123,11 +123,16 @@ Endpoints: `/health`, `/me`, `/username`, `/users`, `/friends`, `/profiles/{user
   occupant ("e4, White pawn"), with its marks as its state description and its glyph kept
   out of the semantics tree; the board is one traversal group visited in drawing order, and
   a board that takes no input passes no `onSquareClick`, so its squares offer no tap
-  (`D110`, `M23.3`). A piece may be dragged after a long press
-  (`M22.12`): `ChessBoard` only reports where it was dropped, and
-  `BoardInteraction.onPieceDropped` or `OnlineGame.onPieceDropped` treats a legal drop as
-  the two taps it stands for and any other as nothing. The long press is what keeps a
-  swipe across the board scrolling a short screen. Every live game screen passes
+  (`D110`, `M23.3`). A piece is dragged as soon as the finger moves
+  (`M22.12`, `D113`, `M23.20`); only where `GameLayout` puts the board in a scrolling area
+  (`LocalBoardInScroll`) does a long press stay, so a swipe there still scrolls. `ChessBoard`
+  only reports where it was dropped, and `BoardInteraction.onPieceDropped` or
+  `OnlineGame.onPieceDropped` treats a legal drop as the two taps it stands for and any other
+  as nothing. The held piece is drawn larger, beyond the finger, in an unclipped popup; an
+  illegal or cancelled drop slides back; a drop waiting for a prompt (`promptOpen`) or the
+  server (`awaitingServer`, faded) is drawn on its new square without touching the game; and
+  the edge squares with movable pieces are kept from the Back gesture
+  (`backGestureSquares`). Every live game screen passes
   `GameLayout` two captured-piece rows (`CapturedPieces`, `CapturedPiecesRow`, `D104`,
   `M23.1`): the pieces each side captured and the leader's `+N`, from
   `ChessRules.capturedPiece` and `ChessRules.materialBalance` locally and from the
