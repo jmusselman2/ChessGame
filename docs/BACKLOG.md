@@ -2948,3 +2948,35 @@ nothing to change.
   awake 0, on for the runs and back to 0; its swipe lock screen was dismissed (it has no code).
 
 **Pending owner review, not claimed as passed:** how dragging feels.
+
+- CI: the commit `c281b93`, run 50421700615, green.
+
+### Handover — 2026-12-18
+
+Every task in `M23`'s current order is DONE with green CI. As `D113` asks, the owner has:
+
+- **Builds.** `0.1.21-m23-review` (versionCode 35, beta key, beta server), built from
+  `c281b93`, installed on the Pixel 7 (updated in place, still `test1234`) and on the Fire HD 8
+  (a fresh install, signed in as `test2345`). The same APK serves both (minSdk 22). Tester
+  APKs still wait until the code is merged into `main` (`D109`, amended 2026-12-17).
+- **One checklist of everything in `M23` pending owner review:**
+  1. *Themes (`M23.6`).* The four stage-(b) presets (Neon Hologram, Stained Glass, Illuminated
+     Manuscript, Clockwork Kingdom), which no stop asked the owner about, and against the
+     mockup: the large olive branch kept to small laurel at the column feet, and plain or
+     gold-edged buttons without engraved gold borders.
+  2. *Sound and haptics (`M23.7`).* Hearing each of the seven sounds and feeling each haptic
+     pattern.
+  3. *Animations (`M23.8`).* How each looks: a move, a capture, castling, en passant,
+     promotion, the check pulse, the game-end glow, Undo, takeback and Redo. Interrupting
+     one by a tap, a drag, Undo and an opponent's move. On the Fire HD 8 every theme slides at
+     about 30 frames a second.
+  4. *Dragging (`M23.20`).* How it feels: picking up with no hold, the held piece's size and
+     lift, the target outline, sliding back, the faded online drop, and the long press kept in
+     short windows such as split screen.
+  5. *A decision, not a check (`M23.19`).* Whether to schedule the proposed fix for a backup
+     made before `M23.19` restoring the sign-in session (a no-backup marker), described in its
+     completion note.
+- **What follows.** `M23` stays Active until the owner closes it (`D103`). The `M20`–`M23`
+  independent evaluation runs once, after the owner brings `codex-autopilot` up to date by
+  hand and before `M23` is closed; `docs/INDEPENDENT-EVALUATION.md` and
+  `docs/CODEX_EVALUATION_STATE.md` are updated for it first.
