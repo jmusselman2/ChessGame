@@ -219,7 +219,7 @@ amended and corrected 2026-12-17, `D112`, which superseded `D111`, `D113` and
 | `M23.19` | Keep the sign-in session out of backup    | None                          | —      | `DONE`    |
 | `M23.20` | Immediate piece dragging                  | `M23.8`                       | —      | `DONE`    |
 | `M23.21` | Drop target follows the held piece        | `M23.20`                      | —      | `DONE`    |
-| `M23.22` | Theme preview in Settings                 | `M23.6`                       | —      | `DONE`    |
+| `M23.22` | Theme preview in Settings                 | `M23.6`                       | —      | `TODO`    |
 
 ---
 
@@ -3083,7 +3083,7 @@ from, which should change nothing.
 
 ## M23.22 — Theme preview in Settings
 
-**Status:** DONE
+**Status:** TODO
 
 **Depends on:** `M23.6`. It follows `M23.21` in `M23`'s order.
 
@@ -3094,11 +3094,17 @@ The design, with its measurements and the mockups' link, is
 (`D062`), and these criteria and `D116` win over it. Effort: Medium; Compose and the
 sample position in `chess-app`, with no server work.
 
+**Reopened 2026-12-19** by the project owner after the preview and options were built:
+"I want to make marble & basalt the default." The task now includes that. What was built
+stays as it is (see *First completion note* below); only *The default theme* and the
+documents it names are outstanding.
+
 ### Objective
 
 Show a sample game in the chosen theme in Settings, pinned above or beside the theme
 options, and make the options compact enough that all six fit beside it in both
-orientations. Choosing a theme stays one tap, applied at once, with no Apply button.
+orientations. Choosing a theme stays one tap, applied at once, with no Apply button. Make
+Marble & Basalt the default theme.
 
 ### Acceptance Criteria
 
@@ -3154,6 +3160,26 @@ orientations. Choosing a theme stays one tap, applied at once, with no Apply but
   tint; the others a 1 dp `outlineVariant` outline. Each option stays selectable with
   `Role.RadioButton`, named by its title alone, in a selectable group.
 
+#### The default theme
+
+- `ThemePreset.DEFAULT` is `MARBLE_BASALT`. An installation with no saved choice uses it,
+  whether new or existing: an existing player who never picked a theme changes to it on
+  update. A saved choice, Classic included, is kept.
+- Until the saved theme is read, and when the read fails, stalls past the splash limit or
+  finds a value this build does not know, the app shows Marble & Basalt (replacing Classic in
+  `D108`'s 2026-12-17 amendment, rule 7). A slow or failed read still writes nothing.
+- Classic itself does not change and stays the first option; `D108`'s order is unchanged.
+- Nothing still draws Classic only because a parameter defaults to it in place of the
+  app's theme.
+- Tests that relied on Classic being the default are updated, and each is named in the
+  completion note. They cover a missing, a failed, a stalled and a saved-Classic read.
+- Device: on the Pixel 7 and the Fire HD 8, a fresh install opens in Marble & Basalt,
+  including the first frame after the splash, and a saved Classic choice survives a
+  restart.
+- `D116` gains a point amending `D108` (the default, and rule 7's fallback), with a note on
+  `D108`'s header. `docs/PRODUCT.md`, the code comments that call Classic the fallback or
+  default, and `AGENTS.md` where it says so, are updated.
+
 #### Tests
 
 - JVM: the sample position (the moves legal, both sides' six piece types, captures by both
@@ -3198,9 +3224,9 @@ not claimed as passed.
 `M23.22` counts towards "every `M23` task" for the tester-APK rule and the `M20`–`M23`
 evaluation (`D116`).
 
-### Completion Note — 2026-12-19
+### First completion note — 2026-12-19 (preview and options; reopened the same day)
 
-`M23.22` is DONE (`D116`).
+`M23.22` was marked DONE (`D116`) with the work below, before the default theme was added.
 
 **Built.** In `chess-app`'s `ui/settings/`: `ThemePreviewSample` (the twelve moves replayed
 through `ChessRules`, with its marks and captured rows), `SettingsLayout.forWindow` (the
