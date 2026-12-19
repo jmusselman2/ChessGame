@@ -193,7 +193,8 @@ fun squareTag(square: Square): String = "square-$square"
  * told where it was dropped; both belong to [BoardInteraction] or `OnlineGame`, as a tap's
  * meaning does. While a piece is held it is drawn larger and beyond the finger, towards its own
  * player's far side, in a popup the board's edge never clips; its square is selected, its
- * destinations marked and the legal square under the finger outlined. None of that reaches the
+ * destinations marked and the legal square under its drawn centre outlined. A drop lands on the
+ * square under that centre, not under the finger (`D115`). None of that reaches the
  * game until it is dropped. An illegal or cancelled drop slides back. A legal drop that waits
  * for a prompt ([promptOpen]) stays on its new square, and one waiting for the server
  * ([awaitingServer]) stays there faded; once settled, a drop that was not made slides back if
@@ -291,6 +292,7 @@ fun ChessBoard(
     val back = remember { Animatable(1f) }
     val currentBoard by rememberUpdatedState(board)
     val currentOrientation by rememberUpdatedState(orientation)
+    val currentFaceToFace by rememberUpdatedState(faceToFace)
     val currentDestinations by rememberUpdatedState(dragDestinations)
     val currentDrop by rememberUpdatedState(onPieceDrop)
     val shownSelection = drag?.from ?: selectedSquare
@@ -348,10 +350,7 @@ fun ChessBoard(
                 // All 64 squares are visited before the controls, captured rows and move list.
                 .semantics { isTraversalGroup = true }
                 .pointerInput(Unit) {
-                    fun squareUnder(at: Offset): Square? {
-                        val cell = size.width.toFloat() / Square.FILES
-                        return BoardRendering.squareDrawnAt(floor(at.y / cell).toInt(), floor(at.x / cell).toInt(), currentOrientation)
-                    }
+                    fun cellPx(): Float = size.width.toFloat() / Square.FILES
 
                     awaitEachGesture {
                         // Watched before the squares see it, so a drag once started can be kept
@@ -360,9 +359,13 @@ fun ChessBoard(
                         // Any touch ends a motion at once and still does its own job (`D112`).
                         running = null
                         currentTouch()
-                        val from = squareUnder(down.position) ?: return@awaitEachGesture
+                        val from = squareAt(down.position, cellPx(), currentOrientation) ?: return@awaitEachGesture
                         val piece = currentBoard.pieceAt(from) ?: return@awaitEachGesture
                         val destinations = currentDestinations(from) ?: return@awaitEachGesture
+                        val upsideDown = BoardRendering.isUpsideDown(piece, currentOrientation, currentFaceToFace)
+
+                        // Where a release lands: the square under the held piece's drawn centre, not the finger (`D115`).
+                        fun landingAt(finger: Offset): Square? = landingSquare(finger, from, cellPx(), currentOrientation, upsideDown)
 
                         var at = down.position
                         if (currentInScroll) {
@@ -401,7 +404,7 @@ fun ChessBoard(
 
                         var dropped: Square? = null
                         var cancelledOrLost = false
-                        drag = PieceDrag(from, piece, destinations, at, squareUnder(at)?.takeIf { it in destinations })
+                        drag = PieceDrag(from, piece, destinations, at, landingAt(at)?.takeIf { it in destinations })
                         try {
                             while (true) {
                                 val event = awaitPointerEvent(PointerEventPass.Initial)
@@ -411,22 +414,23 @@ fun ChessBoard(
                                 event.changes.forEach { it.consume() }
                                 at = change.position
                                 if (!change.pressed) {
-                                    if (cancelled) cancelledOrLost = true else dropped = squareUnder(change.position)
+                                    if (cancelled) cancelledOrLost = true else dropped = landingAt(change.position)
                                     break
                                 }
                                 drag =
-                                    drag?.copy(at = change.position, target = squareUnder(change.position)?.takeIf { it in destinations })
+                                    drag?.copy(at = change.position, target = landingAt(change.position)?.takeIf { it in destinations })
                             }
                         } catch (interrupted: CancellationException) {
                             cancelledOrLost = true
                             throw interrupted
                         } finally {
                             drag = null
-                            // An illegal or cancelled drop slides back from where it was let go and
-                            // changes nothing (`D113`).
+                            // An illegal or cancelled drop slides back from where the held piece was let go,
+                            // and changes nothing (`D113`).
                             val target = dropped?.takeIf { it != from && it in destinations }
                             if (target == null) {
-                                returning = ReturningPiece(piece, from, startCentre = at, startSquare = null)
+                                returning =
+                                    ReturningPiece(piece, from, startCentre = heldPieceCentre(at, cellPx(), upsideDown), startSquare = null)
                             }
                         }
                         if (cancelledOrLost) return@awaitEachGesture
@@ -532,7 +536,7 @@ private data class PieceDrag(
     val piece: Piece,
     val destinations: Set<Square>,
     val at: Offset,
-    /** The legal square under the finger, which a drop would land on, if any. */
+    /** The legal square under the held piece's drawn centre, which a drop would land on, if any (`D115`). */
     val target: Square? = null,
 )
 
@@ -576,6 +580,43 @@ private const val HELD_LIFT = 0.75f
 
 /** Android's limit on the Back gesture area an app may reserve on each side. */
 private val BACK_GESTURE_LIMIT = 200.dp
+
+/**
+ * Where a held piece is drawn centred, given the finger at [finger] on a board whose squares are
+ * [cell] wide (`D115`): the finger lifted by [HELD_LIFT] of a square towards the piece's own far
+ * side. The drawing and the drop both use this one function, so they cannot disagree.
+ */
+internal fun heldPieceCentre(
+    finger: Offset,
+    cell: Float,
+    isUpsideDown: Boolean,
+): Offset {
+    val lift = cell * HELD_LIFT * (if (isUpsideDown) 1f else -1f)
+    return Offset(finger.x, finger.y + lift)
+}
+
+/** The square a point on a board [cell] wide falls in, or `null` off the board. */
+internal fun squareAt(
+    point: Offset,
+    cell: Float,
+    orientation: Side,
+): Square? = BoardRendering.squareDrawnAt(floor(point.y / cell).toInt(), floor(point.x / cell).toInt(), orientation)
+
+/**
+ * Where a held piece lands if let go with the finger at [finger] (`D115`): the square under its
+ * drawn centre, or `null` when that centre is off the board. Letting go with the finger still on
+ * the square it was picked up from is no drop at all, as a cancelled drag is (`D113`).
+ */
+internal fun landingSquare(
+    finger: Offset,
+    origin: Square,
+    cell: Float,
+    orientation: Side,
+    isUpsideDown: Boolean,
+): Square? {
+    if (squareAt(finger, cell, orientation) == origin) return null
+    return squareAt(heldPieceCentre(finger, cell, isUpsideDown), cell, orientation)
+}
 
 /**
  * Tells a board whether it sits inside a scrolling area, where a long press stays the way to
@@ -641,9 +682,10 @@ private fun PlacedPiece(
 }
 
 /**
- * The piece under the finger: larger than a square and a little beyond the finger, towards its
- * own player's far side, so the finger never hides it (`D113`). It is drawn in a popup, so it is
- * never clipped by the board's edge or covered by anything beside the board.
+ * The piece under the finger: larger than a square and lifted towards its own player's far side,
+ * so the finger never hides it (`D113`). Drawn centred on [heldPieceCentre], which is also where a
+ * drop lands (`D115`). It is drawn in a popup, so it is never clipped by the board's edge or
+ * covered by anything beside the board.
  */
 @Composable
 private fun HeldPiece(
@@ -658,8 +700,8 @@ private fun HeldPiece(
     val offset =
         with(density) {
             val half = size.toPx() / 2
-            val lift = (cellSize * HELD_LIFT).toPx() * (if (isUpsideDown) 1 else -1)
-            IntOffset((held.at.x - half).roundToInt(), (held.at.y + lift - half).roundToInt())
+            val centre = heldPieceCentre(held.at, cellSize.toPx(), isUpsideDown)
+            IntOffset((centre.x - half).roundToInt(), (centre.y - half).roundToInt())
         }
     Popup(
         alignment = Alignment.TopStart,
@@ -697,7 +739,7 @@ private fun SquareCell(
     focusOrder: Int,
     onClick: (() -> Unit)?,
     modifier: Modifier = Modifier,
-    /** The legal square a held piece would drop on, outlined while it is held (`D113`). */
+    /** The legal square under a held piece's drawn centre, outlined while it is held (`D113`, `D115`). */
     isDropTarget: Boolean = false,
     /** How far through its one pulse the check mark is, read as it draws; `null` when it is not pulsing. */
     pulse: (() -> Float)? = null,
@@ -716,6 +758,7 @@ private fun SquareCell(
                     traversalIndex = focusOrder.toFloat()
                     // For tests only: a custom key no screen reader reads.
                     if (!edgeLabels.isEmpty) this[EdgeLabelsKey] = edgeLabels
+                    if (isDropTarget) this[DropTargetKey] = true
                 }.drawBehind {
                     paintSquare(square, style.squares, textures)
                     style.squareBorder?.let { border -> insetBorder(border.color, size.minDimension * border.widthShare) }
@@ -920,6 +963,9 @@ private fun DrawScope.coordinates(
 
 /** The coordinates an edge square carries, exposed to tests and to nothing that speaks. */
 val EdgeLabelsKey = SemanticsPropertyKey<EdgeLabels>("EdgeLabels")
+
+/** For tests only: set on the square a held piece would drop on, while its outline is drawn (`D115`). */
+val DropTargetKey = SemanticsPropertyKey<Boolean>("DropTarget")
 
 /**
  * Draws one square treatment (`M21.17`). Each has a shape of its own, so they can be told

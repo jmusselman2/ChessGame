@@ -165,7 +165,7 @@ amended and corrected 2026-12-17, `D112`, which superseded `D111`, `D113` and
 `D114`). They replace any earlier rulings for these tasks.
 
 - **Order:** `M23.5`'s checkpoint 1, then `M23.6` (pausing after stage (a)), then
-  `M23.7`, then `M23.8`, then `M23.19`, then `M23.20`. The dependencies and the lowest
+  `M23.7`, then `M23.8`, then `M23.19`, then `M23.20`, then `M23.21`. The dependencies and the lowest
   task number give this order. Each starts only when the step before it is done (for
   `M23.5`, its checkpoint 1) and its required CI is green.
 - **One owner-approval stop:** `M23.6`'s stage (a), the Marble & Basalt pilot. It is a
@@ -218,6 +218,7 @@ amended and corrected 2026-12-17, `D112`, which superseded `D111`, `D113` and
 | `M23.18` | Database health probe and scheduled check | None                          | —      | `DONE`    |
 | `M23.19` | Keep the sign-in session out of backup    | None                          | —      | `DONE`    |
 | `M23.20` | Immediate piece dragging                  | `M23.8`                       | —      | `DONE`    |
+| `M23.21` | Drop target follows the held piece        | `M23.20`                      | —      | `DONE`    |
 
 ---
 
@@ -2820,6 +2821,8 @@ are legal or what the server decides.
 
 - While held, the piece is drawn larger and slightly above the finger, and the legal
   square it would drop on is highlighted. The square under the finger is the target.
+  *(Superseded by `M23.21` and `D115`: the target is the square under the held piece's drawn
+  centre.)*
 - The held piece may draw outside the board's edge and is never clipped.
 - Upside-down pieces (`D087`) rise toward their own player's far side.
 - An illegal or cancelled drop slides the piece back to its square and changes
@@ -2895,6 +2898,7 @@ checklist of everything in `M23` that is pending owner review (`D113`).
   towards its own player's far side, so an upside-down piece (`D087`) rises downwards. It is in
   a popup, so the board's edge never clips it and nothing beside the board covers it. The legal
   square under the finger is the target, outlined in the theme's selection colour.
+  *(Superseded by `M23.21` and `D115`.)*
 - *Slide back.* An illegal, cancelled or system-cancelled drop slides back from where it was let
   go, with `M23.8`'s timing, and at once with the device's animations off. Newer state ends it.
 - *Prompts and online drops.* A legal drop is remembered with the board it was dropped on. While
@@ -2970,8 +2974,9 @@ Every task in `M23`'s current order is DONE with green CI. As `D113` asks, the o
      promotion, the check pulse, the game-end glow, Undo, takeback and Redo. Interrupting
      one by a tap, a drag, Undo and an opponent's move. On the Fire HD 8 every theme slides at
      about 30 frames a second.
-  4. *Dragging (`M23.20`).* How it feels: picking up with no hold, the held piece's size and
-     lift, the target outline, sliding back, the faded online drop, and the long press kept in
+  4. *Dragging (`M23.20`, `M23.21`).* How it feels: picking up with no hold, the held piece's size
+     and lift, the target outline under the piece's drawn centre (`M23.21`), sliding back, the
+     faded online drop, and the long press kept in
      short windows such as split screen.
   5. *A decision, not a check (`M23.19`).* Whether to schedule the proposed fix for a backup
      made before `M23.19` restoring the sign-in session (a no-backup marker), described in its
@@ -2980,3 +2985,95 @@ Every task in `M23`'s current order is DONE with green CI. As `D113` asks, the o
   independent evaluation runs once, after the owner brings `codex-autopilot` up to date by
   hand and before `M23` is closed; `docs/INDEPENDENT-EVALUATION.md` and
   `docs/CODEX_EVALUATION_STATE.md` are updated for it first.
+
+---
+
+## M23.21 — Drop target follows the held piece
+
+**Status:** DONE
+
+**Depends on:** `M23.20`.
+
+**Source:** the project owner, 2026-12-18 (`D115`, which amends `D113`'s target rule).
+Effort: Small; Compose only, with no server work.
+
+### Objective
+
+A dropped piece lands on the square under the held piece's drawn centre, and that is the
+square outlined, so the drop matches what the player sees. `M23.20` drew the piece above the
+finger but took the target from the finger, so the outline and the drop were about
+three-quarters of a square from the piece.
+
+### Acceptance Criteria
+
+- The drop target and its outline are the square under the held piece's drawn centre: the
+  finger plus the lift `M23.20` draws, upward for an upright piece and downward for an
+  upside-down one (`D087`). One function, `heldPieceCentre`, gives that centre for drawing,
+  the target outline, the release and the slide back.
+- A centre off the board has no target and no outline; a release there is an illegal drop,
+  and the piece slides back and changes nothing.
+- Letting go with the finger over the square the piece came from changes nothing (`D115`).
+- Unchanged: `HELD_LIFT`, the held piece's size and popup, legality, `BoardInteraction` and
+  `OnlineGame`, the promotion and draw-claim prompts, the online drop waiting for the server,
+  the Back gesture, and screen-reader output.
+- A slide back starts from where the held piece was drawn, not from the finger.
+- Tests: a JVM test of the centre and landing rules, and the instrumented drag tests updated
+  and extended for a centre target, an upside-down piece and a centre off the board.
+- The documents that describe the finger as the target are updated: `D115` (and `D113`
+  amended), `docs/PRODUCT.md`, `AGENTS.md`, the `ChessBoard` KDoc, and this file.
+
+### Completion and handover
+
+No owner-approval stop: the owner's ruling is recorded in `D115`. `M23.21` is DONE when its
+automated and device checks pass. Its feel, and the Fire HD 8, are listed for owner review
+below.
+
+### Completion Note — 2026-12-18
+
+`M23.21` is DONE (`D115`).
+
+**Built.** In `ChessBoard.kt`. The pickup, the held piece's size and popup, and the lift are
+unchanged. The held piece is now drawn by `HeldPiece` at `heldPieceCentre(finger)`; the
+pointer handler takes its target and its drop from `landingSquare(finger, origin)`, which is
+the square under that centre, `null` off the board, and `null` when the finger is still over
+the origin. `squareAt` is the one square lookup. The slide back starts at the held piece's
+drawn centre, so it does not jump on release. `DropTargetKey` is a semantic key, for tests
+only, set on the outlined square, as `EdgeLabelsKey` already is.
+
+**Changed assertions.** No expected value was changed. In `PieceDragUiTest`, the finger now
+aims at `fingerAimedAt(to, upsideDown)` so the drawn centre lands on the destination:
+`dragOnBoard` (which gained an `upsideDown` argument), `quickDrag` and
+`aPieceIsPickedUpAsSoonAsTheFingerMovesWithNoHold`. The Black drops in
+`aLegalDropPlaysTheMoveForEitherPlayerOfAFaceToFaceGame`,
+`anIllegalDropReturnsThePieceAndChangesNothing` and
+`aShortScreenStillPicksAPieceUpByALongPress` pass `upsideDown = true`, since Black's pieces
+are upside down on a face-to-face board (`D087`). Without the aim change those tests would
+have dropped one square short.
+
+**New tests.** `DropLandingTest` (JVM, 6): the upright and upside-down centres, a drop
+landing under the piece and not the finger, an upside-down drop landing below the finger, a
+centre off the board, and the let-go over the origin. `PieceDragUiTest`:
+`aDropLandsOnTheSquareUnderThePieceNotUnderTheFinger`,
+`anUpsideDownPieceDropsOnTheSquareBelowTheFinger` and
+`aPieceLiftedOffTheBoardHasNoTargetAndSlidesBack`. An illegal drop onto a non-legal centre
+square is covered by the existing `anIllegalDropReturnsThePieceAndChangesNothing`.
+
+**Verification.**
+
+- `./gradlew :server:test --rerun-tasks` with `TEST_DATABASE_URL` on the project's PostgreSQL 18
+  (`docker compose up -d`, port 55432): 754 tests, 0 failures, 0 skipped. The database tests
+  ran, not no-op'd.
+- `./gradlew build --continue`: BUILD SUCCESSFUL. Its own run was cached (7 s) after the
+  `--rerun-tasks` server run above. The counts are: chess-app unit tests 962, 0 failures
+  (including `DropLandingTest` 6 and `BackGestureSquaresTest` 5); chess-core 448; chess-ai 20.
+  `ktlintCheck` passes.
+- `git diff --check`: clean.
+- Device, Pixel 7 (Android 17): `PieceDragUiTest`, 19 tests, 0 failures, 0 skipped, including the
+  three new ones. This is the automated check only. The run uninstalls the app afterwards, as
+  `docs/DEVELOPMENT.md` says, and the Pixel 7 has no ChessGame app installed now.
+- Not run on the Fire HD 8 for this task.
+
+**Owner review (pending, not claimed as passed).** How the drop feels on a Pixel 7: a White
+pawn dragged up two squares and down again, with the outline on the square under the pawn's
+centre; a Black piece on a face-to-face board; and a release over the square the piece came
+from, which should change nothing.

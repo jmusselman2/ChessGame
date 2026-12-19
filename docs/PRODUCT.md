@@ -651,8 +651,10 @@ the board still scrolls the screen. A swipe that does not start on a piece the p
 may move behaves as before everywhere.
 
 A held piece is drawn larger and slightly above the finger, and may reach past the
-board's edge; the legal square under the finger is highlighted as the target. A
-face-to-face board's upside-down pieces rise toward their own player's far side. An
+board's edge. A drop lands on the square under the held piece's drawn centre, not under
+the finger, and that legal square is highlighted as the target (`D115`); with no such
+square, nothing is highlighted and the drop slides back. A face-to-face board's
+upside-down pieces rise toward their own player's far side. An
 illegal or cancelled drop slides the piece back and changes nothing. While a promotion
 or draw-claim prompt is open, the piece waits on its new square, and Cancel slides it
 back.

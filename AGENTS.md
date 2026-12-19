@@ -128,7 +128,8 @@ Endpoints: `/health`, `/me`, `/username`, `/users`, `/friends`, `/profiles/{user
   (`LocalBoardInScroll`) does a long press stay, so a swipe there still scrolls. `ChessBoard`
   only reports where it was dropped, and `BoardInteraction.onPieceDropped` or
   `OnlineGame.onPieceDropped` treats a legal drop as the two taps it stands for and any other
-  as nothing. The held piece is drawn larger, beyond the finger, in an unclipped popup; an
+  as nothing. The held piece is drawn larger, beyond the finger, in an unclipped popup, and a
+  drop lands on the square under its drawn centre, not under the finger (`D115`); an
   illegal or cancelled drop slides back; a drop waiting for a prompt (`promptOpen`) or the
   server (`awaitingServer`, faded) is drawn on its new square without touching the game; and
   the edge squares with movable pieces are kept from the Back gesture

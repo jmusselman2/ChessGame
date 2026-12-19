@@ -64,15 +64,34 @@ class PieceDragUiTest {
 
     private fun TouchInjectionScope.centreOf(square: String): Offset = squareCentre(Square.parse(square), Side.WHITE, width.toFloat())
 
+    /**
+     * Where the finger must be so the held piece's drawn centre lands on [square] (`D115`): the
+     * finger sits the lift below that centre for a piece drawn upright, and above it for an
+     * upside-down one.
+     */
+    private fun TouchInjectionScope.fingerAimedAt(
+        square: String,
+        upsideDown: Boolean,
+    ): Offset = centreOf(square) - heldPieceCentre(Offset.Zero, width.toFloat() / Square.FILES, upsideDown)
+
+    /** Whether [square] is outlined as the drop target right now (`D115`). */
+    private fun dropTargetAt(square: String): Boolean =
+        composeRule
+            .onNodeWithTag(squareTag(Square.parse(square)), useUnmergedTree = true)
+            .fetchSemanticsNode()
+            .config
+            .contains(DropTargetKey)
+
     /** Presses [from] past the long press, moves in steps to [to] and, unless [cancel], lets go there. */
     private fun dragOnBoard(
         from: String,
         to: String,
         cancel: Boolean = false,
+        upsideDown: Boolean = false,
     ) {
         composeRule.onNodeWithTag(CHESS_BOARD_TAG).performTouchInput {
             val start = centreOf(from)
-            val end = centreOf(to)
+            val end = fingerAimedAt(to, upsideDown)
             down(start)
             advanceEventTime(viewConfiguration.longPressTimeoutMillis + 100)
             (1..5).forEach { step -> moveTo(start + (end - start) * (step / 5f)) }
@@ -89,7 +108,7 @@ class PieceDragUiTest {
         composeRule.runOnIdle { assertEquals(Move.of("e2", "e4"), state.boardState.game.lastMove) }
 
         // Black's pieces are drawn upside down for the player opposite (`D087`); theirs drag too.
-        dragOnBoard("e7", "e5")
+        dragOnBoard("e7", "e5", upsideDown = true)
         composeRule.runOnIdle {
             assertEquals(Move.of("e7", "e5"), state.boardState.game.lastMove)
             assertNull(state.boardState.selectedSquare)
@@ -104,7 +123,7 @@ class PieceDragUiTest {
         dragOnBoard("e2", "e5")
         composeRule.runOnIdle { assertEquals(initial, state.boardState) }
 
-        dragOnBoard("e7", "e5")
+        dragOnBoard("e7", "e5", upsideDown = true)
         composeRule.runOnIdle { assertEquals("the other side's piece is not picked up", initial, state.boardState) }
     }
 
@@ -170,7 +189,7 @@ class PieceDragUiTest {
     ) {
         composeRule.onNodeWithTag(CHESS_BOARD_TAG).performTouchInput {
             val start = centreOf(from)
-            val end = centreOf(to)
+            val end = fingerAimedAt(to, upsideDown = false)
             down(start)
             (1..5).forEach { step -> moveTo(start + (end - start) * (step / 5f)) }
             up()
@@ -192,7 +211,7 @@ class PieceDragUiTest {
         assertTrue("the piece is held, larger, above the finger", exists(HELD_PIECE_TAG))
 
         composeRule.onNodeWithTag(CHESS_BOARD_TAG).performTouchInput {
-            moveTo(centreOf("f3"))
+            moveTo(fingerAimedAt("f3", upsideDown = false))
             up()
         }
         composeRule.waitForIdle()
@@ -231,6 +250,65 @@ class PieceDragUiTest {
     }
 
     @Test
+    fun aDropLandsOnTheSquareUnderThePieceNotUnderTheFinger() {
+        showLocalGame(BoardUiState.newGame())
+
+        // The finger is over e3, but the pawn is drawn on e4: e4 is the target and where it lands (`D115`).
+        composeRule.onNodeWithTag(CHESS_BOARD_TAG).performTouchInput {
+            val start = centreOf("e2")
+            down(start)
+            moveTo(start + (centreOf("e3") - start) * 0.5f)
+            moveTo(centreOf("e3"))
+        }
+        composeRule.waitForIdle()
+        assertTrue("e4 is outlined as the target", dropTargetAt("e4"))
+        assertTrue("e3, under the finger, is not", !dropTargetAt("e3"))
+
+        composeRule.onNodeWithTag(CHESS_BOARD_TAG).performTouchInput { up() }
+        composeRule.waitForIdle()
+        composeRule.runOnIdle { assertEquals(Move.of("e2", "e4"), state.boardState.game.lastMove) }
+    }
+
+    @Test
+    fun anUpsideDownPieceDropsOnTheSquareBelowTheFinger() {
+        showLocalGame(localMoves("e2", "e4"))
+
+        // Black's pawn is drawn upside down, so it is lifted downwards: the finger over e6 puts its centre on e5 (`D115`, `D087`).
+        composeRule.onNodeWithTag(CHESS_BOARD_TAG).performTouchInput {
+            val start = centreOf("e7")
+            down(start)
+            moveTo(start + (centreOf("e6") - start) * 0.5f)
+            moveTo(centreOf("e6"))
+        }
+        composeRule.waitForIdle()
+        assertTrue("e5 is outlined as the target", dropTargetAt("e5"))
+        assertTrue("e6, under the finger, is not", !dropTargetAt("e6"))
+
+        composeRule.onNodeWithTag(CHESS_BOARD_TAG).performTouchInput { up() }
+        composeRule.waitForIdle()
+        composeRule.runOnIdle { assertEquals(Move.of("e7", "e5"), state.boardState.game.lastMove) }
+    }
+
+    @Test
+    fun aPieceLiftedOffTheBoardHasNoTargetAndSlidesBack() {
+        val initial = BoardUiState.newGame()
+        showLocalGame(initial)
+
+        // The finger over e8 lifts the pawn's centre above the top edge, so there is nowhere to drop it.
+        composeRule.onNodeWithTag(CHESS_BOARD_TAG).performTouchInput {
+            val start = centreOf("e2")
+            down(start)
+            (1..5).forEach { step -> moveTo(start + (centreOf("e8") - start) * (step / 5f)) }
+        }
+        composeRule.waitForIdle()
+        assertTrue("no square is outlined", listOf("e3", "e4", "e5", "e6", "e7", "e8").none { dropTargetAt(it) })
+
+        composeRule.onNodeWithTag(CHESS_BOARD_TAG).performTouchInput { up() }
+        composeRule.waitForIdle()
+        composeRule.runOnIdle { assertEquals("nothing moves", initial, state.boardState) }
+    }
+
+    @Test
     fun aPressThatMovesOnlyALittleIsStillATapAndHoldingStillPicksNothingUp() {
         showLocalGame(BoardUiState.newGame())
 
@@ -255,7 +333,7 @@ class PieceDragUiTest {
         // Black's move, near the top of the board, so it is in sight before anything scrolls.
         showLocalGame(localMoves("e2", "e4"), SHORT_VIEWPORTS.first())
 
-        dragOnBoard("e7", "e5")
+        dragOnBoard("e7", "e5", upsideDown = true)
 
         composeRule.runOnIdle { assertEquals(Move.of("e7", "e5"), state.boardState.game.lastMove) }
     }
