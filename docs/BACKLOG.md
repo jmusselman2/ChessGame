@@ -165,7 +165,7 @@ amended and corrected 2026-12-17, `D112`, which superseded `D111`, `D113` and
 `D114`). They replace any earlier rulings for these tasks.
 
 - **Order:** `M23.5`'s checkpoint 1, then `M23.6` (pausing after stage (a)), then
-  `M23.7`, then `M23.8`, then `M23.19`, then `M23.20`, then `M23.21`. The dependencies and the lowest
+  `M23.7`, then `M23.8`, then `M23.19`, then `M23.20`, then `M23.21`, then `M23.22`. The dependencies and the lowest
   task number give this order. Each starts only when the step before it is done (for
   `M23.5`, its checkpoint 1) and its required CI is green.
 - **One owner-approval stop:** `M23.6`'s stage (a), the Marble & Basalt pilot. It is a
@@ -219,6 +219,7 @@ amended and corrected 2026-12-17, `D112`, which superseded `D111`, `D113` and
 | `M23.19` | Keep the sign-in session out of backup    | None                          | —      | `DONE`    |
 | `M23.20` | Immediate piece dragging                  | `M23.8`                       | —      | `DONE`    |
 | `M23.21` | Drop target follows the held piece        | `M23.20`                      | —      | `DONE`    |
+| `M23.22` | Theme preview in Settings                 | `M23.6`                       | —      | `TODO`    |
 
 ---
 
@@ -3077,3 +3078,122 @@ square is covered by the existing `anIllegalDropReturnsThePieceAndChangesNothing
 pawn dragged up two squares and down again, with the outline on the square under the pawn's
 centre; a Black piece on a face-to-face board; and a release over the square the piece came
 from, which should change nothing.
+
+---
+
+## M23.22 — Theme preview in Settings
+
+**Status:** TODO
+
+**Depends on:** `M23.6`. It follows `M23.21` in `M23`'s order.
+
+**Source:** the project owner, 2026-12-19: Settings does not show what a theme looks like
+in a real game. The owner approved the design after a review and five rounds of mockups.
+The design, with its measurements and the mockups' link, is
+`docs/superpowers/specs/2026-12-19-theme-preview-design.md`; it is nonbinding detail
+(`D062`), and these criteria and `D116` win over it. Effort: Medium; Compose and the
+sample position in `chess-app`, with no server work.
+
+### Objective
+
+Show a sample game in the chosen theme in Settings, pinned above or beside the theme
+options, and make the options compact enough that all six fit beside it in both
+orientations. Choosing a theme stays one tap, applied at once, with no Apply button.
+
+### Acceptance Criteria
+
+#### The preview
+
+- Under "Appearance", a captured-pieces row, the board and the other captured row, drawn
+  by `ChessBoard` and `CapturedPiecesRow` in the app's current theme.
+- The position is built with `ChessRules` from e2e4 e7e5 g1f3 d7d6 d2d4 c8g4 d4e5 g4f3 d1f3
+  d6e5 f1c4 f8b4 (`1.e4 e5 2.Nf3 d6 3.d4 Bg4 4.dxe5 Bxf3 5.Qxf3 dxe5 6.Bc4 Bb4+`), kept as
+  coordinates in `chess-app`. White is at the bottom, not face to face. It marks the last
+  move with `BoardRendering.lastMoveSquares`, the king in check with
+  `BoardRendering.checkedKing`, and the b1 knight selected with its legal destinations, c3
+  and d2, from `ChessRules`. The rows come from `CapturedPieces.forGame`, labelled "Black"
+  and "White"; White's shows "+0.25". Nothing is typed in.
+- The preview takes no tap and no drag (`onSquareClick` is `null`, no drag destinations),
+  runs no animation and keeps no squares from the Back gesture.
+- A screen reader hears one description for the whole preview, naming the theme, and no
+  square or captured row inside it.
+
+#### Layout
+
+- **Portrait:** the Back row; then, pinned, "Settings", "Appearance" and the preview,
+  centred with the rows at the board's width, closed by a 1 dp `outlineVariant` line; then,
+  scrolling, the theme options and Feedback. The preview takes half the height below the
+  Back row; the board is the largest whole number of dp per square that fits, less the
+  rows, and no wider than the content. On a stock Pixel 7 (411 × 914 dp) that is 304 dp.
+- **Landscape:** two panes below the Back row. Left: Black's row, the board, White's row, at
+  the board's width, the board as large as the height allows in whole dp per square. Right,
+  scrolling on its own: "Settings", "Appearance", the options and Feedback. On the owner's
+  Pixel 7 (969 × 457 dp) the board is 288 dp; on the Fire HD 8 (962 × 553 dp), 384 dp.
+- **Large text and small windows:** the board and the choice of panes are decided at font
+  scale 1.0 (`D110` rule 6). Portrait stays pinned while the scrolling part can show the
+  whole options grid at the actual font scale, and otherwise scrolls as one page with the
+  same board. Landscape keeps two panes while the board would be at least 160 dp, and
+  otherwise uses portrait's one-page scroll. Above font scale 1.3 the options are one
+  column; at 1.3 and below, two.
+- These rules are one pure function (such as `SettingsLayout.forWindow`), tested on the JVM.
+
+#### Theme options
+
+- Two columns, 8 dp apart, in `D108`'s order, row by row, in both orientations (one column
+  above font scale 1.3). The large grid tiles, the large card list and
+  `SettingsSections.GRID_WIDTH` are removed.
+- Each option is an outlined card with 12 dp corners in `surface`, at least 48 dp tall:
+  the picture, then the name, on one line.
+- The picture is the existing 4×2 thumbnail corner seen through a window three squares
+  wide, half a square trimmed from each side, both pieces whole, in the option's own
+  preset. Its squares are 10 dp in a column under 240 dp wide (30 × 20 dp) and 16 dp
+  otherwise (48 × 32 dp).
+- The name is `bodyMedium`, one line, never wrapped, ending in "…" if it does not fit. The
+  option's semantics carry the whole title.
+- No radio circle. The chosen option has a 2 dp `primary` outline and a light `primary`
+  tint; the others a 1 dp `outlineVariant` outline. Each option stays selectable with
+  `Role.RadioButton`, named by its title alone, in a selectable group.
+
+#### Tests
+
+- JVM: the sample position (the moves legal, both sides' six piece types, captures by both
+  sides, White in check, the b1 knight's destinations exactly c3 and d2, "+0.25"), and the
+  layout function at the windows above at font scale 1.0, 1.3 and 2.0.
+- Compose: the preview's place, its lack of a click action, its one description and its
+  empty subtree; the options' order and columns; the chosen option selected with no radio
+  circle drawn; every option's full title in its semantics; the options and switches
+  reachable in portrait, landscape and at large text; and, where the preview is pinned,
+  at least one whole row of options visible without scrolling.
+- A pixel check from API 26 that the preview changes with the theme; the Fire HD 8 skips
+  it.
+- Existing tests whose requirements this task changes are updated, and each change is
+  named in the completion note: `SettingsUiTest` scrolls to "Feedback" before checking it;
+  `ThemeUiTest.aNarrowPhoneGetsAListAndARoomyScreenAGrid` checks two columns, and one above
+  font scale 1.3; `ThemeUiTest.largeTextKeepsEveryThemeNameWholeInBothLayouts` checks that
+  names never wrap and that each option's semantics carry its full title, as `D116` allows a
+  drawn name to end in "…".
+- Device: all six themes on the Pixel 7 and the Fire HD 8, in portrait and landscape, at
+  font scale 1.0 and 2.0, including that switching themes is not visibly slow on the Fire.
+  The window sizes the design estimates are measured and recorded.
+- Verification includes the documented `.\gradlew.bat build` gate and `git diff --check`.
+
+#### Documents
+
+- `D116` in `docs/DECISIONS.md`: it amends `D109`'s Appearance layout ("a two-column
+  thumbnail grid on roomy screens and a one-column card list on narrow phones"), records
+  that the preview is a picture exempt from the square semantics `D108` and `D110` give
+  game boards, allows a theme name to be drawn cut short while its semantics carry the full
+  title, and counts `M23.22` as an `M23` task for the tester-APK rule and the `M20`–`M23`
+  evaluation.
+- `docs/PRODUCT.md`'s Settings section, `AGENTS.md`'s `ui/settings/`, `SettingsScreen`'s
+  KDoc, and the design document where the build measures something it estimated.
+
+### Completion and handover
+
+There is no owner-approval stop: the owner approved the design and its mockups on
+2026-12-19. `M23.22` is DONE when its automated and device checks pass. How the preview
+and the compact options look on the owner's devices is listed as pending owner review,
+not claimed as passed.
+
+`M23.22` counts towards "every `M23` task" for the tester-APK rule and the `M20`–`M23`
+evaluation (`D116`).
