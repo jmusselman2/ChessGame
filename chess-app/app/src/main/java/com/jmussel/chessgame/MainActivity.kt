@@ -58,11 +58,12 @@ class MainActivity : ComponentActivity() {
         // a turn once the app is showing finds startup over, or the limit long past.
         splashScreen.setKeepOnScreenCondition {
             val shownForMillis = (System.nanoTime() - viewModel.createdAtNanos) / NANOS_PER_MILLI
-            LaunchSplash.keepsOnScreen(viewModel.startup, shownForMillis)
+            LaunchSplash.keepsOnScreen(viewModel.startup, viewModel.appearance.settled, shownForMillis)
         }
 
         setContent {
-            ChessGameTheme {
+            val preset = viewModel.appearance.theme
+            ChessGameTheme(preset = preset) {
                 // Classic follows the system's bars as it always has. A fixed preset says which
                 // icons its bars need; where the device cannot darken them, its dark backing keeps
                 // the light icons readable (`D108`, amended 2026-12-17).

@@ -10,9 +10,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasParent
 import androidx.compose.ui.test.hasTestTag
-import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -164,15 +164,16 @@ class GameLayoutUiTest {
             composeRule.onNodeWithText("Promote to").assertIsDisplayed().assertInsideViewport(composeRule, "$window: prompt")
             val tops =
                 listOf(PieceType.QUEEN, PieceType.ROOK, PieceType.BISHOP, PieceType.KNIGHT).map { type ->
-                    val glyph = BoardRendering.glyphFor(type).toString()
+                    // The default theme draws the piece as a picture, so it is found by name and tag (`D116`).
+                    val choice = hasContentDescription(BoardRendering.nameFor(type)) and hasClickAction() and isNotASquare
                     val button =
                         composeRule
-                            .onNode(hasText(glyph) and hasClickAction() and isNotASquare)
+                            .onNode(choice)
                             .assertIsDisplayed()
                             .assertInsideViewport(composeRule, "$window: $type")
 
                     // The piece is drawn large enough to read at a glance (`M17.9`).
-                    val symbol = composeRule.onNode(hasText(glyph) and hasParent(hasClickAction() and isNotASquare), useUnmergedTree = true)
+                    val symbol = composeRule.onNode(hasTestTag(PIECE_GLYPH_TAG) and hasParent(choice), useUnmergedTree = true)
                     val symbolDp = symbol.fetchSemanticsNode().size.height / composeRule.pixelsPerDp(window)
                     assertTrue("$window: $type symbol is $symbolDp dp", symbolDp >= 28f)
 

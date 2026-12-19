@@ -146,11 +146,15 @@ Endpoints: `/health`, `/me`, `/username`, `/users`, `/friends`, `/profiles/{user
   owns it, and its `back()` returns from New game's questions to the game.
   `ComputerGameScreen` draws it with the local game's board and prompts.
 - `ui/localhistory/` — Past local games: the list.
-- `ui/theme/` — themes (`M23.6`, `D108`). `ThemePreset` lists the six
-  presets. `ChessGameTheme(preset)` provides the colour scheme and `LocalChessStyle`:
+- `settings/` and `ui/theme/` — themes (`M23.6`, `D108`). `ThemePreset` lists the six
+  presets. `SettingsStore` is the `settings` DataStore, separate from
+  `anonymous_session` and excluded from backup; `Appearance`, which the view model owns,
+  reads the saved theme once at launch (the splash waits for it, `LaunchSplash`) and
+  saves the player's choice. `ChessGameTheme(preset)` provides the colour scheme and `LocalChessStyle`:
   squares, an optional line round each square, piece art, coordinate and mark colours,
   frame, backdrop and system bars.
-  `ChessStyle.CLASSIC` holds the board's values from before themes, and Classic still
+  Marble & Basalt is the default (`ThemePreset.DEFAULT`, `D116`). `ChessStyle.CLASSIC`
+  holds the board's values from before themes, and Classic still
   draws the font's glyphs. Other presets draw `PieceImage` bitmaps on the board, in the
   captured rows, the promotion choices and a dragged piece. `ThemedShell` (in
   `MainActivity`) draws a preset's backdrop edge to edge, the scaffold (which gives text the

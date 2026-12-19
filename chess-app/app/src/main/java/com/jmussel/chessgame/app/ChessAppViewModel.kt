@@ -25,6 +25,7 @@ import com.jmussel.chessgame.local.LocalGameSession
 import com.jmussel.chessgame.local.StoredLocalGame
 import com.jmussel.chessgame.navigation.AppNavigation
 import com.jmussel.chessgame.navigation.Destination
+import com.jmussel.chessgame.settings.Appearance
 import com.jmussel.chessgame.ui.allusers.AllUsers
 import com.jmussel.chessgame.ui.allusers.AllUsersUiState
 import com.jmussel.chessgame.ui.board.BoardUiState
@@ -164,6 +165,12 @@ class ChessAppViewModel(
      * takeback and saving. `M21.7` gives it a screen and an entry.
      */
     val computerGame = ComputerGame(localGames, dependencies.chessEngine, viewModelScope, dependencies.engineDispatcher)
+
+    /**
+     * The theme the app is drawn in (`M23.6`, `D108`). Its saved value is read as the model is
+     * made, the same moment the splash's limit is timed from, so the splash can wait for it.
+     */
+    val appearance = Appearance(dependencies.settingsStore, viewModelScope).also { it.load() }
 
     /** Finished local games, newest first (`M21.3`). */
     var pastLocalGames: PastLocalGamesUiState by mutableStateOf(PastLocalGamesUiState())

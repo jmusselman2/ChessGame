@@ -22,6 +22,15 @@ enum class ThemePreset(
 
     companion object {
         /** What new and existing installations use until the player chooses another. */
-        val DEFAULT: ThemePreset = CLASSIC
+        val DEFAULT: ThemePreset = MARBLE_BASALT
+
+        /** The presets Settings offers: all six, in `D108`'s order. */
+        val AVAILABLE: List<ThemePreset> = entries
+
+        /**
+         * The offered preset stored as [id], or `null` for nothing stored, a value this build
+         * does not know, or a preset it does not offer.
+         */
+        fun fromId(id: String?): ThemePreset? = entries.firstOrNull { it.id == id }?.takeIf { it in AVAILABLE }
     }
 }

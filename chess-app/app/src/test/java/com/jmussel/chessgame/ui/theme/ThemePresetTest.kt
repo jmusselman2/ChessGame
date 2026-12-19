@@ -11,7 +11,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** The six presets, their order and what each one draws (`D108`). */
+/** The six presets, their order and their stored ids (`D108`), and what this build offers. */
 class ThemePresetTest {
     @Test
     fun theSixPresetsComeInTheDecidedOrder() {
@@ -19,6 +19,31 @@ class ThemePresetTest {
             listOf("Classic", "Neon Hologram", "Stained Glass", "Illuminated Manuscript", "Marble & Basalt", "Clockwork Kingdom"),
             ThemePreset.entries.map { it.title },
         )
+    }
+
+    @Test
+    fun marbleAndBasaltIsTheDefault() {
+        assertEquals(ThemePreset.MARBLE_BASALT, ThemePreset.DEFAULT)
+    }
+
+    @Test
+    fun allSixPresetsAreOfferedInOrder() {
+        assertEquals(ThemePreset.entries, ThemePreset.AVAILABLE)
+    }
+
+    @Test
+    fun storedIdsAreStableAndReadBack() {
+        assertEquals(
+            listOf("classic", "neon_hologram", "stained_glass", "illuminated_manuscript", "marble_basalt", "clockwork_kingdom"),
+            ThemePreset.entries.map { it.id },
+        )
+        ThemePreset.AVAILABLE.forEach { assertEquals(it, ThemePreset.fromId(it.id)) }
+    }
+
+    @Test
+    fun nothingStoredOrAnUnknownValueReadsAsNothing() {
+        assertNull(ThemePreset.fromId(null))
+        assertNull(ThemePreset.fromId("velvet"))
     }
 
     @Test

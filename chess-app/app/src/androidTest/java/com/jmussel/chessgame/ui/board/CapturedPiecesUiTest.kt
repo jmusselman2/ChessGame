@@ -41,6 +41,7 @@ import com.jmussel.chessgame.ui.game.OnlineGame
 import com.jmussel.chessgame.ui.game.OnlineGameScreen
 import com.jmussel.chessgame.ui.game.OnlineGameState
 import com.jmussel.chessgame.ui.theme.ChessGameTheme
+import com.jmussel.chessgame.ui.theme.ThemePreset
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
@@ -393,7 +394,8 @@ class CapturedPiecesUiTest {
     private fun show(content: @Composable () -> Unit) {
         // On the theme's background, as the app's Scaffold draws every screen.
         composeRule.setContent {
-            ChessGameTheme(darkTheme = dark, dynamicColor = false) {
+            // Classic: the light and dark pixel check is of its glyphs, and only it has two modes.
+            ChessGameTheme(preset = ThemePreset.CLASSIC, darkTheme = dark, dynamicColor = false) {
                 InViewport(viewport, fontScale) { Surface(color = MaterialTheme.colorScheme.background) { content() } }
             }
         }

@@ -219,7 +219,7 @@ amended and corrected 2026-12-17, `D112`, which superseded `D111`, `D113` and
 | `M23.19` | Keep the sign-in session out of backup    | None                          | —      | `TODO`    |
 | `M23.20` | Immediate piece dragging                  | `M23.8`                       | —      | `TODO`    |
 | `M23.21` | Drop target follows the held piece        | `M23.20`                      | —      | `TODO`    |
-| `M23.22` | Theme preview in Settings                 | `M23.6`                       | —      | `TODO`    |
+| `M23.22` | Theme preview in Settings                 | `M23.6`                       | —      | `IN PROGRESS` |
 
 ---
 
@@ -2452,7 +2452,7 @@ automated and device checks pass. Its feel, and the Fire HD 8, are listed for ow
 
 ## M23.22 — Theme preview in Settings
 
-**Status:** TODO
+**Status:** IN PROGRESS
 
 **Depends on:** `M23.6`.
 
