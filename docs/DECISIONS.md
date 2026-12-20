@@ -7927,6 +7927,9 @@ five new presets' fixed looks and system bars, art and its provenance, frames, s
 and backup, and the first frame and its time limit (see *Amendment — 2026-12-17*
 below).
 
+**Amended 2026-12-19 by `D116`:** Marble & Basalt, not Classic, is the default theme and
+the one shown before the saved theme is read or when it cannot be.
+
 **Relates to:** `D069`, `D073`, `D085`, `D087`, `D104`, `M23.5`, `M23.6`
 
 ### Decision
@@ -8041,6 +8044,11 @@ task for the tester-APK rule and the `M20`–`M23` evaluation.
 
 **Amended 2026-12-17 by `D114`:** `M23.19`, which depends on nothing, counts as an `M23`
 task for the tester-APK rule.
+
+**Amended 2026-12-19 by `D116`:** Appearance shows a sample game in the chosen theme, and
+its options are compact cards in two columns, replacing "a two-column thumbnail grid on
+roomy screens and a one-column card list on narrow phones". `M23.22` counts as an `M23`
+task.
 
 **Relates to:** `D033`, `D073`, `D085`, `D108`, `D112`, `D113`, `D114`, `M23.5`,
 `M23.6`, `M23.7`, `M23.8`, `M23.19`, `M23.20`
@@ -8545,6 +8553,9 @@ device's setting serves players who turn animations off without another switch.
 
 **Status:** Accepted
 
+**Amended 2026-12-18 by `D115`:** the target in point 3 is the square under the held
+piece's drawn centre, not the square under the finger. The rest of this decision stands.
+
 **Amends:** `M22.12`'s rule that a piece is picked up only by a long press (recorded in
 its completion note in `docs/backlog/M22.md`, and in `docs/PRODUCT.md`). Also `D109`'s
 amendment of 2026-12-17: `M23.20` counts as an `M23` task (this decision's point 11).
@@ -8677,3 +8688,114 @@ Claiming the username again is how the prototype already brings a player back
   CI (`D094`).
 - Both backup XML files then exclude three things: the local-game database, the
   settings store (`M23.6`) and the sign-in session.
+
+## D115 — A Dropped Piece Lands Where It Is Drawn
+
+**Date:** 2026-12-18
+
+**Status:** Accepted
+
+**Amends:** `D113`, point 3, for the drop target only: the square under the finger is
+replaced by the square under the held piece's drawn centre.
+
+**Relates to:** `D041`, `D087`, `D112`, `D113`, `M22.12`, `M23.20`, `M23.21`
+
+### Decision
+
+These are the project owner's rulings for `M23.21`, "Drop target follows the held piece",
+given on 2026-12-18 after `M23.20` was built. `M23.21` is TODO, depends on `M23.20`, and is
+Small.
+
+1. **The target is under the piece's drawn centre.** A held piece is drawn centred on a
+   lift of three-quarters of a square above the finger, or below it for an upside-down
+   piece (`D087`). The square under that centre is the square a drop lands on and the
+   square outlined as the target. The finger is no longer the target, so the outline and
+   the drop match what the player sees.
+2. **Off the board, there is no target.** If the held piece's centre falls outside the
+   board, no square is outlined, and a release is an illegal drop: the piece slides back
+   and changes nothing (`D113`, point 4).
+3. **Letting go over the square it came from is no drop.** A release with the finger still
+   over the piece's own square changes nothing, as a cancelled drag does (`D113`). Without
+   this rule, letting go where the drag began would move the piece one square forward,
+   because a held piece is drawn above its finger.
+4. **Unchanged.** The lift, the held piece's size and its popup, the legality of moves, the
+   drop rules in `BoardInteraction` and `OnlineGame`, the promotion and draw-claim prompts,
+   the online drop waiting for the server, the Back gesture, and what a screen reader
+   hears. The lift stays as `M23.20` built it: `D113` calls it "slightly above the finger",
+   and this decision does not change that wording or the amount.
+5. **A slide back starts where the piece was drawn.** An illegal or cancelled drop slides
+   back from the held piece's drawn centre rather than from the finger, so the piece does
+   not jump on release.
+6. **Only the target changes.** This decision supersedes the target sentence of `D113`,
+   point 3, and the matching sentences of `docs/PRODUCT.md` and the `M23.20` entry. The
+   rest of `D113` stands.
+
+### Rationale
+
+A held piece is drawn about three-quarters of a square above the finger, but with the
+finger as the target the outline and the drop were on the square under the finger. A
+White pawn dragged from e2 toward e4 showed on e4 with the finger still over e3, and
+released there it landed on e3. Players had to push the finger a square further to make
+the move they could see. The player's eye follows the piece, so the piece decides.
+
+### Consequences
+
+- `M23.21` depends on `M23.20`. It is UI state only: nothing reaches `chess-core`, a DTO,
+  the server or either database before a move is accepted (`docs/ARCHITECTURE.md`, 11.1).
+- The instrumented `PieceDragUiTest` aims the held piece at its destination, not the
+  finger, and `M23.21`'s entry lists each assertion it changed.
+
+---
+
+## D116 — Settings Shows a Sample Game in the Chosen Theme
+
+**Date:** 2026-12-19
+
+**Status:** Accepted
+
+**Amends:** `D109`, Appearance's "two-column thumbnail grid on roomy screens and a one-column
+card list on narrow phones"; `D108` and `D110`, for the preview only, in the square semantics
+they give game boards; `D108`, in which theme is the default (point 7).
+
+**Relates to:** `D073`, `D087`, `D104`, `D108`, `D109`, `D110`, `M23.6`, `M23.22`
+
+### Decision
+
+These are the project owner's rulings for `M23.22`, "Theme preview in Settings", approved on
+2026-12-19 with their mockups. The design detail is
+`docs/superpowers/specs/2026-12-19-theme-preview-design.md`, which is nonbinding (`D062`).
+
+1. **Appearance shows a sample game** in the current theme, drawn by the game's own board and
+   captured-piece rows. Choosing a theme stays one tap, applied at once.
+2. **The preview is a picture, not a board.** It takes no tap or drag, runs no animation and
+   keeps no squares from the Back gesture. A screen reader hears one description naming the
+   theme, and no square or captured row inside it. This is an exemption from the square
+   semantics `D108` and `D110` give every game board, which stand for every game board.
+3. **Placement.** In portrait the preview takes half the height below the Back row and is
+   pinned above the scrolling options and Feedback; in landscape it has the left of two panes.
+   The board and the choice of panes are decided at font scale 1.0 (`D110`, rule 6). A portrait
+   preview stays pinned only while the whole options grid fits below it at the actual font
+   scale, and otherwise the screen scrolls as one page. A landscape window whose board would be
+   under 160 dp also scrolls as one page, its board half the height as in portrait but no
+   smaller than 160 dp.
+4. **The options are compact.** Two columns, one above font scale 1.3, each an outlined card
+   holding its picture and name. No radio circle is drawn; the chosen option has a thicker
+   `primary` outline and a tint, and keeps its radio semantics.
+5. **A theme name may be drawn cut short.** It is one line and never wraps, ending in "…" when
+   it does not fit, while the option's semantics carry the whole title.
+6. **`M23.22` is an `M23` task** for the tester-APK rule and the `M20`–`M23` evaluation.
+7. **Marble & Basalt is the default theme.** The owner ruled this on 2026-12-19, after the
+   preview was built, replacing `D108`'s "Classic is the current appearance and the default".
+   An installation with no saved choice uses it, existing ones included; a saved choice,
+   Classic included, is kept. It also replaces Classic in `D108`'s 2026-12-17 amendment,
+   rule 7: it is what the app shows while the saved theme is unread, or when the read fails or
+   finds a value this build does not know, and nothing is written then. Classic is unchanged
+   and stays first in the list.
+
+### Rationale
+
+A 4×2 corner does not show what a theme looks like in a game: the move marks, the check and the
+captured pieces, with all six pieces of each side. Using the game's own drawing means the
+preview cannot drift from a game. It is something to look at, so reading 64 squares to a screen
+reader before the choices would only be in the way. Six compact options fit beside it in both
+orientations.
