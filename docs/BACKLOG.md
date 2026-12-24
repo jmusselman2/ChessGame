@@ -221,6 +221,35 @@ amended and corrected 2026-12-17, `D112`, which superseded `D111`, `D113` and
 | `M23.21` | Drop target follows the held piece        | `M23.20`                      | —      | `DONE`    |
 | `M23.22` | Theme preview in Settings                 | `M23.6`                       | —      | `DONE`    |
 
+### Correction — 2026-12-24: commit references
+
+`M23.5`–`M23.8` and `M23.19`–`M23.22` were built on `claude-autopilot` in 16 commits, and
+their notes below cite those. The same work was regrouped by concern on
+`decisions-on-main`, so the cited commits are not in this history. The local tag
+`archive/claude-autopilot-m23` keeps the originals, up to `6332def`.
+
+| Original  | Work                        | Regrouped as                                          |
+| --------- | --------------------------- | ----------------------------------------------------- |
+| `b20d95f` | `M23.5` checkpoint 1        | `1f0f62b`, `0744e8e`                                  |
+| `5c7a581` | `M23.6` stage (a)           | `a2ef713`, `9d79854`, `bd72333`, `2f33009`, `1f0f62b` |
+| `3371dba` | `M23.6` stage (b)           | `a2ef713`, `9d79854`, `9c4a137`, `2f33009`, `1f0f62b` |
+| `0f0fc52` | `M23.7`, finishing `M23.5`  | `1989786`, `0744e8e`                                  |
+| `0527254` | `M23.8`                     | `c6f5527`                                             |
+| `80779a7` | `M23.19`                    | `268cf50`                                             |
+| `c281b93` | `M23.20`                    | `a5e1dc4`                                             |
+| `5bb318d` | `M23.21`                    | `a5e1dc4`                                             |
+| `c040ff0` | `M23.22`, the preview       | `1f0f62b`                                             |
+| `6332def` | `M23.22`, the default theme | `2f33009`, `1f0f62b`                                  |
+
+The other six originals (`d8c7f67`, `bcddd99`, `12915e7`, `25e7b1a`, `976f6e9` and
+`91f1774`) changed documents only. Their text is in the tasks' entries here and in the
+theme-preview spec.
+
+The regrouped files matched `6332def` exactly, except for one compiled Python file that
+`3371dba` had added by accident. The CI runs and device checks the notes record were made
+on the original commits and remain the evidence for them; this correction changes no
+verification claim.
+
 ---
 
 ## M23.1 — Captured pieces beside the board
