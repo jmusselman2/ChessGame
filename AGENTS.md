@@ -219,6 +219,9 @@ Endpoints: `/health`, `/me`, `/username`, `/users`, `/friends`, `/profiles/{user
 - Render builds `Dockerfile` (server only, `-PserverOnly`) and auto-deploys every
   commit to `main` as the beta. The beta shares the `ChessGame Dev` Supabase
   project (`D035`).
+- A move to one Compute Engine VM is approved but not built (`D117`–`D120`, `M24`). The design,
+  with its cutover and failover order, is `docs/COMPUTE-ENGINE-DEPLOYMENT.md`. Until the cutover,
+  Render is the live host.
 - CI (`.github/workflows/ci.yml`) runs `./gradlew build --continue` with a
   PostgreSQL service on pushes to `main` and `claude-autopilot`, and on pull
   requests to `main`. It does not run on `codex-autopilot`.

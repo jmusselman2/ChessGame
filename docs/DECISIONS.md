@@ -1077,6 +1077,10 @@ new kind of dependency.
 
 **Status:** Accepted
 
+**Amended 2026-12-16 by `D119`:** the beta may pay for one public IPv4 address, about $3.65 a
+month. **Superseded in part by `D117`, from its cutover:** Render Free then becomes the suspended
+fallback rather than the serving host. Until then this decision's hosting stands.
+
 ### Decision
 
 The beta environment targets `$0` out of pocket while it remains within the
@@ -1382,6 +1386,9 @@ matches how `SUPABASE_URL` and `SUPABASE_ANON_KEY` are already supplied.
 `D032` — Render Free for the Ktor server, the hard `$0` boundary, the
 single-instance topology, and the Supavisor session-mode database route — is
 unchanged.
+
+**Amended by `D117`, from its cutover:** the beta `DATABASE_URL` lives in Secret Manager, and in
+Render's environment only during a failover.
 
 ### Decision
 
@@ -6888,6 +6895,9 @@ keeps it to a handful of files, each about one stretch of the project.
 
 **Relates to:** `D026`, `D079`, `docs/INDEPENDENT-EVALUATION.md`
 
+**Amended by `D117`, from its cutover:** updating `main` then produces a stage release, and
+production changes only through an approved run (`D120`). Who updates `main` does not change.
+
 ### Decision
 
 - **Claude commits and pushes to `claude-autopilot` only.** It does not push, merge,
@@ -8799,3 +8809,222 @@ captured pieces, with all six pieces of each side. Using the game's own drawing 
 preview cannot drift from a game. It is something to look at, so reading 64 squares to a screen
 reader before the choices would only be in the way. Six compact options fit beside it in both
 orientations.
+
+---
+
+## D117 — The Beta Moves to One Compute Engine VM, with Render as a Suspended Fallback
+
+**Date:** 2026-12-16 (recorded 2026-12-25)
+
+**Status:** Accepted. The owner accepted rule 6 on 2026-12-25, and settles it again after the
+`M24.9` rehearsal. Nothing is provisioned, and `D032`'s Render hosting stands until the cutover
+(`M24.11`) is done.
+
+**Supersedes, from the cutover:** `D032`'s choice of Render Free as the serving host.
+
+**Amends, from the cutover:** `D094`'s consequence that updating `main` deploys the beta; and
+`D035`'s rule that the beta `DATABASE_URL` belongs only in Render's environment.
+
+**Relates to:** `D022`, `D032`, `D035`, `D036`, `D062`, `D094`, `D118`, `D119`, `D120`, `M24`,
+[`docs/COMPUTE-ENGINE-DEPLOYMENT.md`](COMPUTE-ENGINE-DEPLOYMENT.md) (the nonbinding design)
+
+### Decision
+
+1. **Host.** The Ktor server runs on one Compute Engine `e2-micro` in `us-central1`: Debian 13,
+   Debian's OpenJDK 25 runtime, the Gradle distribution under a hardened systemd service, and
+   Caddy in front for TLS. No Docker on the VM. The application source does not change.
+2. **Supabase stays on Free,** and the beta keeps using `ChessGame Dev` (`D035`). A second,
+   separate Free project is used only to validate the VM. It holds no beta data.
+3. **Render stays as a suspended fallback,** never a second active server.
+4. **Stop first.** Only one process may serve the production database. In cutover, failover and
+   failback, the host being retired is stopped and confirmed stopped before the other starts.
+   On the VM, stopped means the release timer is disabled and the service is masked, or the VM
+   itself is stopped. If a host cannot be confirmed stopped, it is cut off from the database
+   first.
+5. **A permanent API hostname** on the owner's existing domain. Real domain names, project IDs,
+   addresses and contact emails are not committed.
+6. **Failover route.** The API hostname never becomes a CNAME to Render.
+   - If the VM is up but its application is not, Caddy relays the hostname to Render.
+   - If the VM is lost, the hostname's A record moves to Render with the CAA record unchanged,
+     but only if a rehearsal has proved that Render then serves a Google certificate.
+     Otherwise the VM is rebuilt.
+   - The route is settled with the owner after that rehearsal (`M24.9`).
+7. **Java 25 is three separate changes.** The VM runtime is OpenJDK 25. Render's Docker runtime
+   stage moves to Java 25 as its own tested commit, before the cutover. The Gradle toolchain
+   and CI stay on 24 until the owner schedules that.
+8. **Approval.** Writing and testing the repository files is normal backlog work.
+   Provisioning, validation on the VM, DNS changes, the cutover and later operations each need
+   the owner's approval (`M24.8`–`M24.12`).
+
+### Rationale
+
+Render Free sleeps, and a player pays about a minute for the first request after a quiet spell
+(`D032`). An always-on `e2-micro` in the free tier removes that for the price of a public
+address (`D119`). One small VM running one JVM gains little from containers: systemd supervises
+and confines the process, and Debian patches the runtime.
+
+Stop-first exists because `RealtimeHub` is in one process's memory. Two servers on one database
+look healthy while players stop receiving each other's moves.
+
+Rule 6 replaces a CNAME failover that cannot work. A CNAME cannot share its name with the CAA
+record `D118` requires. Without that record, Render may serve a Let's Encrypt certificate, which
+Android before 7.1.1 rejects.
+
+### Alternatives Considered
+
+- **Docker on the VM.** Viable, second choice: one more daemon and patch stream, and 70–120 MiB
+  of a 1 GB machine.
+- **TLS inside Ktor.** Rejected: needs source changes, puts the key in the application process,
+  and drops every socket on renewal.
+- **Cloud Run, or testing all three options.** Skipped by the owner.
+- **Both hosts active, DNS round-robin or automatic DNS failover.** Rejected: each splits the
+  realtime hub.
+- **Other failover routes** are compared in the design document, section 7.1. One of them, a
+  hostname one level deeper, stays open until an APK uses the hostname.
+
+### Consequences
+
+- After the cutover, updating `main` produces a release for stage. Production changes only
+  through an approved run (`D120`).
+- The production `DATABASE_URL` lives in Secret Manager. Render's copy is removed before Render
+  is suspended, so a resumed service starts health-only, and it is restored only during a
+  failover.
+- The validation project uses the spare Free project slot `D035` left.
+- `D032`'s one-instance rule applies to the VM unchanged.
+
+---
+
+## D118 — The API's Certificates Come Only from Google Trust Services
+
+**Date:** 2026-12-16 (recorded 2026-12-25)
+
+**Status:** Accepted, as a security decision
+
+**Relates to:** `D033`, `D117`, `M17.10`, `M24`,
+[`docs/COMPUTE-ENGINE-DEPLOYMENT.md`](COMPUTE-ENGINE-DEPLOYMENT.md) section 4
+
+### Decision
+
+1. **Every certificate for the API and stage hostnames comes from Google Trust Services.**
+   Never Let's Encrypt, on any host, a failover included.
+2. **Two guards.** Caddy names Google Trust Services as the site's only issuer, and a CAA record
+   on each hostname allows only `pki.goog`. The CAA record is never widened or removed to make
+   something work.
+3. **`minSdk 22` stays.** Hosting is not a reason to drop old devices.
+4. **The real certificate is tested.** A publicly trusted certificate from the production
+   directory must work on API 22 before any APK depends on it. A staging certificate proves
+   nothing about old devices.
+5. **Credentials** for the certificate account are supplied as systemd credentials and are never
+   in the Caddyfile or in git.
+
+### Rationale
+
+The app supports Android 5.1 and uses the system trust store. Android before 7.1.1 does not
+trust Let's Encrypt's root, and the cross-sign that covered it expired on 2024-09-30. Google
+Trust Services chains to GlobalSign Root CA, which those devices trust; Render and Supabase
+serve that chain today. Caddy defaults to Let's Encrypt, so a default setup would silently lock
+out supported devices.
+
+### Alternatives Considered
+
+- **Caddy's global `acme_ca` option alone.** Rejected: it is not documented as removing the
+  Let's Encrypt fallback.
+- **Raise `minSdk` to 25.** Rejected by the owner.
+
+### Consequences
+
+- The GlobalSign cross-sign expires on 2028-01-28. Old devices will then fail against Supabase
+  too. What to do about `minSdk` is a separate product decision, due before that date.
+- Render asks for CAA records that also allow Let's Encrypt. This rule refuses that, so a
+  certificate from Render under it must be proved in a rehearsal (`D117`, rule 6).
+
+---
+
+## D119 — The Beta May Pay for One Public Address
+
+**Date:** 2026-12-16 (recorded 2026-12-25)
+
+**Status:** Accepted
+
+**Amends:** `D032`'s rule that the beta must remain `$0` a month.
+
+**Relates to:** `D032`, `D035`, `D117`, `M24`
+
+### Decision
+
+1. **The beta may cost about $3.65 a month,** the price of the VM's static public IPv4 address.
+   Small usage charges may bring it to about $3.90. Account credits may cover it.
+2. **Everything else stays within free tiers:** the `e2-micro`, its 20 GB standard disk,
+   storage, secrets and uptime checks, Supabase Free and Render Free.
+3. **Anything more needs the owner's approval first,** including `e2-small`, snapshots, a load
+   balancer, a paid Supabase or Render plan, or a domain purchase. The owner already has a
+   domain, so none is planned.
+4. **Budgets are alerts, not limits.** A budget only sends a notification. Spending is
+   controlled by what is provisioned and by a monthly review of billing by SKU.
+
+### Rationale
+
+A public IPv4 address is the one part of the design with no free allowance. The owner accepts
+that small cost for a server that does not sleep.
+
+### Alternatives Considered
+
+- **Keep the hard `$0` rule.** Rejected by the owner: no always-on public VM fits it.
+- **Disable billing automatically at a threshold.** Rejected: it would shut the beta down.
+
+### Consequences
+
+- Unlike Render without a payment method, Google Cloud can bill for a mistake. `D032`'s
+  provider-enforced boundary no longer protects the serving host.
+- `D032`'s rule stands for Render and Supabase: no payment method on Render, and no automatic
+  upgrade on either.
+- This clears the recurring-cost stop condition for the amount in rule 1 only. It does not
+  authorize provisioning (`D117`, rule 8).
+
+---
+
+## D120 — A Release Never Crosses a Migration by Itself, and Stage Cannot Reach Production
+
+**Date:** 2026-12-16 (recorded 2026-12-25)
+
+**Status:** Accepted
+
+**Relates to:** `D035`, `D077`, `D094`, `D117`, `M24`,
+[`docs/COMPUTE-ENGINE-DEPLOYMENT.md`](COMPUTE-ENGINE-DEPLOYMENT.md) section 5
+
+### Decision
+
+1. **Every release records its highest migration,** the archive's checksum and its commit. The
+   checksum is verified before anything is unpacked.
+2. **Automatic rollback only across equal migrations.** A release that fails its health check is
+   rolled back automatically only when the previous release has the same highest migration.
+   Otherwise the service stops and the owner is alerted.
+3. **Older code is refused.** The VM records the highest migration ever started against each
+   role's database, before each start. A release below that mark is refused unless the owner
+   overrides it after checking that the migration was additive. After a rebuild or a failover
+   the mark is set from the database itself. The same rule governs which commit Render may run.
+4. **Healthy means the right build with a database.** The check requires `/health` to name the
+   expected commit without `health-only`, and `/health/database` to answer `ok`.
+5. **Stage and production are separate** in secrets, database, Supabase project and release
+   channel. The VM holds one role at a time, enforced by IAM: in the stage role it cannot read a
+   production secret.
+6. **Production changes only with the owner's approval of that run.** CI publishes to stage by
+   itself. It uses short-lived federated credentials, stores no cloud key, and has no shell on
+   the VM.
+7. **A host stopped for failover stays stopped.** No deploy, timer or reboot may start it.
+
+### Rationale
+
+Migrations run at server start and only go forward. A release can migrate the database and then
+fail, and the previous code may misread the new schema while appearing healthy. Stopping is
+better than quietly damaging games.
+
+### Alternatives Considered
+
+- **Always roll back automatically.** Rejected for the reason above.
+- **One release channel and one secret.** Rejected: a stage mistake could reach beta data.
+
+### Consequences
+
+- A failed release that added a migration means downtime until the owner acts.
+- Additive migrations make manual rollback possible and stay the preferred kind.

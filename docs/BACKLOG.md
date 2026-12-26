@@ -69,6 +69,7 @@ two-digit milestone numbers so the files sort in order (`M01-M05.md`, `M21.md`).
 | `M21`     | AI Opponent, Local Game Persistence, and Game-Screen Polish | [`backlog/M21.md`](backlog/M21.md)          | Done   |
 | `M22`     | Play and Social Improvements                                | [`backlog/M22.md`](backlog/M22.md)          | Done   |
 | `M23`     | Chess Experience and Personalization                        | [`backlog/M23.md`](backlog/M23.md)          | Done   |
+| `M24`     | Compute Engine Hosting                                      | [below]                                     | Active |
 
 The archives, by phase: `M01-M05.md` local chess; `M06-M13.md` the server and online
 play; `M14-M17.md` the multiplayer client through the friend beta; `M18-M20.md` the
@@ -139,3 +140,503 @@ unless the owner explicitly closes it (`D103`).
 
 A single milestone-level task with no sub-tasks (for example `M18.1`, `M18`'s only
 task) is selected the same way.
+
+# M24 — Compute Engine Hosting
+
+Move the beta server from Render Free to one Compute Engine VM, without changing the
+application. The owner approved the architecture on 2026-12-16. The binding rules are `D117`
+(hosting and stop-first), `D118` (Google-only certificates), `D119` (cost) and `D120` (release
+safety). The design, with every setting, procedure and threshold, is
+[`docs/COMPUTE-ENGINE-DEPLOYMENT.md`](COMPUTE-ENGINE-DEPLOYMENT.md), called "the design" below.
+Read all five before starting any task here. The architecture choice is closed.
+
+`M24.1`–`M24.7` build and test files in this repository. They are normal autonomous work.
+`M24.8`–`M24.12` touch real accounts, DNS or the live beta. They are `BLOCKED` until the owner
+approves each one.
+
+**Limits for every `M24` task**
+
+- No call to a real Google Cloud, Supabase, Render, DNS or registrar account before the task
+  that has approval for it. `M24.1`–`M24.7` never need one.
+- No secret, real project ID, domain, IP address or email address in any committed file, test
+  output or note. Use the design's placeholders. Real values go in a git-ignored `config.env`.
+- No change to application source (`server/src`, `chess-core`, `chess-ai`, `chess-app`), the
+  Gradle toolchain, `ci.yml`'s Java version, `render.yaml` or `database-availability.yml`,
+  unless the task says so.
+- Render keeps serving the beta until `M24.11`. Nothing earlier may break it.
+- Never two servers on the production database, never an automatic rollback across a migration, never a
+  Let's Encrypt certificate, never a widened CAA record.
+- Shell scripts use LF endings and have their executable bit set in git
+  (`git update-index --chmod=+x`), which Windows does not do.
+- The commit, push and CI rules are `CLAUDE.md`'s. `infra-check.yml` (`M24.1`) is part of the
+  required CI for any commit that triggers it.
+
+**Approval.** When the owner approves a blocked task, add the approval with its date to the
+task's entry and change its status to `TODO`. An approval covers that task only. The owner
+enters every secret value.
+
+| Task     | Title                                          | Depends on           | Status    |
+| -------- | ---------------------------------------------- | -------------------- | --------- |
+| `M24.1`  | Baseline and infrastructure checks             | None                 | `TODO`    |
+| `M24.2`  | Host configuration                             | `M24.1`              | `TODO`    |
+| `M24.3`  | Release packaging and deploy tooling           | `M24.2`              | `TODO`    |
+| `M24.4`  | Provisioning and bootstrap scripts             | `M24.3`              | `TODO`    |
+| `M24.5`  | Release workflow, inert until enabled          | `M24.4`              | `TODO`    |
+| `M24.6`  | Runbooks and developer documents               | `M24.5`              | `TODO`    |
+| `M24.7`  | Render's image runs Java 25                    | `M24.1`              | `TODO`    |
+| `M24.8`  | Provision and bootstrap the VM in stage        | `M24.6`              | `BLOCKED` |
+| `M24.9`  | First release and isolated validation          | `M24.7`, `M24.8`     | `BLOCKED` |
+| `M24.10` | Permanent hostname, still served by Render     | `M24.9`              | `BLOCKED` |
+| `M24.11` | Production cutover                             | `M24.10`             | `BLOCKED` |
+| `M24.12` | Operational acceptance                         | `M24.11`             | `BLOCKED` |
+
+---
+
+## M24.1 — Baseline and infrastructure checks
+
+**Status:** TODO
+
+**Depends on:** None
+
+### Objective
+
+Confirm the facts the design rests on, and set up one command that checks everything the later
+tasks add.
+
+### Acceptance Criteria
+
+- The design's section 2 is checked against the current code: the archive's path and layout,
+  the environment variables, both health answers, the bind address, and the highest migration.
+  Any difference is corrected in the design in the same change.
+- `./gradlew -PserverOnly=true :server:distTar` succeeds. The note records the archive's name
+  and size.
+- `infra/gce/check.sh` runs every infrastructure check in containers, so it works on Windows and
+  in CI: `shellcheck`, the script tests, `systemd-analyze verify` on Debian 13, `caddy adapt`,
+  and `actionlint`. Image versions are pinned. A check with nothing to examine yet says so and
+  passes; a failing check fails the command.
+- `.github/workflows/infra-check.yml` runs it on pushes to `main` and `claude-autopilot` and on
+  pull requests to `main`, only when `infra/**`, `database/migrations/**` or a workflow file
+  changes. It has read-only permissions and no secrets.
+- `config.env` under `infra/gce/` is git-ignored.
+
+### Limits
+
+- Needs Docker Desktop running. If it cannot be started, that is a missing prerequisite: stop
+  and say so.
+- Do not install tools on the laptop for this. The containers carry them.
+
+### Verification
+
+`check.sh` passes locally, and fails when given a deliberately broken script. `infra-check.yml`
+is green on the pushed commit. `./gradlew build` and `git diff --check`.
+
+---
+
+## M24.2 — Host configuration
+
+**Status:** TODO
+
+**Depends on:** M24.1
+
+### Objective
+
+Write every file the VM needs, in `infra/gce/host/`, as the design's sections 3, 4.2, 5.4 and
+5.5 describe.
+
+### Acceptance Criteria
+
+- **`chessgame.service`** has the design's sandboxing (without `MemoryDenyWriteExecute`), memory
+  limits, restart policy and `LoadCredentialEncrypted=`. A wrapper exports `DATABASE_URL` from
+  the credentials directory and `exec`s `bin/server`. It prints nothing secret.
+- **All project units install to `/usr/local/lib/systemd/system`,** and a test in a Debian 13
+  container proves that `systemctl mask` works on `chessgame.service` there.
+- **Other units:** the secret fetch (role-aware, `systemd-creds encrypt` with the vTPM and a
+  documented host-key fallback), the 2-minute release timer, the weekly JRE check (using
+  `try-restart`, so it never starts a stopped service), and the memory log.
+- **The environment template** holds the design's JVM settings, `MALLOC_ARENA_MAX=2` and `PORT`.
+  It uses no `MaxRAMPercentage`.
+- **The Caddyfile template** covers the stage and production hostnames, and has two upstream
+  modes for production: the local server, and a relay to Render's address with the right `Host`.
+  Switching between them is one documented command and a reload.
+- `caddy adapt` shows **exactly one issuer, the Google Trust Services directory, for each
+  site** in both modes, and a test fails if any other issuer appears. EAB values come from
+  systemd credentials, and the test proves the placeholders are accepted.
+- Settings for journald, `unattended-upgrades` (window, reboot time, Caddy's origin), zram, and
+  nftables (8080 closed except on loopback).
+
+### Limits
+
+- Anything provable only on the real VM is listed in the note as open for `M24.9`, not claimed.
+
+### Verification
+
+`check.sh`, with `systemd-analyze verify` clean apart from listed paths that exist only on the
+VM. `./gradlew build` and `git diff --check`.
+
+---
+
+## M24.3 — Release packaging and deploy tooling
+
+**Status:** TODO
+
+**Depends on:** M24.2
+
+### Objective
+
+Build a release archive with its manifest, and the script that installs it safely (the design,
+sections 5.2 and 5.3; `D120`). Write the tests first: this is the riskiest code in the
+milestone.
+
+### Acceptance Criteria
+
+- **Packaging** (`infra/gce/ci/package-release.sh`) produces `server-<sha>.tar` and a manifest
+  with the full commit, the SHA-256 and `highestMigration`. The migration is compared as a
+  number, with a test where both `V9` and `V10` exist.
+- **`infra/gce/bin/chessgame-deploy [<sha>] [--accept-older-schema]`** follows the design's
+  section 5.3 in that order.
+- Its outside commands can be replaced, so the tests need no systemd, network or cloud account.
+- **Tests** cover at least:
+  1. a good deploy, with the symlink switched atomically;
+  2. a checksum mismatch, where nothing is unpacked;
+  3. a health-only release, a release naming the wrong build, and one whose database check
+     fails: each rolls back when migrations match;
+  4. a failed release with a newer migration: stopped, recorded, non-zero exit, no rollback;
+  5. a first release with nothing to roll back to: stopped;
+  6. a release below the high-water mark: refused, then accepted with the override;
+  7. the mark raised even when the release fails after starting;
+  8. a production deploy with no mark: refused;
+  9. separate marks for stage and production;
+  10. another role's channel ignored;
+  11. a masked service: refused before anything changes;
+  12. a second run while one is in progress: refused;
+  13. only the last 5 releases kept, and never the current or previous one removed.
+- A documented command sets the mark from a number the owner read in the database.
+- Error messages and logs contain no secret.
+
+### Limits
+
+- The script never edits the database and needs no database client.
+
+### Verification
+
+`check.sh`. For cases 4, 6, 8 and 11, the note records that the test fails when the guard is
+removed. `./gradlew build` and `git diff --check`.
+
+---
+
+## M24.4 — Provisioning and bootstrap scripts
+
+**Status:** TODO
+
+**Depends on:** M24.3
+
+### Objective
+
+Write the scripts that create the cloud resources and prepare the VM, without running them
+against anything real.
+
+### Acceptance Criteria
+
+- **`provision.sh`** covers the design's sections 3 and 5: network and firewall, the regional
+  static address, the VM, its service account, the release bucket with a lifecycle rule, the
+  secrets, Workload Identity Federation, uptime checks, alerts and the budget alert. Each step
+  is safe to run again.
+- **Both scripts print their plan by default.** Making changes needs an explicit flag and a
+  `config.env`. The plan names every resource and every billable item.
+- **Roles are enforced by IAM.** The first run creates stage secrets only, and the VM's identity
+  can read only those. Switching role is its own command, and it revokes as well as grants.
+- **The two release channels have separate writers.** The production one is usable only from the
+  `production` GitHub environment. The note says which mechanism was chosen and why.
+- Federated access is limited to this repository and `main`. CI's identities cannot reach the
+  VM or read a secret.
+- **`bootstrap.sh`** installs the packages and the files from `M24.2` and `M24.3`, disables
+  `google-osconfig-agent`, and sets the role. Running it again never unmasks or starts a masked
+  service, and a test proves it.
+- `config.example.env` lists every value with a placeholder.
+
+### Limits
+
+- No `gcloud` call to a real project. Tests use a stand-in that records the commands.
+- Nothing outside `D119`'s allowance: no load balancer, NAT, snapshot schedule, Cloud DNS or
+  larger machine.
+
+### Verification
+
+`check.sh`, including the plan output compared with the expected commands. `./gradlew build` and
+`git diff --check`.
+
+---
+
+## M24.5 — Release workflow, inert until enabled
+
+**Status:** TODO
+
+**Depends on:** M24.4
+
+### Objective
+
+Add `.github/workflows/release-gce.yml`, which publishes releases once the owner enables it, and
+does nothing before that.
+
+### Acceptance Criteria
+
+- It runs after `CI` succeeds on `main`, and by hand for promotion and rollback.
+- **It does nothing, without a red run, until a repository variable enables it.** It will reach
+  `main` before anything is provisioned.
+- **It acts only on a push to `main` in this repository.** It checks the triggering event, the
+  source repository and that the commit is on `main`, so a pull request from a branch named
+  `main`, forks included, cannot publish.
+- It builds that exact commit with the same Java as `ci.yml`, packages it with `M24.3`'s script,
+  uploads the release, then writes the stage channel.
+- Writing the production channel is a separate job in the `production` environment. A manual
+  rollback to a release with a lower `highestMigration` is refused unless the run's input
+  accepts it.
+- It uses Workload Identity Federation, no stored key, and the least permissions per job.
+- It polls the public `/health` for the commit and fails if it does not appear. Hostnames and
+  project values come from GitHub variables or secrets, never the file. The note says which of
+  them would appear in public logs.
+
+### Limits
+
+- Do not set repository variables, secrets or environments: that is `M24.8`.
+- `ci.yml` is unchanged.
+
+### Verification
+
+`actionlint` through `check.sh`. The note goes through each condition for: the variable unset, a
+fork's pull request, a push to `claude-autopilot`, and a push to `main`. GitHub runs such a
+workflow only from the default branch, so the first real skip is seen after the owner next
+updates `main`; the note lists it as pending. `./gradlew build` and `git diff --check`.
+
+---
+
+## M24.6 — Runbooks and developer documents
+
+**Status:** TODO
+
+**Depends on:** M24.5
+
+### Objective
+
+Turn the design's procedures into steps that can be followed under pressure.
+
+### Acceptance Criteria
+
+- `infra/gce/RUNBOOK.md` covers: provisioning; bootstrap; first release; validation V0–V8;
+  hostname first; cutover; failover with the VM up; failover with the VM lost; failback; rebuild;
+  role change; secret rotation on both hosts; the `e2-small` upgrade; and the monthly review.
+- Every step is a command or a named dashboard action, with what to see before going on.
+- **In cutover, failover and failback, stopping the old server and confirming it, then checking
+  the migration, are numbered steps before the new server starts.** They match the design's
+  sections 6 and 7 step for step.
+- Each step says who does it: the owner for secrets, approvals, DNS, Render and signing.
+- The failover steps follow `D117`, rule 6. If the owner has changed that rule, the runbook, the
+  design and the decision change together.
+- `docs/DEVELOPMENT.md` explains how to check `infra/`. `docs/ARCHITECTURE.md` and `AGENTS.md`
+  say that the VM is planned and Render still serves the beta.
+
+### Limits
+
+- Placeholders only. Do not describe the VM as live.
+
+### Verification
+
+Walk through cutover, both failovers and failback on paper, and record for each step which hosts
+are running: never two. `git diff --check`; `./gradlew build` before `DONE`.
+
+---
+
+## M24.7 — Render's image runs Java 25
+
+**Status:** TODO
+
+**Depends on:** M24.1
+
+### Objective
+
+Move the Docker image's runtime off Java 24, which no longer gets fixes, so that a failover
+never lands on it.
+
+### Acceptance Criteria
+
+- Only the `Dockerfile`'s runtime stage changes, to `eclipse-temurin:25-jre-alpine`. The build
+  stage, the Gradle toolchain and CI stay on 24 (`D117`, rule 7).
+- It is a commit of its own, with only its documentation.
+- `scripts/verify-server-image.sh` passes all of its checks, and the running container reports
+  Java 25.
+- `docs/DEVELOPMENT.md` is updated if it names the runtime version.
+
+### Limits
+
+- Test only against the local disposable database.
+- It reaches Render when the owner next updates `main`. The note says that, and does not claim it
+  is live. `M24.11` requires it to be.
+
+### Verification
+
+The script's output, `./gradlew build` and `git diff --check`.
+
+---
+
+## M24.8 — Provision and bootstrap the VM in stage
+
+**Status:** BLOCKED
+
+**Depends on:** M24.6
+
+**Blocked on:** the owner's approval to create cloud resources and start `D119`'s spending. The
+owner also supplies the Google Cloud project with billing, the stage Supabase project, the DNS
+records, and secret values.
+
+### Objective
+
+Create the VM in the stage role, with a real certificate for the stage hostname.
+
+### Acceptance Criteria
+
+- The owner has seen the plan output before it is applied.
+- The VM, network, address, bucket, identities, alerts and budget alert exist as planned, and a
+  test alert arrives. The production secret does not exist, or nothing can read it.
+- The CAA records for both hostnames are confirmed as `pki.goog` only. They already exist. The
+  owner adds the A record for `api-stage.<domain>`.
+- The stage Supabase project has anonymous sign-ins on, and holds no beta data.
+- Caddy serves a production Google Trust Services certificate for `api-stage.<domain>`, chaining
+  to GlobalSign Root CA. The EAB key is used within 7 days of creation.
+- GitHub's variables, secrets and `production` environment are set, with the owner as its
+  required reviewer.
+- Only ports 80 and 443 answer from outside, and SSH works only through IAP.
+
+### Limits
+
+- Stage only. No production secret, no A record for `api.<domain>`, no change to Render.
+
+---
+
+## M24.9 — First release and isolated validation
+
+**Status:** BLOCKED
+
+**Depends on:** M24.7, M24.8
+
+**Blocked on:** the owner's approval to enable releases and run validation, including adding
+`api-stage.<domain>` to the Render service for V8.
+
+### Objective
+
+Deliver a release through the whole pipeline, and measure the VM against the design's section 9.
+
+### Acceptance Criteria
+
+- The first release reaches the VM through the stage channel. `/health` names its commit, and
+  `/health/database` answers `ok`.
+- V0–V7 run, and each gate in the design's table is recorded with its measured value. Any
+  shortfall is fixed and measured again, or taken to the owner.
+- **V4 uses the publicly trusted certificate** on API 22 and on the Pixel 7, and records the
+  chain.
+- V3 proves on the real VM: a failed release with a newer migration does not roll back, and the
+  failover stop survives a reboot and a channel change.
+- V5 proves the stage identity is refused a production secret.
+- **V8 records whether Render, with the CAA record kept, verifies the A record and serves a
+  Google certificate.** Only handshakes and `/health` go through Render's address, because that
+  service is the live beta. `api-stage.<domain>` is removed from Render afterwards.
+- The design's estimates are replaced by measurements, and its section 7 and `D117`'s rule 6 are
+  settled from V8 with the owner. If a different hostname is needed, it is chosen now, before any
+  APK uses one.
+
+### Limits
+
+- Synthetic accounts and the stage database only. No production credential on the VM.
+- `e2-small` needs its own approval (`D119`).
+
+---
+
+## M24.10 — Permanent hostname, still served by Render
+
+**Status:** BLOCKED
+
+**Depends on:** M24.9
+
+**Blocked on:** the owner's approval, after `M24.9` passes. The owner changes DNS and signs the
+APK (`D040`).
+
+### Objective
+
+Move apps to `api.<domain>` while Render remains the only server (the design, section 6.1).
+
+### Acceptance Criteria
+
+- `api.<domain>` reaches Render through Caddy's relay. HTTPS, sign-in, a move and a held socket
+  work through it.
+- It presents the Google chain on API 22 and on the Pixel 7 **before** the APK is built.
+- A signed APK using `https://api.<domain>` plays a full game on both devices.
+- `database-availability.yml` reads its address from a GitHub variable or secret, and a manual
+  run passes. No hostname is committed.
+- The VM's own server still uses only the stage database.
+
+### Limits
+
+- Render stays active and unchanged.
+
+---
+
+## M24.11 — Production cutover
+
+**Status:** BLOCKED
+
+**Depends on:** M24.10
+
+**Blocked on:** the owner's separate approval for the cutover window.
+
+### Objective
+
+Make the VM the beta's only server (the design, section 6.2).
+
+### Acceptance Criteria
+
+- Before the window: Render runs the Java 25 image from `M24.7`; both hosts have the same commit;
+  and its highest migration equals the database's.
+- The runbook is followed in order. **Render is without `DATABASE_URL`, suspended, and confirmed
+  down before the VM starts against the production database.** The note records the time of each
+  step.
+- The VM's identity can read the production secret and no longer the stage one.
+- The health gate passes, then sign-in, a full game and a socket work on API 22 and the Pixel 7.
+- 72 hours pass with no unexplained restart, failed uptime check or lost update.
+- If the VM will not serve, it is stopped and masked before Render returns, by the runbook.
+- `render.yaml`, `CLAUDE.md`, `AGENTS.md`, `docs/ARCHITECTURE.md`, `docs/DEVELOPMENT.md`,
+  `docs/AUTONOMOUS-DEVELOPMENT.md` and `README.md` then describe the new hosting, including that
+  updating `main` no longer changes production by itself. `D032`'s and `D117`'s status notes say
+  that the cutover has happened, with its date.
+
+### Limits
+
+- No schema change in the window. `main` is frozen until it closes.
+
+---
+
+## M24.12 — Operational acceptance
+
+**Status:** BLOCKED
+
+**Depends on:** M24.11
+
+**Blocked on:** the owner's approval for the drills, which interrupt the beta.
+
+### Objective
+
+Prove the new hosting can be run, recovered and paid for as designed.
+
+### Acceptance Criteria
+
+- One full failover and failback drill on the real services, with the running hosts recorded at
+  each step: never two.
+- One rebuild drill in 60 minutes or less, with the high-water mark set from the database.
+- A full month's billing reviewed by SKU and within `D119`. Any other cost is explained or
+  removed.
+- Before the account's credits end, the owner confirms how the address will be paid for.
+- The runbook holds the recurring work: a monthly billing and memory review, and a quarterly
+  failover and rebuild drill.
+- The design records the measured results and is marked as built.
+
+### Limits
+
+- Later drills and upgrades need the owner's go-ahead each time.

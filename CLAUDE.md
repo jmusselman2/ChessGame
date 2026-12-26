@@ -59,6 +59,15 @@ per-viewer allowlist projection, and deck order, unknown card identity, the seed
 snapshots and raw events never do) and `D070` (a payload is identified by
 `(gameId, version, viewer)`).
 
+Also read `docs/COMPUTE-ENGINE-DEPLOYMENT.md` before any work on hosting, deployment, release
+delivery, TLS certificates, DNS, or failover, including any `M24` task. It holds the approved
+Compute Engine design with its cutover, failover and failback order. Its binding outcomes are
+`D117` (one VM, Render as a suspended fallback, and the host being retired always stops first),
+`D118` (certificates only from Google Trust Services), `D119` (what the beta may cost) and
+`D120` (no automatic rollback across a migration, and separate stage and production
+credentials). It is not built yet: Render serves the beta until `M24.11`, and `M24.8` onwards
+needs the owner's approval.
+
 Also read `docs/FUTURE.md` before triaging or scheduling work that is not in the
 MVP. It holds every non-MVP item under a stable `F` number, with its source, open
 decisions, dependencies, value to players and rough effort. It is nonbinding: `docs/MVP.md` stays
@@ -87,7 +96,8 @@ does not exist yet — and it defers to every document above it. Anything in it
 that needs to bind becomes a decision in `docs/DECISIONS.md` (see `D044`).
 `docs/UNDO-STORAGE.md` and `docs/GAME-STATE-VISIBILITY.md` are absent for the same
 reason: they are nonbinding analysis, and `D061`, and `D069` and `D070`, are their binding
-outcomes. `docs/FUTURE.md` is absent because it is nonbinding detail for items
+outcomes. `docs/COMPUTE-ENGINE-DEPLOYMENT.md` is absent likewise: `D117`–`D120` bind.
+`docs/FUTURE.md` is absent because it is nonbinding detail for items
 whose scope `docs/MVP.md` already binds (`D072`). Standalone analysis documents
 in general carry no precedence of their own (`D062`). `AGENTS.md` is absent too:
 it is a descriptive map of the code that defers to every document above.
