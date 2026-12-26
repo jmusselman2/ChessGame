@@ -132,7 +132,7 @@ one first.
     - silent product-behavior changes.
 15. Update `docs/BACKLOG.md` (set the task `DONE` — unless its acceptance
     criteria require a successful CI run, see the exception in **Default
-    Autonomy Scope** — and add a short `Completed:` note with the date and how
+    Autonomy Scope** — and add a short completion note with the date and how
     it was locally verified).
 16. Record meaningful architecture decisions in `docs/DECISIONS.md`.
 17. Update `docs/DEVELOPMENT.md` if any command, version, or environment detail

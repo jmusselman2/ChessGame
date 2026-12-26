@@ -28,6 +28,9 @@ keystore.properties
 .DS_Store
 Thumbs.db
 
+# Python bytecode from the art and sound scripts
+__pycache__/
+
 # Temporary/editor backup files
 *.bak
 *.backup
