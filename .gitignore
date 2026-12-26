@@ -17,6 +17,9 @@ local.properties
 .env
 .env.local
 
+# Real values for the Compute Engine scripts (M24). Only config.example.env is committed.
+infra/gce/**/config.env
+
 # Android release signing. The beta keystore and its passwords are the owner's and
 # stay outside the repository; the build reads them through -PchessKeystoreFile and
 # friends. See docs/DEVELOPMENT.md and M17.1.

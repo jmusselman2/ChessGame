@@ -1,0 +1,37 @@
+name: Infrastructure Check
+
+# The checks for infra/ and the workflows (M24.1). Migrations are included because the release
+# manifest is built from their numbers (D120). Locally: bash infra/gce/check.sh
+on:
+  push:
+    branches:
+      - main
+      - claude-autopilot
+    paths:
+      - 'infra/**'
+      - 'database/migrations/**'
+      - '.github/workflows/**'
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'infra/**'
+      - 'database/migrations/**'
+      - '.github/workflows/**'
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Check infrastructure files
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Run every infrastructure check
+        run: infra/gce/check.sh

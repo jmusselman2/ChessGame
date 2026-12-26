@@ -99,18 +99,18 @@ drift, and then as Podman, tested on the same VM with B stopped.
 
 ## 2. What the server needs from a host
 
-Checked against the code on 2026-12-25.
+Checked against the code on 2026-12-25, and again on 2026-12-26 (`M24.1`).
 
 | Area | Fact |
 |---|---|
-| Build | `./gradlew -PserverOnly=true :server:distTar` writes `server/build/distributions/server.tar` without the Android SDK: 80 jars, about 31 MB, unpacking to `server/bin` and `server/lib` [M]. Migrations are inside `server.jar`. |
+| Build | `./gradlew -PserverOnly=true :server:distTar` writes `server/build/distributions/server.tar` without the Android SDK: 80 jars, 32,170,496 bytes (30.7 MiB), unpacking to `server/bin` and `server/lib` [M]. Migrations are inside `server/lib/server.jar`, under `db/migration`. |
 | Runtime | Built by a JDK 24 toolchain. Starts on OpenJDK 25 in health-only mode [M]. `bin/server` honours `JAVA_HOME` and `JAVA_OPTS` and `exec`s the JVM. |
 | Listening | Plain HTTP on `0.0.0.0`, port from `PORT`, default 8080. The bind address is fixed in code, so the firewall must close 8080. |
-| Configuration | `DATABASE_URL` (secret), `SUPABASE_URL` (public), `PORT`, and `RENDER_GIT_COMMIT` (optional: names the build in `/health`). |
-| Health-only trap | With either of the first two missing, the server starts, serves only `/health`, and answers `200`. The body then says `health-only`. A gate must read the body. |
-| `/health` | `ChessGame server is healthy (build <first 7 characters of the commit>)` |
+| Configuration | `DATABASE_URL` (secret), `SUPABASE_URL` (public), `PORT`, and `RENDER_GIT_COMMIT` (optional: names the build in `/health`). Render sets the last one itself; the VM must set it for each release, or section 5.3's health gate cannot pass. |
+| Health-only trap | With either of the first two missing or blank, the server starts, serves only `/health`, and answers `200`. The body then says `health-only`. A gate must read the body. |
+| `/health` | `ChessGame server is healthy (build <first 7 characters of the commit>)`. Health-only: `ChessGame server is healthy (health-only: DATABASE_URL and SUPABASE_URL are not set) (build <…>)`, whichever of the two is missing. Without a commit, neither has the build part. |
 | `/health/database` | `{"status":"ok"}` with `200`, or `{"status":"unavailable"}` with `503`. Not registered in health-only mode. |
-| Database | A Hikari pool of 5 with time limits (`D077`), after Flyway migrates on a pool of its own. Migrations are forward-only and run at every start. |
+| Database | A Hikari pool of 5 with time limits (`D077`), after Flyway migrates on a pool of its own. Migrations are forward-only and run at every start. The highest is `V16`. |
 | Supabase route | The session pooler on port 5432 with `sslmode=require` (`D032`, `docs/DEVELOPMENT.md`). |
 | Realtime | `/ws`, one process only. A message is a hint; clients read state over HTTPS (`D022`). |
 | Logs and disk | Logs to stdout. Writes no files. |
@@ -623,6 +623,10 @@ What the 2026-12-25 check changed from the design as approved:
   as numbers.
 - **The domain exists,** so there is no purchase step.
 - **The GlobalSign expiry** is confirmed as 2028-01-28.
+
+The 2026-12-26 check (`M24.1`) found nothing in section 2 that changes the design. It made these
+facts exact: the archive's size, both `/health` texts, a blank variable counting as missing, the
+highest migration, and that the VM must set `RENDER_GIT_COMMIT` itself.
 
 ## References
 

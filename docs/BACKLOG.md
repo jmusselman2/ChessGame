@@ -177,7 +177,7 @@ enters every secret value.
 
 | Task     | Title                                          | Depends on           | Status    |
 | -------- | ---------------------------------------------- | -------------------- | --------- |
-| `M24.1`  | Baseline and infrastructure checks             | None                 | `TODO`    |
+| `M24.1`  | Baseline and infrastructure checks             | None                 | `DONE`    |
 | `M24.2`  | Host configuration                             | `M24.1`              | `TODO`    |
 | `M24.3`  | Release packaging and deploy tooling           | `M24.2`              | `TODO`    |
 | `M24.4`  | Provisioning and bootstrap scripts             | `M24.3`              | `TODO`    |
@@ -194,7 +194,7 @@ enters every secret value.
 
 ## M24.1 — Baseline and infrastructure checks
 
-**Status:** TODO
+**Status:** DONE
 
 **Depends on:** None
 
@@ -229,6 +229,48 @@ tasks add.
 
 `check.sh` passes locally, and fails when given a deliberately broken script. `infra-check.yml`
 is green on the pushed commit. `./gradlew build` and `git diff --check`.
+
+### Completion note — 2026-12-26
+
+**Stop.** 2026-12-26: Docker Desktop was not running. The owner said to go on the same day, and
+it was then started from the session.
+
+**Built.**
+
+- `infra/gce/check.sh` runs the five checks at the same time in containers that have no network
+  and see only `infra/` and `.github/`, read-only. It finds files by name: `*.sh`, `*.bats` and
+  anything with a shell first line; `*.bats` as the script tests; systemd unit files; `Caddyfile`,
+  `Caddyfile.*` and `*.caddyfile`; and every workflow.
+- `infra/gce/check.Dockerfile` is the Debian 13 image for the script tests and
+  `systemd-analyze`. All four images are pinned by version and digest. The `bats` and `systemd`
+  packages inside the Debian one are Debian 13's current ones, not pinned.
+- Units are verified in `/usr/local/lib/systemd/system`, and any message fails the check, because
+  `systemd-analyze` only warns about an unknown setting. `M24.2`'s list of paths that exist only
+  on the VM has to be added there.
+- `.github/workflows/infra-check.yml`, and the `config.env` ignore rule.
+
+**Design corrections** (section 2; nothing that changes the design). The archive's exact size,
+the health-only `/health` text, a blank variable counting as missing, the highest migration
+(`V16`), and that the VM must set `RENDER_GIT_COMMIT` for each release, or the health gate in
+section 5.3 cannot pass.
+
+**Archive.** `server.tar`, 32,170,496 bytes (30.7 MiB), 80 jars.
+
+**Verification.**
+
+- `check.sh` passes from Git Bash on Windows and on GitHub's Linux runner.
+- It exits 1 for each of these: a broken `.sh`, a fault in a script with no extension, a failing
+  test, an unknown unit setting, a missing `ExecStart` program, an unknown Caddy directive, a
+  broken workflow, a Debian image that does not build, and no Docker. A valid file of each kind
+  passes.
+- `./gradlew build` and `git diff --check`: clean.
+- Commit `b7fb293`: [CI](https://github.com/jmusselman2/ChessGame/actions/runs/51942356810) and
+  [Infrastructure Check](https://github.com/jmusselman2/ChessGame/actions/runs/51942356966) are
+  green. The second ran with a token that can only read.
+
+**Not proven.** The workflow's pull request trigger has not fired yet. The health answers were
+checked in the code and its tests, not by running the archive; its start on OpenJDK 25 is still
+the design's earlier measurement.
 
 ---
 
