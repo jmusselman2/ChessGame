@@ -1,0 +1,46 @@
+# The game server (M24). Installed in /usr/local/lib/systemd/system, never /etc/systemd/system:
+# "systemctl mask" refuses a unit whose file is there, and the stop-first rule needs mask (D117).
+
+[Unit]
+Description=ChessGame server
+Wants=network-online.target chessgame-secrets.service
+After=network-online.target chessgame-secrets.service
+# Nothing to run until the first release is installed.
+ConditionPathExists=/opt/chessgame/current
+
+[Service]
+Type=exec
+User=chessgame
+EnvironmentFile=/etc/chessgame/chessgame.env
+# From /etc/credstore.encrypted/database-url. A missing one is chessgame-start's to refuse.
+LoadCredentialEncrypted=database-url
+ExecStart=/usr/local/lib/chessgame/chessgame-start
+Restart=on-failure
+RestartSec=5
+# chessgame-start's refusal: trying again changes nothing.
+RestartPreventExitStatus=78
+# A JVM that ends on SIGTERM exits with 143. That is a normal stop.
+SuccessExitStatus=143
+TimeoutStopSec=30
+MemoryHigh=550M
+MemoryMax=650M
+
+# MemoryDenyWriteExecute is left out on purpose: the JIT needs executable memory.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+CacheDirectory=chessgame
+ReadWritePaths=/var/cache/chessgame
+
+[Install]
+WantedBy=multi-user.target

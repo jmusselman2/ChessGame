@@ -1,0 +1,11 @@
+# Writes one line of memory figures to the journal. Started by its timer.
+
+[Unit]
+Description=Log the VM's memory use
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/lib/chessgame/chessgame-log-memory
+NoNewPrivileges=yes
+ProtectHome=yes
+PrivateTmp=yes

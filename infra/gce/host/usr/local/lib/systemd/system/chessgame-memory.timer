@@ -1,0 +1,8 @@
+[Unit]
+Description=Log the VM's memory use every 5 minutes
+
+[Timer]
+OnCalendar=*:0/5
+
+[Install]
+WantedBy=timers.target

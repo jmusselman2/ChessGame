@@ -1,0 +1,15 @@
+# Installs the release that this VM's role is offered, if it is a new one. Started by its timer.
+
+[Unit]
+Description=Install the current ChessGame release
+Wants=network-online.target
+# Not while the server is still being started at boot.
+After=network-online.target chessgame-secrets.service chessgame.service
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/chessgame/host.env
+ExecStart=/usr/local/sbin/chessgame-deploy
+NoNewPrivileges=yes
+ProtectHome=yes
+PrivateTmp=yes

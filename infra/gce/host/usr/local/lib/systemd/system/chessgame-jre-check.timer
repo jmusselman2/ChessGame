@@ -1,0 +1,9 @@
+[Unit]
+Description=Look for a replaced JRE once a week
+
+[Timer]
+# After the daily updates and their restart time.
+OnCalendar=Sun *-*-* 04:25:00 America/Chicago
+
+[Install]
+WantedBy=timers.target

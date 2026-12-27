@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+#
+# Prints one line of memory figures, in MiB, for chessgame-memory.service (M24).
+#   zram_data  what is swapped out        zram_used  the memory it takes, compressed
+set -euo pipefail
+
+# resident <unit>: the resident memory of a service's main process, or 0.
+resident() {
+  local pid
+  pid="$(systemctl show --property=MainPID --value "$1")"
+  awk '/^VmRSS:/ { mib = int($2 / 1024) } END { print mib + 0 }' "/proc/${pid:-0}/status" 2>/dev/null ||
+    echo 0
+}
+
+available="$(awk '/^MemAvailable:/ { print int($2 / 1024) }' /proc/meminfo)"
+zram="0 0"
+if [ -r /sys/block/zram0/mm_stat ]; then
+  zram="$(awk '{ print int($1 / 1048576), int($3 / 1048576) }' /sys/block/zram0/mm_stat)"
+fi
+
+echo "available_mib=$available jvm_rss_mib=$(resident chessgame.service)" \
+  "caddy_rss_mib=$(resident caddy.service) zram_data_mib=${zram% *} zram_used_mib=${zram#* }"

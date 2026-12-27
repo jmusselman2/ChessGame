@@ -1,0 +1,68 @@
+# TLS and the public side of the game server (M24, D118). Its values are in chessgame.env.
+#
+# Each site has a mode, set with one command that also reloads Caddy:
+#
+#   chessgame-upstream <stage|production> <local|render|off>
+#
+#   local   the server on this VM
+#   render  a relay to the Render service, for the days before the cutover and for a failover
+#   off     not served, and no certificate requested
+{
+	email {$ACME_CONTACT}
+	servers {
+		timeouts {
+			read_header 10s
+			idle 2m
+		}
+		max_header_size 16KB
+	}
+}
+
+# Google Trust Services and nothing else. Without an explicit issuer, Caddy would also use Let's
+# Encrypt, which Android before 7.1.1 does not trust. check.sh fails on any other issuer.
+(site) {
+	tls {
+		issuer acme https://dv.acme-v02.api.pki.goog/directory {
+			eab {file./run/credentials/caddy.service/gts-eab-kid} {file./run/credentials/caddy.service/gts-eab-hmac}
+			preferred_chains {
+				root_common_name "GlobalSign Root CA"
+			}
+		}
+	}
+	request_body {
+		max_size 1MB
+	}
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+	log {
+		output stderr
+	}
+}
+
+(site_local) {
+	{args[0]} {
+		import site
+		reverse_proxy 127.0.0.1:8080 {
+			stream_close_delay 10m
+		}
+	}
+}
+
+(site_render) {
+	{args[0]} {
+		import site
+		reverse_proxy https://{$RENDER_HOST} {
+			# Render finds the service by its own hostname.
+			header_up Host {$RENDER_HOST}
+			stream_close_delay 10m
+		}
+	}
+}
+
+(site_off) {
+}
+
+import site_{$STAGE_UPSTREAM} {$STAGE_HOST}
+import site_{$PRODUCTION_UPSTREAM} {$PRODUCTION_HOST}

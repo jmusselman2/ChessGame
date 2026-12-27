@@ -11,9 +11,9 @@
 [`D120`](DECISIONS.md#d120--a-release-never-crosses-a-migration-by-itself-and-stage-cannot-reach-production)
 (release safety). Where this document and a decision differ, the decision governs.
 
-**Nothing here is built or provisioned.** Render still serves the beta (`D032`) until the
-cutover task is done. The work is
-[`M24`](BACKLOG.md#m24--compute-engine-hosting). Provisioning and everything after it needs
+**Nothing here is provisioned.** Render still serves the beta (`D032`) until the cutover task
+is done. The work is [`M24`](BACKLOG.md#m24--compute-engine-hosting), and its files are in
+`infra/gce/`. Provisioning and everything after it needs
 the owner's approval first.
 
 **Method.** The design was made on 2026-12-15 and 2026-12-16 from the repository, a local
@@ -134,14 +134,17 @@ configurable bind address would be tidier, and are deliberately left out.
 | Java | `openjdk-25-jre-headless` from Debian, with security updates [D] |
 | Not installed | Docker, a JDK, Gradle, the Ops Agent. `google-osconfig-agent` is disabled. |
 
-**Updates.** `unattended-upgrades` covers Debian, the JRE and Caddy (add Caddy's origin
-[V]). Move the apt timers into a 03:30–04:30 America/Chicago window, with an automatic reboot
-at 04:15 when one is needed. Confirm that Debian 13 creates `/run/reboot-required` for kernel
-updates [V]; if not, compare the running and installed kernels with a weekly timer. A weekly
-timer restarts the service with `systemctl try-restart` when the installed JRE is newer than
-the running one.
+**Updates.** `unattended-upgrades` covers Debian, the JRE and Caddy, whose package origin is
+`cloudsmith/caddy/stable` [M, a dry run on 2026-12-27]. The apt timers run in a 03:30–04:30
+America/Chicago window, never as a catch-up at boot, with an automatic reboot at 04:15 when one
+is needed. The `unattended-upgrades` package installs the kernel hook that creates
+`/run/reboot-required` [M]; a real kernel update is still to be seen [V]. dpkg keeps the
+project's own Caddyfile (`--force-confold`), because an update that ships a new one would
+otherwise be held back. A weekly timer restarts the service with `systemctl try-restart` when an
+update has replaced the JRE it is running on. The VM's time zone is America/Chicago, because the
+reboot time is local time.
 
-**Memory.** Use zram, not a swap file: a small standard disk is too slow to swap on. The
+**Memory.** Use zram, which Debian's cloud kernel includes [M], not a swap file: a small standard disk is too slow to swap on. The
 service gets `MemoryHigh=550M` and `MemoryMax=650M`, so a runaway JVM is ended before it
 starves SSH.
 
@@ -156,6 +159,9 @@ starves SSH.
   `LockPersonality`, `SystemCallArchitectures=native`, an empty `CapabilityBoundingSet=`, and
   `ReadWritePaths=/var/cache/chessgame`. Not `MemoryDenyWriteExecute`: the JIT needs
   executable memory.
+- `SuccessExitStatus=143`, because a JVM ends with that code on a normal stop.
+  `RestartPreventExitStatus=78`, the start wrapper's refusal (section 5.4), so that it does not
+  loop.
 - **Install the project's units in `/usr/local/lib/systemd/system`, not
   `/etc/systemd/system`.** `systemctl mask` puts a link in `/etc/systemd/system` and refuses
   when a unit file of that name is already there. The stop-first rule depends on `mask`
@@ -230,7 +236,8 @@ product decision, not part of this work.
 
 ### 4.2 Caddy configuration
 
-A sketch. `caddy adapt` is the gate, not this text.
+The file is [`infra/gce/host/etc/caddy/Caddyfile`](../infra/gce/host/etc/caddy/Caddyfile). Its
+hostnames and contact come from `/etc/caddy/chessgame.env` on the VM. In outline, for one site:
 
 ```caddyfile
 {
@@ -272,8 +279,16 @@ api.<domain> {
 - The external account binding (EAB) key comes from `gcloud publicca
   external-account-keys create`. It works once and expires after 7 days unused [D]. It is
   needed only to register the ACME account, so a rebuilt VM needs a new one. Caddy expands
-  `{file...}` placeholders in `eab` when it loads the configuration [D], so the values come
-  from systemd credentials and never appear in the Caddyfile [V].
+  `{file...}` placeholders in `eab` when it loads the configuration, and refuses to load without
+  the files [M]. So the values come from systemd credentials, never appear in the Caddyfile, and
+  must stay on the VM after registration.
+- **Each hostname has a mode:** `local` (this VM's server), `render` (the relay, with Render's own
+  `Host`) or `off` (not served, no certificate requested). `chessgame-upstream
+  <stage|production> <mode>` sets it and reloads Caddy, puts the old mode back if Caddy refuses,
+  and refuses `local` for a site that is not the VM's role.
+- **`infra/gce/check.sh` inspects the configuration Caddy generates** in every combination of
+  modes. It fails unless each site is named by a policy whose only issuer is the GTS directory. A
+  site with no explicit issuer fails, and so does one covered only by `acme_ca`.
 - `stream_close_delay` keeps game sockets open across a configuration reload [V].
 - Port 80 stays open for the HTTP-01 challenge and redirects.
 - Nginx with certbot is the documented substitute if Caddy's memory use becomes a problem.
@@ -295,7 +310,8 @@ revoke the stage one, rewrite the role, fetch credentials again.
 1. The owner updates `main` (`D094`) and CI passes.
 2. `release-gce.yml` builds `distTar` and writes a manifest with the commit, the archive's
    SHA-256 and `highestMigration`: the highest `V<n>` in `database/migrations`, compared **as
-   a number**, because `V9` sorts after `V10` as text.
+   a number**, because `V9` sorts after `V10` as text. The archive itself carries the full
+   commit in a file, `COMMIT`, which names the build to the server (section 5.4).
 3. It uploads both to `gs://<bucket>/releases/<sha>/` through Workload Identity Federation,
    with no stored key, then writes `channels/stage.json`.
 4. `channels/production.json` is written only by a job in the protected `production` GitHub
@@ -341,6 +357,23 @@ host key is the fallback). The unit loads it with `LoadCredentialEncrypted=`, an
 wrapper exports `DATABASE_URL` and `exec`s `bin/server`. No secret is written in plain text or
 placed in metadata, logs, GitHub or git, and a restart does not need the Secret Manager API.
 The owner enters secret values.
+
+- **The secrets are named `chessgame-stage-database-url` and `chessgame-production-database-url`.**
+- **The vTPM binding uses no PCR.** The default is PCR 7, the Secure Boot state, and an update to
+  that would make every stored credential unreadable, Caddy's account key included. The fallback
+  is `CREDENTIAL_KEY=host` in `/etc/chessgame/host.env`.
+- **What the server is given follows the role and the release.** The wrapper, `chessgame-start`,
+  sets three variables, and nothing else on the VM holds them:
+
+  | Variable | Source | What stops an old value |
+  |---|---|---|
+  | `DATABASE_URL` | The stored credential, whose first line names the role it was fetched for | Refused if that is not the VM's role |
+  | `SUPABASE_URL` (public) | `/etc/chessgame/supabase-url.<role>`, one file for each role, written by bootstrap | The role chooses the file |
+  | `RENDER_GIT_COMMIT` | The `COMMIT` file of the release being started | It is part of the release, so a rollback changes it too |
+
+  With any of them missing or blank, or the role unknown, it refuses to start, with exit code 78.
+  So a role change that is only half done leaves the server stopped, not connected to the wrong
+  database.
 
 ### 5.5 Monitoring
 
@@ -595,7 +628,7 @@ analysis or other sustained CPU, or less than 200 MiB available at peak.
 | Render cannot get a GTS certificate for the A record | V8 finds out early; the rebuild does not depend on it |
 | What a resumed Render service runs is undocumented | Its last deploy has no `DATABASE_URL` |
 | Whether a suspended service accepts settings or deploys | Unknown [V]; the runbook resumes first |
-| Caddy placeholders, `preferred_chains`, reload behaviour | `caddy adapt`, then V3 |
+| `preferred_chains`, and sockets over a Caddy reload | `check.sh` proves they are accepted; V3 and V4 prove the effect |
 | vTPM credentials on a Shielded VM | V3; host-key fallback |
 | Supabase Free pauses a quiet project after a week | The scheduled probe stays; the stage project may need resuming |
 | One VM in one zone | Accepted: rebuild, or Render |
@@ -627,6 +660,11 @@ What the 2026-12-25 check changed from the design as approved:
 The 2026-12-26 check (`M24.1`) found nothing in section 2 that changes the design. It made these
 facts exact: the archive's size, both `/health` texts, a blank variable counting as missing, the
 highest migration, and that the VM must set `RENDER_GIT_COMMIT` itself.
+
+**2026-12-27 (`M24.2`).** The host files settled three points that the design had left open: where
+`SUPABASE_URL` and the build name come from (section 5.4), the vTPM binding without PCR 7
+(section 5.4), and a mode for each hostname (section 4.2). Caddy's package origin, the
+reboot-required hook and zram in the cloud kernel were confirmed.
 
 ## References
 

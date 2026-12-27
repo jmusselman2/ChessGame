@@ -1,0 +1,11 @@
+# Restarts the server when an update has replaced the JRE it is running on. Started by its timer.
+
+[Unit]
+Description=Restart the ChessGame server after a JRE update
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/lib/chessgame/chessgame-check-jre
+NoNewPrivileges=yes
+ProtectHome=yes
+PrivateTmp=yes

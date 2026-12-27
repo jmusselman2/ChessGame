@@ -31,8 +31,8 @@ Four Gradle modules (`settings.gradle.kts`):
   `chess-app/app/src/main/java/com/jmussel/chessgame/`.
 
 Plus `database/migrations/` (Flyway `V1`–`V16`), `Dockerfile` and `render.yaml`
-(the beta deploy), `scripts/` (beta verification), `infra/gce/` (the planned VM's files, `M24`;
-so far only `check.sh`, which checks them in containers), `evals/` (evaluator reports)
+(the beta deploy), `scripts/` (beta verification), `infra/gce/` (the planned VM's files, `M24`:
+`host/` mirrors its file system, and `check.sh` checks everything in containers), `evals/` (evaluator reports)
 and `docs/`.
 
 Pass-and-play is saved in the SQLDelight local-game store (`M21.1`, `M21.2`).

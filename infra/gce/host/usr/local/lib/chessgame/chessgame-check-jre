@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+#
+# Restarts the server if an update has replaced the JRE it runs on, for
+# chessgame-jre-check.service (M24). A replaced program shows as "(deleted)" in /proc.
+#
+# Only try-restart: a server that is stopped, or masked for a failover, is never started (D120).
+set -euo pipefail
+
+pid="$(systemctl show --property=MainPID --value chessgame.service)"
+if [ "${pid:-0}" -eq 0 ]; then
+  echo "the server is not running"
+  exit 0
+fi
+
+program="$(readlink "/proc/$pid/exe")"
+if [[ "$program" == *" (deleted)" ]]; then
+  echo "the JRE was updated: restarting the server"
+  systemctl try-restart chessgame.service
+else
+  echo "the server runs on the installed JRE"
+fi

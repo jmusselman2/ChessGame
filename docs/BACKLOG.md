@@ -178,7 +178,7 @@ enters every secret value.
 | Task     | Title                                          | Depends on           | Status    |
 | -------- | ---------------------------------------------- | -------------------- | --------- |
 | `M24.1`  | Baseline and infrastructure checks             | None                 | `DONE`    |
-| `M24.2`  | Host configuration                             | `M24.1`              | `TODO`    |
+| `M24.2`  | Host configuration                             | `M24.1`              | `DONE`    |
 | `M24.3`  | Release packaging and deploy tooling           | `M24.2`              | `TODO`    |
 | `M24.4`  | Provisioning and bootstrap scripts             | `M24.3`              | `TODO`    |
 | `M24.5`  | Release workflow, inert until enabled          | `M24.4`              | `TODO`    |
@@ -276,7 +276,7 @@ the design's earlier measurement.
 
 ## M24.2 — Host configuration
 
-**Status:** TODO
+**Status:** DONE
 
 **Depends on:** M24.1
 
@@ -315,6 +315,45 @@ Write every file the VM needs, in `infra/gce/host/`, as the design's sections 3,
 `check.sh`, with `systemd-analyze verify` clean apart from listed paths that exist only on the
 VM. `./gradlew build` and `git diff --check`.
 
+### Completion note — 2026-12-27
+
+**Built.** `infra/gce/host/` mirrors the VM's file system: eight units and three drop-ins, five
+scripts, and the settings for Caddy, the JVM, apt, nftables, journald and zram. `check.sh` now also
+runs 65 script tests, verifies the units as installed, and inspects the configuration Caddy
+generates in every combination of modes.
+
+**Known gaps closed** (the design, sections 4.2 and 5.4).
+
+- **Build name and `SUPABASE_URL`:** `chessgame-start` reads the commit from the release and the
+  address from a file for the VM's role. The stored `DATABASE_URL` names its role. Anything
+  missing, blank or for another role is refused.
+- **Issuer check:** it fails on another issuer, a second one, or none, including a site covered
+  only by `acme_ca`. Dummy account key files prove the placeholders: Caddy will not load without
+  them.
+- **systemd check:** two listed paths exist only on the VM, `caddy.service` and, until `M24.3`,
+  `chessgame-deploy`. Both get a stub. No message is ignored.
+
+**Additions to the design.** An `off` mode for each hostname, so that no certificate is requested
+before a name points at the VM. The vTPM binding uses no PCR. Lines were added to `M24.3`'s and
+`M24.4`'s criteria.
+
+**Verification.**
+
+- `check.sh`, `./gradlew build` and `git diff --check`: clean. `check.sh` fails on copies with a
+  Let's Encrypt issuer, a site without an issuer, an unknown unit setting, and a missing program.
+- A throwaway Debian 13 container running systemd, with the packaged Caddy and OpenJDK
+  25.0.5.1, the real server archive and a disposable PostgreSQL: the sandboxed service started and
+  `/health` named the build, `/health/database` was `ok`, and the exposure score was 3.7, "OK".
+  `kill -9` restarted it, a masked service stayed down, and a reinstalled JRE caused one restart.
+  `chessgame-upstream` switched by reload in the same Caddy process, and the relay sent Render's
+  `Host`. 8080 was closed from another container. A dry run of `unattended-upgrades` chose a
+  newer Caddy.
+
+**Open for `M24.9`, provable only on the VM.** The vTPM key; a certificate from Google and its
+chain; sockets staying open over a Caddy reload; a real kernel update and its 04:15 reboot; zram in
+use; every memory and CPU figure. The rehearsal used the host-key fallback and a local
+certificate, and is not part of `check.sh`.
+
 ---
 
 ## M24.3 — Release packaging and deploy tooling
@@ -334,6 +373,11 @@ milestone.
 - **Packaging** (`infra/gce/ci/package-release.sh`) produces `server-<sha>.tar` and a manifest
   with the full commit, the SHA-256 and `highestMigration`. The migration is compared as a
   number, with a test where both `V9` and `V10` exist.
+- The archive holds the full commit in `COMMIT`, at its root, and the deploy script refuses a
+  release whose `COMMIT` is not the one asked for (added by `M24.2`: `chessgame-start` reads it).
+- The timer does not install a release again that has already failed. Otherwise a rolled-back
+  release would restart the server every 2 minutes (added by `M24.2`).
+- `chessgame-deploy` leaves `check.sh`'s list of VM-only paths (added by `M24.2`).
 - **`infra/gce/bin/chessgame-deploy [<sha>] [--accept-older-schema]`** follows the design's
   section 5.3 in that order.
 - Its outside commands can be replaced, so the tests need no systemd, network or cloud account.
@@ -395,6 +439,12 @@ against anything real.
   `google-osconfig-agent`, and sets the role. Running it again never unmasks or starts a masked
   service, and a test proves it.
 - `config.example.env` lists every value with a placeholder.
+- Added by `M24.2`. `bootstrap.sh` writes `/etc/chessgame/supabase-url.stage` and
+  `/etc/chessgame/supabase-url.production`, fills in `/etc/caddy/chessgame.env`, sets the time
+  zone to America/Chicago, and installs the libraries `systemd-creds` needs for the vTPM
+  (`libtss2-esys-3.0.2-0t64`, `libtss2-mu-4.0.1-0t64`, `libtss2-rc0t64`,
+  `libtss2-tcti-device0t64`). The owner has a command that stores the certificate account's key
+  (`gts-eab-kid`, `gts-eab-hmac`) encrypted, without showing it.
 
 ### Limits
 

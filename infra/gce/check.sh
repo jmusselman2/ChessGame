@@ -3,9 +3,10 @@
 # Checks everything under infra/, and the GitHub workflows, in containers (M24.1).
 #
 #   - shellcheck: shell scripts and .bats files, found by extension or by their first line
-#   - tests:      infra/**/*.bats, on Debian 13
-#   - systemd:    systemd-analyze verify on every unit file, on Debian 13
-#   - caddy:      caddy adapt on every Caddyfile, Caddyfile.* and *.caddyfile
+#   - tests:      infra/**/*.bats, on Debian 13, each file in a container of its own
+#   - systemd:    systemd-analyze verify on the host files as installed, on Debian 13
+#   - caddy:      every Caddyfile, Caddyfile.* and *.caddyfile parses and loads in every mode,
+#                 and names Google Trust Services as each site's only issuer (D118)
 #   - actionlint: every workflow in .github/workflows
 #
 # The checks run at the same time and are reported in that order. One with nothing to examine
@@ -18,9 +19,8 @@
 set -euo pipefail
 
 SHELLCHECK_IMAGE=koalaman/shellcheck:v0.12.0@sha256:58f379f5dc85dd049c9795f66706745f7cf9c8638f5149f4a5b87c0d42de4149
-CADDY_IMAGE=caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
 ACTIONLINT_IMAGE=rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667
-# Built from check.Dockerfile, which pins its base.
+# Built from check.Dockerfile, which pins its bases. It also has the pinned Caddy.
 DEBIAN_IMAGE=chessgame-infra-check:debian13
 
 # Git Bash rewrites arguments that look like Unix paths, which breaks the paths inside the
@@ -65,20 +65,51 @@ examine() {
 }
 
 check_shellcheck() {
-  local files=() file
+  local files=() file mode first_line status=0
   while IFS= read -r -d '' file; do
     if is_shell_script "$file"; then files+=("$file"); fi
   done < <(find infra -type f -print0 | sort -z)
   examine "shell scripts" "${files[@]}" || return 0
+  # Windows does not set the executable bit, so a script can be committed without it.
+  for file in "${files[@]}"; do
+    IFS= read -r first_line <"$file"
+    mode="$(git ls-files --stage -- "$file" | cut -d' ' -f1)"
+    if [[ "$first_line" == '#!'* && "$mode" == 100644 ]]; then
+      echo "not executable in git: run git update-index --chmod=+x $file"
+      status=1
+    fi
+  done
+  if [ "$status" -ne 0 ]; then return 1; fi
   in_container "$SHELLCHECK_IMAGE" --external-sources --source-path=SCRIPTDIR "${files[@]}"
 }
 
 check_tests() {
-  local files=()
+  local files=() file name status=0
+  local -A runs
   mapfile -d '' files < <(find infra -type f -name '*.bats' -print0 | sort -z)
   examine "script tests (.bats)" "${files[@]}" || return 0
-  in_container "$DEBIAN_IMAGE" bats "${files[@]}"
+  # Separate containers, because the tests write to the VM's real paths. NET_ADMIN lets nft
+  # check a ruleset; the containers still have no network.
+  for file in "${files[@]}"; do
+    name="${file//\//-}"
+    in_container --cap-add NET_ADMIN "$DEBIAN_IMAGE" bats "$file" >"$results/$name" 2>&1 &
+    runs[$file]=$!
+  done
+  for file in "${files[@]}"; do
+    wait "${runs[$file]}" || status=1
+    printf '%s: ' "$file"
+    cat "$results/${file//\//-}"
+  done
+  return "$status"
 }
+
+# What the units refer to that exists only on the VM: "<path>|<why it is not in infra/gce/host>".
+# Each gets a harmless stub, so that no message has to be ignored. An entry whose path does exist
+# is out of date and fails the check.
+VM_ONLY=(
+  "/usr/lib/systemd/system/caddy.service|the caddy package installs it; the project adds a drop-in"
+  "/usr/local/sbin/chessgame-deploy|M24.3 adds it, in infra/gce/bin"
+)
 
 check_systemd() {
   local files=()
@@ -88,20 +119,47 @@ check_systemd() {
       -print0 | sort -z
   )
   examine "systemd units" "${files[@]}" || return 0
-  # Verified where the VM will have them, so that units can refer to each other. An unknown
-  # setting is only a warning to systemd-analyze, so any message at all is a failure here.
+  # Verified where the VM will have them, with the scripts they start. An unknown setting is only
+  # a warning to systemd-analyze, so any message at all is a failure here.
   # shellcheck disable=SC2016 # expanded in the container
   in_container "$DEBIAN_IMAGE" bash -euc '
     units=/usr/local/lib/systemd/system
-    mkdir -p "$units"
-    install -m 0644 "$@" "$units"
+    cp -r infra/gce/host/etc infra/gce/host/usr /
+    # A mount from Windows shows every file as executable, which systemd warns about.
+    find "$units" -type f -exec chmod 0644 {} +
+    while [ "$1" != -- ]; do
+      path="${1%%|*}"
+      if [ -e "$path" ]; then
+        echo "$path now exists: remove it from VM_ONLY in check.sh"
+        exit 1
+      fi
+      echo "stub for $path: ${1#*|}"
+      case "$path" in
+        *.service) printf "[Service]\nType=notify\nExecStart=/usr/bin/caddy run\n" >"$path" ;;
+        *) install -m 0755 /dev/stdin "$path" <<<"#!/bin/sh" ;;
+      esac
+      shift
+    done
+    shift
+    names=()
+    for file in "$@"; do
+      if [ ! -e "$units/${file##*/}" ]; then
+        echo "$file is not installed in $units, where it can be masked"
+        exit 1
+      fi
+      names+=("${file##*/}")
+    done
+    # The units of other packages that a drop-in here changes.
+    for directory in "$units"/*.d; do
+      if [ -d "$directory" ]; then names+=("$(basename "$directory" .d)"); fi
+    done
     status=0
-    messages="$(cd "$units" && systemd-analyze verify --man=no ./* 2>&1)" || status=$?
+    messages="$(systemd-analyze verify --man=no "${names[@]}" 2>&1)" || status=$?
     if [ "$status" -ne 0 ] || [ -n "$messages" ]; then
       printf "%s\n" "$messages"
       exit 1
     fi
-  ' verify "${files[@]}"
+  ' verify "${VM_ONLY[@]}" -- "${files[@]}"
 }
 
 check_caddy() {
@@ -111,14 +169,7 @@ check_caddy() {
       -print0 | sort -z
   )
   examine "Caddyfiles" "${files[@]}" || return 0
-  # shellcheck disable=SC2016 # expanded in the container
-  in_container "$CADDY_IMAGE" sh -euc '
-    status=0
-    for file in "$@"; do
-      caddy adapt --adapter caddyfile --config "$file" >/dev/null || status=1
-    done
-    exit "$status"
-  ' adapt "${files[@]}"
+  in_container "$DEBIAN_IMAGE" infra/gce/test/check-caddyfile "${files[@]}"
 }
 
 check_actionlint() {
@@ -130,7 +181,7 @@ check_actionlint() {
   in_container "$ACTIONLINT_IMAGE" -color=false "${files[@]}"
 }
 
-# Two checks share this image, so it is built once, before they start.
+# Three checks share this image, so it is built once, before they start.
 if ! docker build --quiet --tag "$DEBIAN_IMAGE" - <infra/gce/check.Dockerfile >"$results/build" 2>&1; then
   cat "$results/build"
   echo "FAILED: could not build the Debian 13 image." >&2

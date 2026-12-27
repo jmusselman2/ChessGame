@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+#
+# Starts the server for chessgame.service (M24). It supplies what must match the VM's role and
+# the installed release, and prints none of it:
+#
+#   DATABASE_URL       the encrypted credential, which names the role it was fetched for
+#   SUPABASE_URL       /etc/chessgame/supabase-url.<role>
+#   RENDER_GIT_COMMIT  the release's COMMIT file; /health shows it, whatever the host
+#
+# With either address missing the server would start and answer /health without a database, so
+# this refuses instead, with exit code 78.
+set -euo pipefail
+
+refuse() {
+  echo "chessgame-start: refusing to start: $1" >&2
+  exit 78
+}
+
+is_blank() {
+  [[ ! "$1" =~ [^[:space:]] ]]
+}
+
+role=""
+read -r role 2>/dev/null </etc/chessgame/role || true
+case "$role" in
+  stage | production) ;;
+  *) refuse "/etc/chessgame/role does not say stage or production" ;;
+esac
+
+credential_role=""
+DATABASE_URL=""
+if [ -r "${CREDENTIALS_DIRECTORY:-/nonexistent}/database-url" ]; then
+  { read -r credential_role && read -r DATABASE_URL; } \
+    <"$CREDENTIALS_DIRECTORY/database-url" || true
+fi
+if [ -z "$credential_role" ]; then
+  refuse "no DATABASE_URL is stored; run: systemctl restart chessgame-secrets.service"
+fi
+if [ "$credential_role" != "role=$role" ]; then
+  refuse "the stored DATABASE_URL is for another role than $role"
+fi
+if is_blank "$DATABASE_URL"; then
+  refuse "the stored DATABASE_URL is blank"
+fi
+
+SUPABASE_URL=""
+read -r SUPABASE_URL 2>/dev/null <"/etc/chessgame/supabase-url.$role" || true
+if is_blank "$SUPABASE_URL"; then
+  refuse "/etc/chessgame/supabase-url.$role is missing or blank"
+fi
+
+# Followed once, so that the commit and the program are the same release's.
+release="$(readlink -e /opt/chessgame/current)" || refuse "no release is installed"
+RENDER_GIT_COMMIT=""
+read -r RENDER_GIT_COMMIT 2>/dev/null <"$release/COMMIT" || true
+if [[ ! "$RENDER_GIT_COMMIT" =~ ^[0-9a-f]{40}$ ]]; then
+  refuse "$release/COMMIT does not hold a full commit"
+fi
+
+export DATABASE_URL SUPABASE_URL RENDER_GIT_COMMIT
+exec "$release/bin/server"

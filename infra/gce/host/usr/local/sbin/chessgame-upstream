@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+#
+# Says which server Caddy sends a hostname to, and switches it (M24).
+#
+#   chessgame-upstream                                       shows both sites
+#   chessgame-upstream <stage|production> <local|render|off> switches one, and reloads Caddy
+#
+# "local" is refused for a site that is not this VM's role: the server here holds the other
+# role's database. If Caddy refuses the new configuration, the old one is put back.
+#
+# Stop first (D117): before this sends production anywhere new, the old server must be stopped
+# and confirmed stopped. This command cannot check that.
+set -euo pipefail
+
+SETTINGS=/etc/caddy/chessgame.env
+
+fail() {
+  echo "chessgame-upstream: $1" >&2
+  exit 1
+}
+
+mode_of() {
+  sed -n "s/^${1^^}_UPSTREAM=//p" "$SETTINGS"
+}
+
+# need <name>: refuses a value that is blank or still a placeholder. Caddy would accept it.
+need() {
+  local value
+  value="$(sed -n "s/^$1=//p" "$SETTINGS")"
+  if [[ ! "$value" =~ ^[A-Za-z0-9.-]+$ ]]; then
+    fail "$SETTINGS has no hostname in $1"
+  fi
+}
+
+if [ "$#" -eq 0 ]; then
+  echo "stage: $(mode_of stage)"
+  echo "production: $(mode_of production)"
+  exit 0
+fi
+
+if [ "$#" -ne 2 ]; then
+  fail "usage: chessgame-upstream [<stage|production> <local|render|off>]"
+fi
+site="$1"
+mode="$2"
+case "$site" in stage | production) ;; *) fail "unknown site: $site" ;; esac
+case "$mode" in local | render | off) ;; *) fail "unknown mode: $mode" ;; esac
+
+old="$(mode_of "$site")"
+if [ -z "$old" ]; then
+  fail "$SETTINGS has no ${site^^}_UPSTREAM"
+fi
+role=""
+read -r role 2>/dev/null </etc/chessgame/role || true
+if [ "$mode" = local ] && [ "$role" != "$site" ]; then
+  fail "this VM's role is ${role:-not set}, so its server cannot serve the $site hostname"
+fi
+if [ "$mode" != off ]; then need "${site^^}_HOST"; fi
+if [ "$mode" = render ]; then need RENDER_HOST; fi
+
+set_mode() {
+  sed -i "s/^${site^^}_UPSTREAM=.*/${site^^}_UPSTREAM=$1/" "$SETTINGS"
+}
+
+set_mode "$mode"
+if ! systemctl reload caddy.service; then
+  set_mode "$old"
+  fail "Caddy refused the change, so $site is still $old. See: journalctl -u caddy.service"
+fi
+echo "$site: $mode (was $old)"

@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+#
+# check-caddyfile <Caddyfile...>: for check.sh, inside its Debian 13 container.
+#
+# In every combination of the two upstream modes, each file must parse, load with dummy account
+# key files, and name Google Trust Services as the one issuer of every site (D118). A site with no
+# explicit issuer fails, because Caddy would then also use Let's Encrypt.
+set -euo pipefail
+
+export STAGE_HOST=api-stage.example.invalid PRODUCTION_HOST=api.example.invalid
+export RENDER_HOST=render.example.invalid ACME_CONTACT=contact@example.invalid
+
+mkdir -p /run/credentials/caddy.service
+echo dummy-kid >/run/credentials/caddy.service/gts-eab-kid
+echo ZHVtbXk >/run/credentials/caddy.service/gts-eab-hmac
+
+# Prints one line for each problem in the JSON that Caddy would run.
+# shellcheck disable=SC2016 # a jq program, not shell
+PROBLEMS='
+  "https://dv.acme-v02.api.pki.goog/directory" as $google
+  | (.apps.tls.automation.policies // []) as $policies
+  | [ .apps.http.servers // {} | .[] | .routes // [] | .[]
+      | if (.match // []) == [] then "any host" else .match[] | (.host // ["any host"])[] end
+    ] | unique as $sites
+  | (if $sites == [] then "no site" else empty end),
+    ( $sites[] as $site
+      # The policy must name the site. One that names none comes from a global option such as
+      # acme_ca, which is not documented as removing the default issuers (D118).
+      | [ $policies[] | select(.subjects // [] | index($site)) ][0].issuers // []
+      | if length == 0 then "\($site): no explicit issuer"
+        elif length > 1 then "\($site): \(length) issuers"
+        else empty end
+    ),
+    ( $policies[] | (.subjects // ["every other site"]) as $subjects | .issuers // [] | .[]
+      | select(.module != "acme" or .ca != $google or .test_ca != null)
+      | "\($subjects | join(", ")): not Google Trust Services, but \(.module) \(.ca // "with its default directory")"
+    )'
+
+status=0
+for file in "$@"; do
+  for modes in "local off" "local render" "local local" "render off" "off render" "off local" "render render"; do
+    read -r STAGE_UPSTREAM PRODUCTION_UPSTREAM <<<"$modes"
+    export STAGE_UPSTREAM PRODUCTION_UPSTREAM
+    printf '%s, stage=%s production=%s: ' "$file" "$STAGE_UPSTREAM" "$PRODUCTION_UPSTREAM"
+    if ! json="$(caddy adapt --adapter caddyfile --config "$file" 2>/tmp/adapt)"; then
+      cat /tmp/adapt
+      status=1
+      continue
+    fi
+    problems="$(jq --raw-output "$PROBLEMS" <<<"$json")"
+    if [ -n "$problems" ]; then
+      printf 'FAILED\n%s\n' "$problems"
+      status=1
+    elif ! caddy validate --adapter caddyfile --config "$file" >/tmp/validate 2>&1; then
+      printf 'does not load\n'
+      cat /tmp/validate
+      status=1
+    else
+      echo "only Google Trust Services"
+    fi
+  done
+done
+exit "$status"

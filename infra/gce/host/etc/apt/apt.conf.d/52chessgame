@@ -1,0 +1,18 @@
+// Automatic updates (M24). The timers run them between 03:30 and 04:15 America/Chicago, which is
+// also the VM's time zone. Debian and its security updates, which include the JRE, are already in
+// 50unattended-upgrades; this adds Caddy's own package source.
+Unattended-Upgrade::Origins-Pattern {
+	"origin=cloudsmith/caddy/stable";
+};
+Unattended-Upgrade::Automatic-Reboot "true";
+Unattended-Upgrade::Automatic-Reboot-WithUsers "true";
+Unattended-Upgrade::Automatic-Reboot-Time "04:15";
+APT::Periodic::Update-Package-Lists "1";
+APT::Periodic::Unattended-Upgrade "1";
+
+// Keep this project's Caddyfile and nftables.conf when a package brings a new version of its own.
+// Without these, such an update would be held back.
+Dpkg::Options {
+	"--force-confdef";
+	"--force-confold";
+};
