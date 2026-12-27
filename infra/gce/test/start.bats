@@ -15,6 +15,8 @@ setup() {
   echo https://production.invalid >/etc/chessgame/supabase-url.production
   credential stage "$SECRET"
   echo "$COMMIT" >"/opt/chessgame/releases/$COMMIT/COMMIT"
+  echo '{"highestMigration":10}' >"/opt/chessgame/releases/$COMMIT/manifest.json"
+  mark stage 10
   # The server is replaced by one that shows what it was given.
   cat >"/opt/chessgame/releases/$COMMIT/bin/server" <<'SERVER'
 #!/bin/sh
@@ -25,6 +27,11 @@ echo "RENDER_GIT_COMMIT=$RENDER_GIT_COMMIT"
 SERVER
   chmod +x "/opt/chessgame/releases/$COMMIT/bin/server"
   ln -s "releases/$COMMIT" /opt/chessgame/current
+}
+
+mark() {
+  mkdir -p "/var/lib/chessgame/$1"
+  echo "$2" >"/var/lib/chessgame/$1/highest-migration"
 }
 
 credential() {
@@ -57,6 +64,7 @@ refused() {
 @test "SUPABASE_URL follows the role" {
   echo production >/etc/chessgame/role
   credential production "$SECRET"
+  mark production 10
   run "$START"
   [ "$status" -eq 0 ]
   contains "$output" "SUPABASE_URL=https://production.invalid"
@@ -115,5 +123,35 @@ refused() {
 
 @test "no installed release is refused" {
   rm /opt/chessgame/current
+  refused
+}
+
+# A start that does not go through chessgame-deploy, such as a reboot after a role change, could
+# otherwise migrate a database that nobody has checked (D120).
+@test "a release that the role's schema mark does not cover is refused" {
+  mark stage 9
+  refused
+  contains "$output" "chessgame-deploy"
+  rm /var/lib/chessgame/stage/highest-migration
+  refused
+  mark stage garbage
+  refused
+}
+
+@test "another role's schema mark does not count" {
+  echo production >/etc/chessgame/role
+  credential production "$SECRET"
+  refused
+  contains "$output" "chessgame-deploy"
+}
+
+@test "a mark above the release is accepted: the owner has allowed that release" {
+  mark stage 11
+  run "$START"
+  [ "$status" -eq 0 ]
+}
+
+@test "a release without its migration number is refused" {
+  echo '{}' >"/opt/chessgame/releases/$COMMIT/manifest.json"
   refused
 }

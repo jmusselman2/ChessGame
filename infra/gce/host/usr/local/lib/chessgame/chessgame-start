@@ -9,6 +9,10 @@
 #
 # With either address missing the server would start and answer /health without a database, so
 # this refuses instead, with exit code 78.
+#
+# It also refuses a release that the role's schema mark does not cover. chessgame-deploy raises the
+# mark before a start, so this catches every other start, such as a reboot after a role change,
+# that could migrate a database nobody has checked (D120).
 set -euo pipefail
 
 refuse() {
@@ -55,6 +59,14 @@ RENDER_GIT_COMMIT=""
 read -r RENDER_GIT_COMMIT 2>/dev/null <"$release/COMMIT" || true
 if [[ ! "$RENDER_GIT_COMMIT" =~ ^[0-9a-f]{40}$ ]]; then
   refuse "$release/COMMIT does not hold a full commit"
+fi
+
+migration="$(jq --raw-output '.highestMigration // empty' "$release/manifest.json" 2>/dev/null || true)"
+mark=""
+read -r mark 2>/dev/null <"/var/lib/chessgame/$role/highest-migration" || true
+if [[ ! "$migration" =~ ^[0-9]+$ || ! "$mark" =~ ^[0-9]+$ ]] || [ "$migration" -gt "$mark" ]; then
+  refuse "the $role schema mark (${mark:-none}) does not cover this release (${migration:-unknown}); \
+start it with chessgame-deploy"
 fi
 
 export DATABASE_URL SUPABASE_URL RENDER_GIT_COMMIT

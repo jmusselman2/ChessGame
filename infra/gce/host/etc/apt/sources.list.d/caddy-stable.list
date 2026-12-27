@@ -1,0 +1,2 @@
+# Caddy's own package source, as in https://caddyserver.com/docs/install
+deb [signed-by=/etc/apt/keyrings/caddy-stable.asc] https://dl.cloudsmith.io/public/caddy/stable/deb/debian any-version main

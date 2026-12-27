@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+#
+# chessgame-set-role <stage|production>: changes what this VM is (M24; the design, section 5.1).
+#
+# The server and the release timer must be stopped first, and the VM's identity must already have
+# been given the new role's secret and lost the old one (provision.sh role). This then removes the
+# old role's stored DATABASE_URL, stops serving the old role's hostname from this VM, and fetches
+# the new secret. It also forgets which release of the new role's channel was last dealt with, so
+# that chessgame-deploy installs what the channel names now. It starts nothing.
+set -euo pipefail
+
+fail() {
+  echo "chessgame-set-role: $1" >&2
+  exit 1
+}
+
+role="${1:-}"
+case "$#$role" in
+  1stage) other=production ;;
+  1production) other=stage ;;
+  *) fail "usage: chessgame-set-role <stage|production>" ;;
+esac
+
+exec 9>/run/lock/chessgame-deploy.lock
+flock --nonblock 9 || fail "a deploy is in progress"
+for unit in chessgame.service chessgame-release.timer; do
+  # A server that is about to be started again is "activating": it has not stopped.
+  activity="$(systemctl is-active "$unit" || true)"
+  case "$activity" in
+    inactive | failed) ;;
+    *) fail "$unit is ${activity:-in an unknown state}, not stopped. Stop it first: systemctl stop $unit" ;;
+  esac
+done
+
+rm -f /etc/credstore.encrypted/database-url
+echo "$role" >/etc/chessgame/role
+rm -f "/var/lib/chessgame/$role/handled"
+if [ "$(sed -n "s/^${other^^}_UPSTREAM=//p" /etc/caddy/chessgame.env)" = local ]; then
+  chessgame-upstream "$other" off
+fi
+if ! systemctl restart chessgame-secrets.service; then
+  fail "the role is now $role, but its secret could not be fetched, so the server will not start. \
+See: journalctl -u chessgame-secrets.service"
+fi
+echo "the role is now $role"

@@ -1,0 +1,21 @@
+{
+  "displayName": "chessgame CPU",
+  "documentation": {
+    "content": "The VM has used most of its sustained CPU for 15 minutes. See the design, section 9.",
+    "mimeType": "text/markdown"
+  },
+  "combiner": "OR",
+  "conditions": [
+    {
+      "displayName": "CPU above 80% for 15 minutes",
+      "conditionThreshold": {
+        "filter": "resource.type = \"gce_instance\" AND metric.type = \"compute.googleapis.com/instance/cpu/utilization\"",
+        "aggregations": [{ "alignmentPeriod": "300s", "perSeriesAligner": "ALIGN_MEAN" }],
+        "comparison": "COMPARISON_GT",
+        "thresholdValue": 0.8,
+        "duration": "900s",
+        "trigger": { "count": 1 }
+      }
+    }
+  ]
+}

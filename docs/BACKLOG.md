@@ -180,7 +180,7 @@ enters every secret value.
 | `M24.1`  | Baseline and infrastructure checks             | None                 | `DONE`    |
 | `M24.2`  | Host configuration                             | `M24.1`              | `DONE`    |
 | `M24.3`  | Release packaging and deploy tooling           | `M24.2`              | `DONE`    |
-| `M24.4`  | Provisioning and bootstrap scripts             | `M24.3`              | `TODO`    |
+| `M24.4`  | Provisioning and bootstrap scripts             | `M24.3`              | `DONE`    |
 | `M24.5`  | Release workflow, inert until enabled          | `M24.4`              | `TODO`    |
 | `M24.6`  | Runbooks and developer documents               | `M24.5`              | `TODO`    |
 | `M24.7`  | Render's image runs Java 25                    | `M24.1`              | `TODO`    |
@@ -457,7 +457,7 @@ release stays stopped over a reboot; a channel can carry the owner's override fo
 
 ## M24.4 — Provisioning and bootstrap scripts
 
-**Status:** TODO
+**Status:** DONE
 
 **Depends on:** M24.3
 
@@ -502,6 +502,61 @@ against anything real.
 `check.sh`, including the plan output compared with the expected commands. `./gradlew build` and
 `git diff --check`.
 
+### Completion note — 2026-12-27
+
+**Built,** tests first. `infra/gce/provision.sh`, `infra/gce/bootstrap.sh`, `config.example.env`, the
+alert and lifecycle files in `infra/gce/cloud/`, and two owner commands for the VM,
+`chessgame-set-role` and `chessgame-set-eab`. The full plan is
+`infra/gce/test/provision-plan.expected`.
+
+**How the channels are kept apart.** Direct Workload Identity Federation, with no service account.
+The provider accepts only tokens from `release-gce.yml` on `main` of this repository, by its numeric
+ID. Each GitHub environment, `stage` and `production`, may write only its own channel file, and a job
+without an environment is refused. Chosen because there is no account to impersonate and no key, and
+because it does not read the token's `sub`, whose format GitHub changed in 2026.
+
+**Deviations and findings.**
+
+- The database uptime check runs every 15 minutes, not hourly: 15 is the longest period there is.
+- Alerting is free until at least September 1, 2027. After that the CPU alert would cost about $0.35 a
+  month, which is above `D119`, so the owner decides then (`M24.12`).
+- The rehearsal found that a start outside `chessgame-deploy`, such as a reboot just after a role
+  change, could run a release against a database whose mark was not set. `chessgame-start` now
+  refuses it (the design, section 5.4).
+
+**Verification.**
+
+- `check.sh`, `./gradlew build` and `git diff --check`: clean. 47 new tests; `gcloud` is a stand-in.
+- On a bare Debian 13 container with real systemd and packages: the bootstrap, a first release, a
+  role change to production, and the refusals before the mark was set. Run again on a masked host,
+  the bootstrap left it masked with no server process. With `tpm2` set and no TPM, the secret fetch
+  failed instead of falling back.
+
+**Review fixes, 2026-12-27,** tests first.
+
+- `provision.sh` took any `gcloud` error, such as an expired login, for "it does not exist" or "it has
+  no access". So `role none` could report success without revoking anything. Now only a recognised
+  "not found" means missing, a missing `gcloud` or any other error stops the script and is shown, and a
+  role change needs a readable access list before and after the revoke.
+- `may-read.sh <role>` proves what the VM's identity can read, and tells a refusal from a failed check.
+- Not rehearsed on a VM, because neither script runs there. Both were run with the real `gcloud`
+  596.0.2 in a container with no network and no login: each stopped and showed the error.
+- `chessgame-set-role` clears the new role's `handled` file, so that the next deploy follows the channel
+  again. The real-systemd rehearsal above was repeated in full: after a change to stage and back, the
+  channel's release was installed, and the other role's state was kept.
+- `chessgame-set-role` accepted a server that systemd was about to start again. It now needs the server
+  and the timer to be `inactive` or `failed`. Rehearsed on the same machine with a server that kept
+  crashing: refused as `activating`, with the role and the stored secret unchanged, and accepted once
+  stopped.
+- Setup creates the stage uptime checks only while production has no secret, so running it again later
+  cannot bring back alerts for a stage that nobody serves. `uptime stage` creates them on request.
+- The wording of a real "not found" or refusal is **still to be confirmed in `M24.8`**. Storage's was
+  read in `gcloud`'s source. If another differs, the scripts stop; they do not guess.
+
+**Not proven, for `M24.8`:** every real `gcloud` call, the federation conditions, the alert filters
+and what the CPU figure means on a shared-core machine, the vTPM key, zram, IAP access with the
+project owner's role, and `google-osconfig-agent`, which the container does not have.
+
 ---
 
 ## M24.5 — Release workflow, inert until enabled
@@ -531,6 +586,9 @@ does nothing before that.
 - A channel file is `{"commit": "<sha>"}`. When the owner accepts an older schema, it also has
   `"acceptSchema": <n>`, where `<n>` is the database's highest migration as the owner read it
   (added by `M24.3`: the VM accepts the override only for exactly that number).
+- The job that writes the stage channel runs in a GitHub environment named `stage`, because Google
+  Cloud refuses a job that has none. It can add a release but not replace one, so it must accept that
+  a release is already there (added by `M24.4`).
 - It uses Workload Identity Federation, no stored key, and the least permissions per job.
 - It polls the public `/health` for the commit and fails if it does not appear. Hostnames and
   project values come from GitHub variables or secrets, never the file. The note says which of
@@ -570,6 +628,8 @@ Turn the design's procedures into steps that can be followed under pressure.
   the migration, are numbered steps before the new server starts.** They match the design's
   sections 6 and 7 step for step.
 - Each step says who does it: the owner for secrets, approvals, DNS, Render and signing.
+- It says when to create production's uptime checks (at the cutover), and how to publish a release
+  again that the bucket deleted after 180 days (added by `M24.4`).
 - "Stopped" is checked by the process being gone, not by the word systemd shows: after `mask --now`
   it can say `failed` for a service that stopped normally (added by `M24.3`).
 - The failover steps follow `D117`, rule 6. If the owner has changed that rule, the runbook, the
@@ -775,6 +835,8 @@ Prove the new hosting can be run, recovered and paid for as designed.
 - A full month's billing reviewed by SKU and within `D119`. Any other cost is explained or
   removed.
 - Before the account's credits end, the owner confirms how the address will be paid for.
+- The owner decides what happens to the CPU alert when Google starts to charge for it, not before
+  September 1, 2027 (added by `M24.4`).
 - The runbook holds the recurring work: a monthly billing and memory review, and a quarterly
   failover and rebuild drill.
 - The design records the measured results and is marked as built.

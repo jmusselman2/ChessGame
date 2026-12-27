@@ -1,0 +1,65 @@
+Plan only: nothing is called or changed. Values from config.example.env.
+
+Services
+  gcloud services enable compute.googleapis.com iap.googleapis.com oslogin.googleapis.com iam.googleapis.com sts.googleapis.com secretmanager.googleapis.com storage.googleapis.com monitoring.googleapis.com billingbudgets.googleapis.com publicca.googleapis.com --project=<project>
+
+Network: only 80 and 443 are public, and SSH only through IAP
+  gcloud compute networks create chessgame --subnet-mode=custom --project=<project>
+  gcloud compute networks subnets create chessgame --network=chessgame --region=us-central1 --range=10.10.0.0/28 --project=<project>
+  gcloud compute firewall-rules create chessgame-web --network=chessgame --direction=INGRESS --allow=tcp:80,tcp:443 --source-ranges=0.0.0.0/0 --project=<project>
+  gcloud compute firewall-rules create chessgame-iap-ssh --network=chessgame --direction=INGRESS --allow=tcp:22 --source-ranges=35.235.240.0/20 --project=<project>
+  gcloud compute addresses create chessgame --region=us-central1 --project=<project>
+
+The VM and its identity, which has no access of its own
+  gcloud iam service-accounts create chessgame-vm '--display-name=ChessGame VM' --project=<project>
+  gcloud compute instances create chessgame --zone=us-central1-a --machine-type=e2-micro --image-family=debian-13 --image-project=debian-cloud --boot-disk-size=20GB --boot-disk-type=pd-standard --shielded-secure-boot --shielded-vtpm --shielded-integrity-monitoring --subnet=chessgame --address=chessgame --service-account=chessgame-vm@<project>.iam.gserviceaccount.com --scopes=cloud-platform --metadata=enable-oslogin=TRUE,block-project-ssh-keys=TRUE --project=<project>
+
+The release bucket
+  gcloud storage buckets create gs://<bucket> --location=us-central1 --uniform-bucket-level-access --public-access-prevention --soft-delete-duration=0 --project=<project>
+  gcloud storage buckets update gs://<bucket> --lifecycle-file=infra/gce/cloud/bucket-lifecycle.json --project=<project>
+  gcloud storage buckets add-iam-policy-binding gs://<bucket> --member=serviceAccount:chessgame-vm@<project>.iam.gserviceaccount.com --role=roles/storage.objectViewer --condition=None --project=<project>
+
+The stage secret. The owner adds its value
+  gcloud secrets create chessgame-stage-database-url --replication-policy=automatic --project=<project>
+
+Role stage: the VM's identity may read only this role's secret
+  gcloud secrets remove-iam-policy-binding chessgame-production-database-url --member=serviceAccount:chessgame-vm@<project>.iam.gserviceaccount.com --role=roles/secretmanager.secretAccessor --project=<project>
+  gcloud secrets add-iam-policy-binding chessgame-stage-database-url --member=serviceAccount:chessgame-vm@<project>.iam.gserviceaccount.com --role=roles/secretmanager.secretAccessor --project=<project>
+  A change usually takes about 2 minutes to apply, and can take 7 or more.
+
+GitHub: only the release workflow on main, with no stored key
+  gcloud iam workload-identity-pools create github --location=global '--display-name=GitHub Actions' --project=<project>
+  gcloud iam workload-identity-pools providers create-oidc github --location=global --workload-identity-pool=github --issuer-uri=https://token.actions.githubusercontent.com --attribute-mapping=google.subject=assertion.sub,attribute.environment=assertion.environment "--attribute-condition=assertion.repository_id == '<github-repository-id>' && assertion.ref == 'refs/heads/main' && assertion.workflow_ref.endsWith('/.github/workflows/release-gce.yml@refs/heads/main')" --project=<project>
+
+Each channel has its own writer. Releases can be added, never replaced
+  gcloud storage buckets add-iam-policy-binding gs://<bucket> --member=principalSet://iam.googleapis.com/projects/<project-number>/locations/global/workloadIdentityPools/github/attribute.environment/stage --role=roles/storage.objectCreator '--condition=expression=resource.name.startsWith("projects/_/buckets/<bucket>/objects/releases/"),title=add-releases' --project=<project>
+  gcloud storage buckets add-iam-policy-binding gs://<bucket> --member=principalSet://iam.googleapis.com/projects/<project-number>/locations/global/workloadIdentityPools/github/attribute.environment/stage --role=roles/storage.objectViewer '--condition=expression=resource.name.startsWith("projects/_/buckets/<bucket>/objects/releases/"),title=read-releases' --project=<project>
+  gcloud storage buckets add-iam-policy-binding gs://<bucket> --member=principalSet://iam.googleapis.com/projects/<project-number>/locations/global/workloadIdentityPools/github/attribute.environment/stage --role=roles/storage.objectUser '--condition=expression=resource.name == "projects/_/buckets/<bucket>/objects/channels/stage.json",title=write-stage-channel' --project=<project>
+  gcloud storage buckets add-iam-policy-binding gs://<bucket> --member=principalSet://iam.googleapis.com/projects/<project-number>/locations/global/workloadIdentityPools/github/attribute.environment/production --role=roles/storage.objectViewer '--condition=expression=resource.name.startsWith("projects/_/buckets/<bucket>/objects/releases/"),title=read-releases' --project=<project>
+  gcloud storage buckets add-iam-policy-binding gs://<bucket> --member=principalSet://iam.googleapis.com/projects/<project-number>/locations/global/workloadIdentityPools/github/attribute.environment/production --role=roles/storage.objectUser '--condition=expression=resource.name == "projects/_/buckets/<bucket>/objects/channels/production.json",title=write-production-channel' --project=<project>
+
+Uptime checks for the stage hostname
+  gcloud monitoring uptime create 'chessgame stage health' --resource-type=uptime-url --resource-labels=host=api-stage.<domain>,project_id=<project> --protocol=https --path=/health --validate-ssl=true --status-codes=200 '--matcher-content=server is healthy (build ' --period=5 --timeout=10 --regions=usa-iowa,usa-oregon,usa-virginia --project=<project>
+  gcloud monitoring uptime create 'chessgame stage database' --resource-type=uptime-url --resource-labels=host=api-stage.<domain>,project_id=<project> --protocol=https --path=/health/database --validate-ssl=true --status-codes=200 '--matcher-content={"status":"ok"}' --period=15 --timeout=10 --regions=usa-iowa,usa-oregon,usa-virginia --project=<project>
+
+Alerts by email
+  gcloud beta monitoring channels create '--display-name=chessgame owner' --type=email --channel-labels=email_address=<alert-email> --project=<project>
+  gcloud monitoring policies create --policy-from-file=infra/gce/cloud/alert-uptime.json --notification-channels=<channel> --project=<project>
+  gcloud monitoring policies create --policy-from-file=infra/gce/cloud/alert-certificate.json --notification-channels=<channel> --project=<project>
+  gcloud monitoring policies create --policy-from-file=infra/gce/cloud/alert-cpu.json --notification-channels=<channel> --project=<project>
+
+The budget: a notification, not a limit. It counts spending before credits
+  gcloud billing budgets create --billing-account=<billing-account> --display-name=chessgame --budget-amount=5 --filter-projects=projects/<project> --threshold-rule=percent=0.9 --threshold-rule=percent=1.0 --credit-types-treatment=exclude-all-credits
+
+Billable items, per month, at the rates of December 2026 (D119)
+  VM, one e2-micro in us-central1              $0      free tier: one per billing account
+  20 GB standard disk                          $0      free tier: 30 GB
+  Static external IPv4 in use                  $3.65   $0.005 an hour, no free allowance
+  Cloud Storage, about 31 MB a release         $0      free tier: 5 GB, 5,000 writes, 50,000 reads
+  Secret Manager, one version for each role    $0      free tier: 6 versions, 10,000 reads
+  Uptime checks, about 35,000 runs a hostname  $0      free tier: 1,000,000 runs
+  Alert policies                               $0      not charged before September 1, 2027. After
+                                                       that the CPU policy costs $0.35 a month;
+                                                       those on uptime checks stay free
+  Data transfer out beyond 1 GB                $0 to $0.20
+  Total before credits                         about $3.65 to $3.90

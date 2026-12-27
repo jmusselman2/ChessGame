@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+#
+# chessgame-set-eab: stores the key that registers this VM's Google Trust Services account
+# (M24, D118). It asks for the two values, shows neither, and keeps them encrypted.
+#
+# They come from this command, run by the owner. The key works once and expires after 7 days
+# unused, so a rebuilt VM needs a new one. Caddy reads the stored values at every start, so they
+# stay here after the account is registered.
+#
+#   gcloud publicca external-account-keys create
+set -euo pipefail
+
+STORE=/etc/credstore.encrypted
+
+fail() {
+  echo "chessgame-set-eab: $1" >&2
+  exit 1
+}
+
+key="$(sed -n 's/^CREDENTIAL_KEY=//p' /etc/chessgame/host.env)"
+case "$key" in tpm2 | host) ;; *) fail "/etc/chessgame/host.env has no CREDENTIAL_KEY" ;; esac
+
+kid=""
+hmac=""
+echo "keyId (not shown):" >&2
+read -rs kid || true
+echo "b64MacKey (not shown):" >&2
+read -rs hmac || true
+for value in "$kid" "$hmac"; do
+  [[ "$value" =~ ^[A-Za-z0-9_=-]+$ ]] || fail "a value is blank or not a key; nothing was stored"
+done
+
+mkdir -p "$STORE"
+chmod 0700 "$STORE"
+# Bound to no PCR, for the reason in chessgame-fetch-secrets.
+store() {
+  printf '%s' "$2" | systemd-creds encrypt "--name=$1" "--with-key=$key" --tpm2-pcrs= - "$STORE/$1"
+  chmod 0600 "$STORE/$1"
+}
+store gts-eab-kid "$kid"
+store gts-eab-hmac "$hmac"
+# Credentials are read at a start, not at a reload.
+systemctl restart caddy.service
+echo "chessgame-set-eab: stored, and Caddy restarted"

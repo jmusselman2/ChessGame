@@ -303,7 +303,19 @@ Stage and production have separate secrets, Supabase projects and release channe
 holds one role at a time, recorded in root-owned `/etc/chessgame/role`. **IAM enforces the
 role, not the file:** in the stage role the VM's service account cannot read a production
 secret. Changing role is an owner-approved step of the cutover: grant the production secret,
-revoke the stage one, rewrite the role, fetch credentials again.
+revoke the stage one, rewrite the role, fetch credentials again. The commands (`M24.4`):
+
+- **`provision.sh role <stage|production|none>`** changes the access. It revokes first and confirms
+  it, so the identity never has both. `none` is for a lost VM (section 7.3). If an access list
+  cannot be read, before or after the revoke, it stops and grants nothing.
+- **`may-read.sh <role>`** asks Secret Manager as the VM's identity, and answers `may read`,
+  `refused`, `no such secret` or `could not check`. The last one proves nothing: an expired login, for
+  example, is not a refusal. It never shows the secret.
+- **`chessgame-set-role <role>`**, on the VM, refuses unless the server and the release timer are each
+  `inactive` or `failed`. A server that systemd is about to start again is neither. It
+  deletes the stored `DATABASE_URL`, stops serving the old role's hostname, and fetches the new
+  secret. It also clears the new role's `handled` file (section 5.3), so that the next deploy follows
+  the channel again. The other role's state stays. It starts nothing.
 
 ### 5.2 From commit to VM
 
@@ -316,7 +328,10 @@ revoke the stage one, rewrite the role, fetch credentials again.
    with no stored key, then writes `channels/stage.json`.
 4. `channels/production.json` is written only by a job in the protected `production` GitHub
    environment, which needs the owner's approval on every run. The two channels have separate
-   write permissions.
+   write permissions: Google Cloud accepts only tokens from the release workflow on this
+   repository's `main`, and gives each GitHub environment, `stage` and `production`, write access to
+   its own channel file. Releases can be added but not replaced. No service account or key is
+   involved.
 5. On the VM, `chessgame-release.timer` reads its own role's channel every 2 minutes and runs
    `chessgame-deploy`.
 
@@ -403,13 +418,19 @@ The owner enters secret values.
   | `RENDER_GIT_COMMIT` | The `COMMIT` file of the release being started | It is part of the release, so a rollback changes it too |
 
   With any of them missing or blank, or the role unknown, it refuses to start, with exit code 78.
+  It also refuses a release whose highest migration is above the role's mark. `chessgame-deploy`
+  raises the mark before every start, so this catches the other starts, such as a reboot between a
+  role change and the first deploy.
   So a role change that is only half done leaves the server stopped, not connected to the wrong
   database.
 
 ### 5.5 Monitoring
 
-- Uptime checks: `/health` every 5 minutes and `/health/database` hourly. An alert 21 days
-  before the certificate expires, a CPU alert, all to the owner by email.
+- Uptime checks from three places: `/health` every 5 minutes and `/health/database` every 15, the
+  longest period Google offers [D]. An alert 21 days before the certificate expires, a CPU alert,
+  all to the owner by email. Production's checks are created at the cutover: before it they would
+  keep Render awake. Setup creates the stage checks, but not once a production secret exists, when a
+  stage that nobody serves would only raise alerts. `provision.sh uptime stage` creates them on request.
 - A project budget with alerts. **A budget is a notification, not a limit:** nothing stops
   spending automatically. Cost is held down by the design (one VM, no load balancer, agents or
   snapshots, a bucket lifecycle rule) and a monthly look at billing by SKU.
@@ -603,6 +624,7 @@ Rates as published in December 2026 [D].
 | Item | Per month |
 |---|---:|
 | `e2-micro`, 20 GB standard disk, Cloud Storage, Secret Manager, uptime checks | $0, inside the free tier |
+| Alert policies | $0. Not charged before September 1, 2027. After that, about $0.35 for the CPU policy; those on uptime checks stay free |
 | Static external IPv4 in use | about $3.65 |
 | Egress beyond 1 GB | $0 to $0.20 |
 | **Total before credits** | **about $3.65 to $3.90** |
@@ -610,7 +632,11 @@ Rates as published in December 2026 [D].
 Account credits may bring the cash cost to $0 while they last. No domain purchase is needed.
 Only one `e2-micro` per billing account is free, so check that no other runs there [V]. A
 rebuild that overlaps for a day costs about $0.20. Moving to `e2-small` adds about $12.25 a
-month and needs its own approval.
+month and needs its own approval. So does keeping the CPU alert once Google charges for it, because
+the total would pass `D119`'s $3.90; the alternative is to delete that one policy.
+
+A release is deleted from the bucket after 180 days, which keeps it inside the free 5 GB. The VM
+keeps its own copy. For a rebuild from an older one, run the release workflow again for that commit.
 
 ---
 
@@ -696,7 +722,10 @@ highest migration, and that the VM must set `RENDER_GIT_COMMIT` itself.
 `SUPABASE_URL` and the build name come from (section 5.4), the vTPM binding without PCR 7
 (section 5.4), and a mode for each hostname (section 4.2). Caddy's package origin, the
 reboot-required hook and zram in the cloud kernel were confirmed. The deploy script (`M24.3`) added
-the details at the end of section 5.3's list.
+the details at the end of section 5.3's list. The provisioning scripts (`M24.4`) corrected the
+database check's period, added the alert prices, and gave the role change its two commands. Their
+rehearsal showed that a start outside `chessgame-deploy` could run a release against a database
+whose mark was not set; `chessgame-start` now refuses that (section 5.4).
 
 ## References
 

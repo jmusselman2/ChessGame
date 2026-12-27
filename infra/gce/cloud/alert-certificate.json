@@ -1,0 +1,28 @@
+{
+  "displayName": "chessgame certificate",
+  "documentation": {
+    "content": "A certificate expires in less than 21 days, so Caddy has not renewed it. See journalctl -u caddy on the VM. Never switch to another certificate authority (D118).",
+    "mimeType": "text/markdown"
+  },
+  "combiner": "OR",
+  "conditions": [
+    {
+      "displayName": "A certificate expires in less than 21 days",
+      "conditionThreshold": {
+        "filter": "resource.type = \"uptime_url\" AND metric.type = \"monitoring.googleapis.com/uptime_check/time_until_ssl_cert_expires\"",
+        "aggregations": [
+          {
+            "alignmentPeriod": "1200s",
+            "perSeriesAligner": "ALIGN_NEXT_OLDER",
+            "crossSeriesReducer": "REDUCE_MIN",
+            "groupByFields": ["resource.label.host"]
+          }
+        ],
+        "comparison": "COMPARISON_LT",
+        "thresholdValue": 21,
+        "duration": "600s",
+        "trigger": { "count": 1 }
+      }
+    }
+  ]
+}
