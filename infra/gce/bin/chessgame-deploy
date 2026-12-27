@@ -1,0 +1,320 @@
+#!/usr/bin/env bash
+#
+# Installs a release and starts it, or leaves the VM safe (M24; the design, section 5.3; D120).
+#
+#   chessgame-deploy                                  the release this role's channel offers
+#   chessgame-deploy <commit> [--accept-older-schema] that release, now
+#
+# The first form is for the timer. It deals with each release that the channel names once, whether
+# that ends well or not, and then waits for the channel to name another. So what a person chooses
+# with the second form stays. An offer that the schema mark refuses is not dealt with yet: the owner
+# can still accept it.
+#
+#   1. Refuse if the service is masked: a host stopped for a failover stays stopped.
+#   2. Download, verify the checksum, and only then unpack.
+#   3. Refuse a release below the role's schema mark, unless the owner overrides it, either with
+#      --accept-older-schema or with that schema's number in the channel.
+#   4. Raise the mark before the start: a release can migrate the database and then fail.
+#   5. Switch the "current" symlink and restart.
+#   6. Healthy means /health names this commit and is not health-only, and /health/database is ok.
+#   7. If not, go back to the role's last good release, but only if its highest migration is the
+#      same. Otherwise stop the service, also for the next boot. A release that was itself the last
+#      good one is left running if its highest migration is the mark: there is nothing better.
+#   8. Keep the last 5 releases.
+#
+# Any refusal or failure exits non-zero and says what is running. State is kept for each role in
+# /var/lib/chessgame/<role>: highest-migration, deployed (the last good release), previous (the one
+# before it), failed (the last one to fail) and handled (the last one from the channel that was dealt
+# with). The mark is set from the database with chessgame-set-mark.
+set -euo pipefail
+umask 022
+
+SERVICE=chessgame.service
+RELEASES=/opt/chessgame/releases
+CURRENT=/opt/chessgame/current
+KEEP=5
+HEALTH_SECONDS="${HEALTH_SECONDS:-180}"
+
+say() {
+  echo "chessgame-deploy: $1"
+}
+
+fail() {
+  echo "chessgame-deploy: $1" >&2
+  exit 1
+}
+
+# --- What was asked ---
+
+target=""
+by_hand=false
+accept_older=false
+for argument in "$@"; do
+  if [ "$argument" = --accept-older-schema ]; then
+    accept_older=true
+  elif [ -z "$target" ] && [[ "$argument" =~ ^[0-9a-f]{40}$ ]]; then
+    target="$argument"
+    by_hand=true
+  else
+    fail "usage: chessgame-deploy [<full commit>] [--accept-older-schema]"
+  fi
+done
+
+role=""
+read -r role 2>/dev/null </etc/chessgame/role || true
+case "$role" in
+  stage | production) ;;
+  *) fail "/etc/chessgame/role does not say stage or production" ;;
+esac
+state="/var/lib/chessgame/$role"
+
+exec 9>/run/lock/chessgame-deploy.lock
+flock --nonblock 9 || fail "another run is in progress"
+
+# --- 1. A masked service ---
+
+case "$(systemctl is-enabled "$SERVICE" 2>/dev/null || true)" in
+  masked*) fail "refused: $SERVICE is masked, so this host stays stopped" ;;
+esac
+
+# --- 2. The release ---
+
+bucket="$(sed -n 's/^RELEASE_BUCKET=//p' /etc/chessgame/host.env)"
+[[ "$bucket" =~ ^[a-z0-9][a-z0-9._-]+$ ]] || fail "/etc/chessgame/host.env has no RELEASE_BUCKET"
+
+# fetch <object> <file>. The lock is closed for it, so that nothing it starts can outlive this run
+# and still hold the lock.
+fetch() {
+  /usr/local/lib/chessgame/chessgame-google-get "https://storage.googleapis.com/$bucket/$1" \
+    --max-time 300 --output "$2" 9>&- || fail "could not download $1"
+}
+
+# field <file> <jq filter> <pattern>: one value from a JSON file, or nothing if it is not as
+# expected.
+field() {
+  local value
+  value="$(jq --raw-output "$2 // empty" "$1" 2>/dev/null || true)"
+  if [[ "$value" =~ $3 ]]; then echo "$value"; fi
+}
+
+read_state() {
+  cat "$state/$1" 2>/dev/null || true
+}
+
+# write_state <name> <value>: replaced in one step, so a crash leaves the old value or the new.
+write_state() {
+  mkdir -p "$state"
+  echo "$2" >"$state/$1.new"
+  sync "$state/$1.new"
+  mv -f "$state/$1.new" "$state/$1"
+}
+
+work="$(mktemp -d)"
+staging=""
+trap 'rm -rf "$work" ${staging:+"$staging"}' EXIT
+
+running="$(basename "$(readlink "$CURRENT" 2>/dev/null || true)")"
+deployed="$(read_state deployed)"
+accepted_schema=""
+
+# record_handled: the channel's offer is dealt with, so the timer waits for the next one.
+record_handled() {
+  if ! "$by_hand" && [ "$(read_state handled)" != "$target" ]; then write_state handled "$target"; fi
+}
+
+if ! "$by_hand"; then
+  fetch "channels/$role.json" "$work/channel.json"
+  target="$(field "$work/channel.json" .commit '^[0-9a-f]{40}$')"
+  accepted_schema="$(field "$work/channel.json" .acceptSchema '^[1-9][0-9]*$')"
+  [ -n "$target" ] || fail "the $role channel does not name a commit"
+  activity="$(systemctl is-active "$SERVICE" 2>/dev/null || true)"
+  handled="$(read_state handled)"
+  # A server that someone stopped is not started here, but it is not reported as fine either.
+  if [ "$target" = "$handled" ] && [ -n "$deployed" ] && [ "$running" = "$deployed" ] &&
+    [ "$activity" != active ]; then
+    fail "$deployed is installed but not running: $SERVICE is ${activity:-unknown}. To start it: \
+systemctl start $SERVICE"
+  fi
+  if [ "$target" = "$running" ] && [ "$target" = "$deployed" ] && [ "$activity" = active ]; then
+    record_handled
+    say "$target is already installed"
+    exit 0
+  fi
+  # Nor is one that was stopped because its release failed. Starting it would run that release again.
+  if [ "$activity" != active ] &&
+    { [ "$target" = "$handled" ] || [[ "$(read_state failed)" == "$target "* ]]; }; then
+    record_handled
+    fail "THE SERVER IS STOPPED: $SERVICE is ${activity:-unknown}, and $target is not tried again. \
+Publish a fix, or deploy an earlier release by hand once the migration is known to be additive"
+  fi
+  if [[ "$(read_state failed)" == "$target "* ]]; then
+    record_handled
+    say "$target failed before; waiting for another release, or for a run by hand"
+    exit 0
+  fi
+  if [ "$target" = "$handled" ]; then
+    say "$target was dealt with before; waiting for another release, or for a run by hand"
+    exit 0
+  fi
+fi
+
+# record_failure <why>: so that the timer leaves this release alone.
+record_failure() {
+  write_state failed "$target $1"
+  record_handled
+}
+
+if [ ! -d "$RELEASES/$target" ]; then
+  fetch "releases/$target/manifest.json" "$work/manifest.json"
+  [ "$(field "$work/manifest.json" .commit '^[0-9a-f]{40}$')" = "$target" ] ||
+    fail "refused: the manifest is not for $target"
+  checksum="$(field "$work/manifest.json" .sha256 '^[0-9a-f]{64}$')"
+  [ -n "$checksum" ] || fail "refused: the manifest has no checksum"
+
+  mkdir -p "$RELEASES"
+  rm -rf "$RELEASES"/.new.* # left by a run that lost power
+  staging="$(mktemp -d "$RELEASES/.new.XXXXXX")"
+  fetch "releases/$target/server-$target.tar" "$work/server.tar"
+  if ! sha256sum --check --status <<<"$checksum  $work/server.tar"; then
+    record_failure "checksum mismatch"
+    fail "refused: the checksum of $target does not match; nothing was unpacked"
+  fi
+  tar --extract --file "$work/server.tar" --directory "$staging" --strip-components=1 \
+    --no-same-owner --no-same-permissions
+  if [ "$(cat "$staging/COMMIT" 2>/dev/null || true)" != "$target" ]; then
+    record_failure "wrong COMMIT"
+    fail "refused: the archive's COMMIT is not $target"
+  fi
+  cp "$work/manifest.json" "$staging/manifest.json"
+  chmod 0755 "$staging"
+  mv -T "$staging" "$RELEASES/$target"
+  staging=""
+fi
+
+# migration_of <commit>: the highest migration of an installed release.
+migration_of() {
+  field "$RELEASES/$1/manifest.json" .highestMigration '^[1-9][0-9]*$'
+}
+
+migration="$(migration_of "$target")"
+[ -n "$migration" ] || fail "refused: the manifest of $target has no highestMigration"
+
+# --- 3. The schema mark ---
+
+mark="$(read_state highest-migration)"
+if [ -z "$mark" ] && [ "$role" = stage ]; then
+  mark=0
+fi
+if [[ ! "$mark" =~ ^[0-9]+$ ]]; then
+  fail "refused: the $role schema mark is missing or unreadable. Read the database's highest \
+migration and set it with chessgame-set-mark"
+fi
+if [ "$migration" -lt "$mark" ] && ! "$accept_older" && [ "$accepted_schema" != "$mark" ]; then
+  fail "refused: $target knows migrations up to $migration, but the $role database has had $mark. \
+If every later migration only added things, use --accept-older-schema"
+fi
+
+# --- 4. Raise it, before anything can migrate ---
+
+if [ "$migration" -gt "$mark" ]; then
+  write_state highest-migration "$migration"
+  mark="$migration"
+fi
+
+# --- 5 and 6. Switch, start and check ---
+
+# start <commit>: switches to a release and starts it. A rename replaces the link in one step.
+start() {
+  ln -sfn "releases/$1" "$CURRENT.new" &&
+    mv -T "$CURRENT.new" "$CURRENT" &&
+    systemctl restart "$SERVICE"
+}
+
+# healthy <commit>: waits for the right answers. A wrong answer is final: whichever build started
+# is the one that answers. No answer yet, or no database yet, is worth waiting for.
+problem=""
+healthy() {
+  local deadline=$((SECONDS + HEALTH_SECONDS)) answer
+  while true; do
+    if answer="$(curl --silent --fail --max-time 5 http://127.0.0.1:8080/health)"; then
+      if [[ "$answer" == *health-only* ]]; then
+        problem="/health says health-only"
+        return 1
+      fi
+      if [[ "$answer" != *"(build ${1:0:7})"* ]]; then
+        problem="/health names another build"
+        return 1
+      fi
+      if curl --silent --fail --max-time 10 http://127.0.0.1:8080/health/database |
+        jq --exit-status '. == {"status": "ok"}' >/dev/null 2>&1; then
+        return 0
+      fi
+      problem="/health/database is not ok"
+    else
+      problem="/health does not answer"
+      if [ "$(systemctl is-active "$SERVICE" || true)" = failed ]; then
+        problem="the service failed to start"
+        return 1
+      fi
+    fi
+    if [ "$SECONDS" -ge "$deadline" ]; then return 1; fi
+    sleep 2
+  done
+}
+
+say "starting $target (highest migration $migration, $role)"
+if ! start "$target"; then
+  problem="the service could not be started"
+elif healthy "$target"; then
+  problem=""
+fi
+
+# --- 7. A failed release ---
+
+if [ -n "$problem" ]; then
+  if [ "$target" = "$deployed" ] && [ "$migration" -eq "$mark" ]; then
+    record_handled
+    fail "$target failed: $problem. It was not stopped, because it is the last good release and \
+knows the $role database's schema. The cause may lie outside it"
+  fi
+  record_failure "$problem"
+  if [ -n "$deployed" ] && [ "$deployed" != "$target" ] &&
+    [ "$(migration_of "$deployed")" = "$migration" ]; then
+    say "$target failed: $problem. Rolling back to $deployed" >&2
+    failure="$problem"
+    if start "$deployed" && healthy "$deployed"; then
+      fail "$target failed ($failure) and was rolled back. $deployed is running"
+    fi
+    # Its migrations match, so it is safe to leave running. The cause may lie outside both.
+    fail "$target failed ($failure) and was rolled back, but $deployed is not healthy either \
+($problem). It was not stopped, because it is the last good release"
+  fi
+  systemctl disable --now "$SERVICE" || systemctl stop "$SERVICE"
+  fail "$target failed: $problem. It was not rolled back, because no earlier $role release has the \
+same highest migration. THE SERVER IS STOPPED. Deploy a fix, or an earlier release by hand once \
+the migration is known to be additive"
+fi
+
+# --- A good release ---
+
+systemctl enable --quiet "$SERVICE"
+if [ "$deployed" != "$target" ]; then
+  write_state previous "$deployed"
+  write_state deployed "$target"
+fi
+if [[ "$(read_state failed)" == "$target "* ]]; then rm -f "$state/failed"; fi
+record_handled
+say "$target is running"
+
+# --- 8. Old releases ---
+
+touch "$RELEASES/$target"
+previous="$(read_state previous)"
+find "$RELEASES" -mindepth 1 -maxdepth 1 -type d ! -name '.new.*' -printf '%T@ %f\n' |
+  sort --reverse --numeric-sort | cut -d' ' -f2 | tail -n "+$((KEEP + 1))" |
+  while read -r old; do
+    if [ "$old" != "$target" ] && [ "$old" != "$previous" ]; then
+      rm -rf "${RELEASES:?}/$old"
+      say "removed old release $old"
+    fi
+  done

@@ -342,12 +342,43 @@ variable enables it, so it can reach `main` before anything is provisioned.
    failed release may already have migrated the database, and older code is not tested against
    the new schema. The owner then deploys a fix, or rolls back by hand after confirming that
    the migration was additive.
-8. Keeps the last 5 releases.
+8. Keeps the last 5 releases, and always the role's current and previous ones.
+
+Details settled when it was written (`M24.3`):
+
+- **"The previous release" is the last one that passed step 6 in this role.** Production never
+  rolls back to a release that only stage has run.
+- **The timer deals with each release that its channel names once,** whether it proves good or fails.
+  Then it leaves the VM alone until the channel names another. Otherwise a rolled-back release would
+  restart the server every 2 minutes, and a release chosen by hand would be replaced within 2
+  minutes. A release that was skipped this way comes back with a deploy by hand.
+- **An offer that the schema mark refuses is not dealt with yet,** nor is one that could not be
+  downloaded. The owner can still accept the first, and the timer tries the second again.
+- **A server that is not running is an error, never "already installed".** The timer reports it and
+  does not start it, because someone may have stopped it on purpose. This includes a server that was
+  stopped because its release failed: every timer run reports it until a fix is deployed.
+- **A stopped release stays stopped over a reboot.** Step 7 also disables the service, and the next
+  good deploy enables it again.
+- **If the release it returns to is unhealthy too, that one is left running** and reported. Its
+  migrations match, and the likely cause, such as the database being down, lies outside both. The
+  same holds when the last good release is deployed again and is unhealthy, but only if its highest
+  migration equals the mark. Otherwise it is stopped as in step 7.
+- **A channel can carry the owner's override:** `{"commit": "<sha>", "acceptSchema": <n>}`. It
+  counts only while the mark is exactly `<n>`, the schema that the owner checked.
+- **State** is in `/var/lib/chessgame/<role>/`: `highest-migration`, `deployed`, `previous`, `failed`
+  (the last release to fail, forgotten when that same release proves good) and `handled` (the last
+  one from the channel that was dealt with).
 
 The mark lives on the VM, one file per role, and a rebuilt VM has none. So the first start
 against a production database, and the first start after another host has served it, needs the
-mark set from `flyway_schema_history` (a read-only query). The script refuses a production
-release while the mark is missing.
+mark set from `flyway_schema_history` (a read-only query):
+
+```sql
+select max(version::int) from flyway_schema_history where success;
+```
+
+`chessgame-set-mark <number>` then sets it for the VM's current role. The script refuses a
+production release while the mark is missing, even with the override.
 
 ### 5.4 Secrets
 
@@ -664,7 +695,8 @@ highest migration, and that the VM must set `RENDER_GIT_COMMIT` itself.
 **2026-12-27 (`M24.2`).** The host files settled three points that the design had left open: where
 `SUPABASE_URL` and the build name come from (section 5.4), the vTPM binding without PCR 7
 (section 5.4), and a mode for each hostname (section 4.2). Caddy's package origin, the
-reboot-required hook and zram in the cloud kernel were confirmed.
+reboot-required hook and zram in the cloud kernel were confirmed. The deploy script (`M24.3`) added
+the details at the end of section 5.3's list.
 
 ## References
 

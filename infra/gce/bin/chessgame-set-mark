@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+#
+# chessgame-set-mark <number>: sets the current role's schema high-water mark (M24, D120).
+#
+# The mark is the highest migration ever started against the role's database. Set it from the
+# database itself before the first production deploy, on a rebuilt VM, and whenever another host
+# has served the database. Read the number with this query, which changes nothing:
+#
+#   select max(version::int) from flyway_schema_history where success;
+set -euo pipefail
+
+fail() {
+  echo "chessgame-set-mark: $1" >&2
+  exit 1
+}
+
+number="${1:-}"
+if [ "$#" -ne 1 ] || [[ ! "$number" =~ ^[1-9][0-9]*$ ]]; then
+  fail "usage: chessgame-set-mark <highest migration in the database>"
+fi
+role=""
+read -r role 2>/dev/null </etc/chessgame/role || true
+case "$role" in
+  stage | production) ;;
+  *) fail "/etc/chessgame/role does not say stage or production" ;;
+esac
+
+exec 9>/run/lock/chessgame-deploy.lock
+flock --nonblock 9 || fail "a deploy is in progress"
+
+state="/var/lib/chessgame/$role"
+mkdir -p "$state"
+old="$(cat "$state/highest-migration" 2>/dev/null || echo none)"
+echo "$number" >"$state/highest-migration.new"
+mv -f "$state/highest-migration.new" "$state/highest-migration"
+echo "$role: the highest migration is now $number (was $old)"

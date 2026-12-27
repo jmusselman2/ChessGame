@@ -42,6 +42,7 @@ in_container() {
   docker run --rm --quiet --network none --workdir /repo \
     --mount "type=bind,src=$ROOT/infra,dst=/repo/infra,readonly" \
     --mount "type=bind,src=$ROOT/.github,dst=/repo/.github,readonly" \
+    --mount "type=bind,src=$ROOT/database,dst=/repo/database,readonly" \
     "$@"
 }
 
@@ -103,12 +104,11 @@ check_tests() {
   return "$status"
 }
 
-# What the units refer to that exists only on the VM: "<path>|<why it is not in infra/gce/host>".
+# What the units refer to that exists only on the VM: "<path>|<why it is not in infra/gce>".
 # Each gets a harmless stub, so that no message has to be ignored. An entry whose path does exist
 # is out of date and fails the check.
 VM_ONLY=(
   "/usr/lib/systemd/system/caddy.service|the caddy package installs it; the project adds a drop-in"
-  "/usr/local/sbin/chessgame-deploy|M24.3 adds it, in infra/gce/bin"
 )
 
 check_systemd() {
@@ -125,6 +125,7 @@ check_systemd() {
   in_container "$DEBIAN_IMAGE" bash -euc '
     units=/usr/local/lib/systemd/system
     cp -r infra/gce/host/etc infra/gce/host/usr /
+    cp infra/gce/bin/* /usr/local/sbin/
     # A mount from Windows shows every file as executable, which systemd warns about.
     find "$units" -type f -exec chmod 0644 {} +
     while [ "$1" != -- ]; do

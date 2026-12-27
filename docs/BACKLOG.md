@@ -179,7 +179,7 @@ enters every secret value.
 | -------- | ---------------------------------------------- | -------------------- | --------- |
 | `M24.1`  | Baseline and infrastructure checks             | None                 | `DONE`    |
 | `M24.2`  | Host configuration                             | `M24.1`              | `DONE`    |
-| `M24.3`  | Release packaging and deploy tooling           | `M24.2`              | `TODO`    |
+| `M24.3`  | Release packaging and deploy tooling           | `M24.2`              | `DONE`    |
 | `M24.4`  | Provisioning and bootstrap scripts             | `M24.3`              | `TODO`    |
 | `M24.5`  | Release workflow, inert until enabled          | `M24.4`              | `TODO`    |
 | `M24.6`  | Runbooks and developer documents               | `M24.5`              | `TODO`    |
@@ -358,7 +358,7 @@ certificate, and is not part of `check.sh`.
 
 ## M24.3 — Release packaging and deploy tooling
 
-**Status:** TODO
+**Status:** DONE
 
 **Depends on:** M24.2
 
@@ -407,6 +407,51 @@ milestone.
 
 `check.sh`. For cases 4, 6, 8 and 11, the note records that the test fails when the guard is
 removed. `./gradlew build` and `git diff --check`.
+
+### Completion note — 2026-12-27
+
+**Built,** tests first. `infra/gce/ci/package-release.sh`; `infra/gce/bin/chessgame-deploy`;
+`infra/gce/bin/chessgame-set-mark <number>`, the documented command for the mark, whose help text
+holds the read-only query; and `chessgame-google-get`, which both the deploy and the secret fetch
+use to reach Google Cloud without showing the token. 47 new tests cover the 13 cases and more.
+
+**Guards.** With each one removed from a copy, the tests fail: case 4 (2 tests), case 6 (4), case 8
+(1) and case 11 (1), and also the checksum, the raised mark, the lock and the `health-only` check.
+
+**Settled while writing it** (the design, end of section 5.3's list). A rollback goes only to a
+release that was good in the same role; the timer never retries a failed release; a stopped
+release stays stopped over a reboot; a channel can carry the owner's override for one exact schema.
+`M24.5` and `M24.6` got a line each.
+
+**Verification.**
+
+- `check.sh`, `./gradlew build` and `git diff --check`: clean. `chessgame-deploy` left the list of
+  VM-only paths, which now has one entry, `caddy.service`.
+- In a throwaway Debian 13 container with real systemd, the real server archive and a disposable
+  PostgreSQL, with stand-ins for the metadata server, the bucket and Secret Manager: a first release
+  through the timer's unit in 5 s, a rollback, a stop across a newer migration, a refusal then an
+  override, and a refusal while masked. No token or password reached the journal.
+
+**Deviation.** None from the acceptance criteria.
+
+**Review fixes, 2026-12-27,** tests first (15 new; the design, end of section 5.3's list).
+
+- A release chosen by hand was replaced by the channel's within 2 minutes. The timer now deals with each
+  release its channel names once, and remembers it in `handled`.
+- The last good release, deployed again and unhealthy, was stopped. It is now left running if its
+  highest migration equals the mark, and stopped otherwise.
+- "Already installed" was reported for a server that was not running. That is now an error.
+- A server stopped because its release failed was reported by the timer only once. After that, its runs
+  exited successfully. It is now an error on every run. This fix has script tests only, and was not
+  rehearsed on real systemd.
+- The real-systemd rehearsal above was repeated in full with the changed script, and extended: a rollback
+  by hand survived two timer runs, a refused offer was accepted later, a stopped server was reported, and
+  with the database cut off the last good release stayed up and recovered by itself, while one below the
+  mark was stopped. No token or password reached the journal. With each of four new guards removed, a
+  test fails.
+
+**Open for `M24.9`:** the real bucket, metadata server and permissions, and the times on an
+`e2-micro`.
 
 ---
 
@@ -483,6 +528,9 @@ does nothing before that.
 - Writing the production channel is a separate job in the `production` environment. A manual
   rollback to a release with a lower `highestMigration` is refused unless the run's input
   accepts it.
+- A channel file is `{"commit": "<sha>"}`. When the owner accepts an older schema, it also has
+  `"acceptSchema": <n>`, where `<n>` is the database's highest migration as the owner read it
+  (added by `M24.3`: the VM accepts the override only for exactly that number).
 - It uses Workload Identity Federation, no stored key, and the least permissions per job.
 - It polls the public `/health` for the commit and fails if it does not appear. Hostnames and
   project values come from GitHub variables or secrets, never the file. The note says which of
@@ -522,6 +570,8 @@ Turn the design's procedures into steps that can be followed under pressure.
   the migration, are numbered steps before the new server starts.** They match the design's
   sections 6 and 7 step for step.
 - Each step says who does it: the owner for secrets, approvals, DNS, Render and signing.
+- "Stopped" is checked by the process being gone, not by the word systemd shows: after `mask --now`
+  it can say `failed` for a service that stopped normally (added by `M24.3`).
 - The failover steps follow `D117`, rule 6. If the owner has changed that rule, the runbook, the
   design and the decision change together.
 - `docs/DEVELOPMENT.md` explains how to check `infra/`. `docs/ARCHITECTURE.md` and `AGENTS.md`

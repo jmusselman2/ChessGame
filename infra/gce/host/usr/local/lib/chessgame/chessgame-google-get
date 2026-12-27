@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+#
+# chessgame-google-get <url> [curl option...]: reads a Google Cloud URL as this VM's own identity
+# (M24). The access token comes from the metadata server, and is never printed or put on a command
+# line.
+set -euo pipefail
+
+token="$(
+  curl --fail --silent --show-error --max-time 10 --retry 5 --retry-connrefused \
+    --header 'Metadata-Flavor: Google' \
+    http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token |
+    jq --exit-status --raw-output .access_token
+)"
+
+url="$1"
+shift
+curl --fail --silent --show-error --retry 5 "$@" \
+  --header @<(printf 'Authorization: Bearer %s' "$token") "$url"
