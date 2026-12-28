@@ -110,8 +110,8 @@ the developer. The arc:
 - `M23` — themes, sound and haptics, animations, captured pieces and board
   accessibility.
 - `M24` — active: moving the beta server to one Compute Engine VM. Its files are
-  written and tested (`M24.1`–`M24.7`). Nothing is provisioned, each later task
-  waits for the owner's approval, and Render still serves the beta.
+  written and tested (`M24.1`–`M24.7`), and the VM is set up for testing (`M24.8`).
+  Each later task waits for the owner's approval, and Render still serves the beta.
 
 Implemented foundations include:
 

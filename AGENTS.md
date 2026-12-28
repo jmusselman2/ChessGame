@@ -219,9 +219,10 @@ Endpoints: `/health`, `/me`, `/username`, `/users`, `/friends`, `/profiles/{user
 - Render builds `Dockerfile` (server only, `-PserverOnly`) and auto-deploys every
   commit to `main` as the beta. The beta shares the `ChessGame Dev` Supabase
   project (`D035`).
-- A move to one Compute Engine VM is approved but not built (`D117`–`D120`, `M24`). The design,
+- A move to one Compute Engine VM is under way (`D117`–`D120`, `M24`). The design,
   with its cutover and failover order, is `docs/COMPUTE-ENGINE-DEPLOYMENT.md`, and the steps are
-  `infra/gce/RUNBOOK.md`. Nothing is provisioned: until the cutover, Render is the live host. In
+  `infra/gce/RUNBOOK.md`. The VM exists in the stage role, with no release on it yet (`M24.8`):
+  until the cutover, Render is the live host. In
   `infra/gce/`: `host/` (units, Caddy and settings as they lie on the VM), `bin/` (`chessgame-deploy`
   and the owner's commands), `ci/` (packaging and publishing), `may-read.sh` (which secret the VM's
   identity can read), `provision.sh` and `bootstrap.sh` (print a plan unless given `--apply`),

@@ -8847,8 +8847,8 @@ orientations.
 **Date:** 2026-12-16 (recorded 2026-12-25)
 
 **Status:** Accepted. The owner accepted rule 6 on 2026-12-25, and settles it again after the
-`M24.9` rehearsal. Nothing is provisioned, and `D032`'s Render hosting stands until the cutover
-(`M24.11`) is done.
+`M24.9` rehearsal. The VM was provisioned in the stage role on 2026-12-28 (`M24.8`), and `D032`'s
+Render hosting stands until the cutover (`M24.11`) is done.
 
 **Supersedes, from the cutover:** `D032`'s choice of Render Free as the serving host.
 

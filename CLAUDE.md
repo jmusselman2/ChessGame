@@ -77,8 +77,8 @@ Compute Engine design with its cutover, failover and failback order. Its binding
 `D117` (one VM, Render as a suspended fallback, and the host being retired always stops first),
 `D118` (certificates only from Google Trust Services), `D119` (what the beta may cost) and
 `D120` (no automatic rollback across a migration, and separate stage and production
-credentials). It is not built yet: Render serves the beta until `M24.11`, and `M24.8` onwards
-needs the owner's approval.
+credentials). The VM exists in the stage role only (`M24.8`): Render serves the beta until
+`M24.11`, and each task from `M24.9` needs the owner's approval.
 
 Also read `docs/FUTURE.md` before triaging or scheduling work that is not in the
 MVP. It holds every non-MVP item under a stable `F` number, with its source, open

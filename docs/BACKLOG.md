@@ -185,7 +185,7 @@ enters every secret value.
 | `M24.5`  | Release workflow, inert until enabled          | `M24.4`              | `DONE`    |
 | `M24.6`  | Runbooks and developer documents               | `M24.5`              | `DONE`    |
 | `M24.7`  | Render's image runs Java 25                    | `M24.1`              | `DONE`    |
-| `M24.8`  | Provision and bootstrap the VM in stage        | `M24.6`              | `BLOCKED` |
+| `M24.8`  | Provision and bootstrap the VM in stage        | `M24.6`              | `DONE`    |
 | `M24.9`  | First release and isolated validation          | `M24.7`, `M24.8`     | `BLOCKED` |
 | `M24.10` | Permanent hostname, still served by Render     | `M24.9`              | `BLOCKED` |
 | `M24.11` | Production cutover                             | `M24.10`             | `BLOCKED` |
@@ -820,13 +820,19 @@ nothing depends on it.
 
 ## M24.8 — Provision and bootstrap the VM in stage
 
-**Status:** BLOCKED
+**Status:** DONE
 
 **Depends on:** M24.6
 
-**Blocked on:** the owner's approval to create cloud resources and start `D119`'s spending. The
-owner also supplies the Google Cloud project with billing, the stage Supabase project, the DNS
-records, and secret values.
+**Approved:** by the owner on 2026-12-28, with `D119`'s cost. The approval also covers running the
+runbook's section 2, steps 1 and 2, before section 1, steps 6 to 9, so that the owner's steps fit in
+one sitting. The owner supplies the DNS record, the GitHub settings and every secret value.
+
+**Stopped, 2026-12-28:** for the owner's steps, which are the runbook's section 1, steps 6 to 9, and
+section 2, steps 4 and 7. The resources exist and the VM is bootstrapped. The server and its release
+timer have never been started. It resumes when the owner says that those steps are done.
+
+**Resumed, 2026-12-28:** the owner finished those steps the same day.
 
 ### Objective
 
@@ -849,6 +855,42 @@ Create the VM in the stage role, with a real certificate for the stage hostname.
 ### Limits
 
 - Stage only. No production secret, no A record for `api.<domain>`, no change to Render.
+
+### Completion note — 2026-12-28
+
+**Built.** The owner read the plan and approved it. `provision.sh --apply` created all 20 resources at
+the first try, and a second run found each one. The VM was bootstrapped, and the owner entered every
+secret value. The server and the release timer have never been started.
+
+**Verified on the real services.**
+
+- **Certificate:** `api-stage.<domain>` serves one from Google Trust Services (WR1, GTS Root R1),
+  chaining to GlobalSign Root CA. The CAA records of both hostnames are `pki.goog` only, and
+  `api.<domain>` has no A record.
+- **Ports, from outside:** only 80 and 443 answer. SSH works through IAP with the project owner's role.
+- **Access:** `may-read.sh` says `stage: may read` and `production: no such secret`.
+- **Secrets:** the vTPM key works, so the host-key fallback is not needed. No secret is in the journal.
+- **Alerts:** the console cannot send a test to an email channel. The expected uptime alert fired for
+  both checks, and both emails arrived within a minute.
+- **GitHub:** both environments allow only `main`, and `production` has the owner as its reviewer. The
+  four secrets and `GCE_SERVING_ROLE` are set. `GCE_RELEASES_ENABLED` is not.
+
+**Found, and corrected in the runbook.** On Windows `gcloud` copies with PuTTY's `pscp`, which failed on
+`~/gce`. The email channel has no test button. Also, `gcloud compute ssh --command` on Windows uses its
+input to answer PuTTY's host key prompt, so a script piped into it never arrives.
+
+**Left as they are.**
+
+- Turning on Compute Engine also created a default service account with the Editor role, which the VM
+  does not use, and Google's `default` network, whose rules allowed SSH and RDP from anywhere. The
+  unused network and its four rules were deleted the same day, with the owner's approval.
+- `google-oslogin-cache.service` failed once, 10 seconds after the first boot and before anyone had signed
+  in. It tries again every 6 hours, and signing in works.
+
+**Open for `M24.9`.** Whether the stage password is right: nothing has connected to the database yet.
+`Strict-Transport-Security` and the removed `Server` header: Caddy's own `502` page, all there is without a
+server, has the opposite of both. The federation conditions, the CPU figure, and the times and memory of a
+running server.
 
 ---
 

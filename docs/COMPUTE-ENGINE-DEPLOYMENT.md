@@ -11,9 +11,10 @@
 [`D120`](DECISIONS.md#d120--a-release-never-crosses-a-migration-by-itself-and-stage-cannot-reach-production)
 (release safety). Where this document and a decision differ, the decision governs.
 
-**Nothing here is provisioned.** Render still serves the beta (`D032`) until the cutover task
+**The VM was provisioned in the stage role on 2026-12-28 (`M24.8`), with no release on it yet.**
+Render still serves the beta (`D032`) until the cutover task
 is done. The work is [`M24`](BACKLOG.md#m24--compute-engine-hosting), and its files are in
-`infra/gce/`. Provisioning and everything after it needs
+`infra/gce/`. Each further step needs
 the owner's approval first.
 
 **Method.** The design was made on 2026-12-15 and 2026-12-16 from the repository, a local

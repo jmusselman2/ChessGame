@@ -646,8 +646,8 @@ schedule an instance and pull the image.
 
 ### Infrastructure Checks (`infra/`)
 
-`infra/gce/` holds the files for the Compute Engine VM that `M24` plans (`D117`). Nothing there is
-provisioned, and Render still serves the beta. One command checks all of it, and the GitHub
+`infra/gce/` holds the files for the Compute Engine VM of `M24` (`D117`). The VM exists in the stage
+role, and Render still serves the beta. One command checks all of it, and the GitHub
 workflows too:
 
 ```bash

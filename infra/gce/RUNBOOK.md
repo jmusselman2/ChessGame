@@ -1,6 +1,7 @@
 # Compute Engine Runbook
 
-**Status:** written before the VM exists (`M24.6`). Render still serves the beta. Every section
+**Status:** sections 1 and 2 were followed on 2026-12-28 (`M24.8`). The later ones have not been
+tried yet. Render still serves the beta. Every section
 needs the owner's approval first (`D117`, rule 8), except checking what is running. The design and
 its reasons are in [`docs/COMPUTE-ENGINE-DEPLOYMENT.md`](../../docs/COMPUTE-ENGINE-DEPLOYMENT.md).
 
@@ -34,6 +35,8 @@ a chat.
 gcloud compute ssh chessgame --zone=us-central1-a --tunnel-through-iap --project=<project>
 sudo -i
 ```
+
+On Windows this opens a PuTTY window, where a right-click pastes.
 
 **What is running now** (`VM`):
 
@@ -71,7 +74,8 @@ gcloud secrets versions add <secret-name> --data-file=- --project=<project>
 ```
 
 The two names are `chessgame-stage-database-url` and `chessgame-production-database-url`. The value is
-the **session pooler** address on port 5432, with the password and `?sslmode=require`.
+the **session pooler** address on port 5432, with the password and `?sslmode=require`. A symbol in the
+password must be percent-encoded.
 
 **The access check** (`laptop`). It asks Secret Manager as the VM's identity, and never shows the
 secret:
@@ -151,9 +155,8 @@ infra/gce/may-read.sh <role>
    ```
 
    *Expect:* `0 issue "pki.goog"` twice and nothing else, then `<static-ip>`.
-9. **Owner,** email. Google sends a budget or alert email only when something happens, so test it: in
-   the console, Monitoring, Alerting, Edit notification channels, send a test to `chessgame owner`.
-   *Expect:* it arrives.
+9. **Owner,** email. The console has no test button for an email channel. The alert that step 5 expects
+   is the test: it comes within about 20 minutes. *Expect:* an email about `chessgame uptime` arrives.
 
 ## 2. Bootstrap (`M24.8`)
 
@@ -161,8 +164,11 @@ infra/gce/may-read.sh <role>
 
    ```bash
    gcloud compute scp --recurse --tunnel-through-iap --zone=us-central1-a --project=<project> \
-     infra/gce chessgame:~/gce
+     infra/gce chessgame:.
    ```
+
+   The target is the home folder itself, and the files land in `gce` there. On Windows `gcloud` copies
+   with PuTTY's `pscp`, which knows neither `~` nor a new folder name.
 
 2. **Either,** `VM`. Read the plan, then apply it. It runs through `bash`, because a copy from Windows
    is not marked as executable:
@@ -183,7 +189,7 @@ infra/gce/may-read.sh <role>
    *Expect:* `stored chessgame-stage-database-url`. If it says the vTPM cannot be used, follow the
    comment on `CREDENTIAL_KEY` in `/etc/chessgame/host.env`, and record it.
 4. **Owner,** `laptop`, then `VM`. Create the certificate account's key and store it within 7 days. The
-   second command asks for both values and shows neither:
+   second command asks for `keyId` first and then `b64MacKey`, and shows neither:
 
    ```bash
    gcloud publicca external-account-keys create --project=<project>   # laptop

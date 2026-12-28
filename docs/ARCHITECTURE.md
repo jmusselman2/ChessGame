@@ -43,7 +43,8 @@ to it. Local development and CI apply the schema to disposable PostgreSQL. `D035
 rather than creating a separate beta project, so development and beta share
 identities and quotas while local/CI game data stays in the disposable
 PostgreSQL. Beta hosting for the Ktor server is Render Free (`D032`). A move to one Compute
-Engine VM is planned and not provisioned (`D117`, `M24`); until its cutover, Render serves the beta.
+Engine VM is under way (`D117`, `M24`): the VM exists for testing, and until the cutover Render serves
+the beta.
 
 Do not introduce Kotlin Multiplatform until a concrete non-JVM consumer exists.
 
