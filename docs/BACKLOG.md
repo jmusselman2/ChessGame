@@ -916,7 +916,8 @@ running server.
 
 It does not cover a larger VM, replacing Caddy or any other new cost; a production secret, a production
 release or an A record for `api.<domain>`; pushing to `main`; or a change to Render or DNS by Claude: the
-owner makes V8's. Supabase's sign-in limit is not changed, and the first release waits for 24 hours of V0.
+owner makes V8's. Supabase's sign-in limit is not changed. The first release was to wait for 24 hours of V0;
+the owner's later decisions below end V0 early and shorten V1.
 
 **Stops for the owner:** (1) turning off the administrator bypass of `production` (withdrawn by the
 decision below), then `GCE_RELEASES_ENABLED`; (2) connecting the devices, and V3's upload; (3) V7's
@@ -926,8 +927,8 @@ to the owner with its measurements.
 
 **Progress, 2026-12-28.**
 
-- **V0** started at 02:50 America/Chicago, with the memory log's first line. Its 24 hours end at 02:50 on
-  2026-12-29.
+- **V0** ran from 02:50 to 14:20 America/Chicago on 2026-12-28: 11 hours 30 minutes of its planned 24, ended by
+  the owner's decision below. Its results are under *V0's results*.
 - **A real unattended upgrade** (V3) happened during it: a kernel update at 03:47 and the restart at 04:15,
   as designed. Boot took 20 seconds, no unit failed, the secret was fetched again, and the server and its
   timer stayed off.
@@ -985,19 +986,42 @@ memory target. It was unused: local mail only, an empty queue, no mailboxes, and
 - **A rebuilt VM:** `bootstrap.sh` now does the same (runbook, section 2). Its tests pass, but only the V7
   rebuild proves it on a real VM.
 
-**Available memory across both changes,** from the VM's log on 2026-12-28:
+**Decided by the owner, 2026-12-28:** V0 ends now, not at 02:50 on 2026-12-29, and the first stage release no
+longer waits for it. The rest of the approval stands.
 
-| State | Readings | Available memory |
+**Decided by the owner, 2026-12-28:** V1 is shortened from 24 hours to 20 minutes. Its time starts once the server
+is healthy after the restart that the `jattach` setup needs. Memory is read every minute. V1 passes if:
+
+- the server was ready within 60 seconds of starting;
+- `/health` and `/health/database` are right at the start and the end;
+- there were no unplanned restarts, out-of-memory kills or failed units;
+- available memory never fell below 450 MiB;
+- the last 5 minutes' average available memory is no more than 15 MiB below that of the 5 minutes before;
+- there was almost no swap-in.
+
+If only the memory trend fails, V1 is extended once, to 40 minutes in total. If it still fails, or anything else
+does, the work stops before V2 and the output goes to the owner. A run this short shows a sound start and a level
+idle, not a slow leak over a day.
+
+**V0's results,** from 02:50 to 14:20 America/Chicago on 2026-12-28, with no server on the VM. Every memory reading
+is in `infra/gce/measurements/v0-idle-memory.csv`, labelled with its group.
+
+| Group | Readings | Available memory |
 |---|---|---|
-| Before both changes | 103, from 04:20 to 12:50 | 579 to 603 MiB, median 591 |
-| Add-ons off | 3, at 12:55, 13:00 and 13:05 | 596, 610 and 593 MiB, median 596 |
-| Add-ons and `exim4` off | 2, at 13:10 and 13:15 | 622 and 624 MiB |
+| Before the changes | 103, from 04:20 to 12:50 | 579 to 603 MiB, median 591 |
+| Add-ons off | 3, from 12:55 to 13:05 | 593 to 610 MiB, median 596 |
+| Add-ons and `exim4` off | 15, from 13:10 to 14:20 | 615 to 628 MiB, median 623 |
 
-Readings before the 04:15 reboot are left out, because the reboot itself changed the level. Both readings
-since `exim4` went off are above the highest earlier one, so there is a gain in available memory: about
-32 MiB above the median before both changes. About 38 MiB was expected from the two together, 24 for the
-add-ons and 14 for `exim4`. The combined comparison is to be finished from V0's remaining readings, which
-end at 02:50 on 2026-12-29. They cannot separate the two changes.
+- **Left out of the table:** the 18 readings from 02:50 to 04:15 (541 to 586 MiB, median 567.5). They are also from
+  before the changes, but the 04:15 restart itself raised the level.
+- **The gain:** the median rose by 32 MiB across both changes, and every reading in the last group is above the
+  highest one before the changes. About 38 MiB was expected: 24 for the add-ons and 14 for `exim4`. With only 3
+  readings between the changes, the gain cannot be divided between them.
+- **CPU and steal,** averaged from the 04:15 restart to 14:20, across all three groups: 0.22% busy and 0.01% steal,
+  of both virtual CPUs. At the end, ten 5-second `vmstat` samples showed no CPU use, no steal and no swapping.
+- **Disk:** 2.5 GB of 20 GB used (14%), and 8% of the inodes.
+- **State at the end:** no failed unit, no out-of-memory kill, and 256 KiB of swap used. `guest_telemetry`,
+  `mwlid_extension` and `exim4` were still off.
 
 ### Objective
 
