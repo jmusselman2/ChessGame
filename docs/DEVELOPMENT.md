@@ -20,6 +20,7 @@ date.
 Verified during bootstrap:
 
 - JDK: 24 for `chess-core`, `server`, and CI
+- Server image runtime: Java 25 (`eclipse-temurin:25-jre-alpine`, `M24.7`); its build stage stays on 24
 - Android Studio local runtime: bundled JDK 25
 - Gradle: 9.5.0
 - Kotlin: 2.2.10

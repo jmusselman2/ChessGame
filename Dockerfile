@@ -31,7 +31,7 @@ RUN chmod +x gradlew \
 # ---------------------------------------------------------------------------
 # Run
 # ---------------------------------------------------------------------------
-FROM eclipse-temurin:24-jre-alpine AS runtime
+FROM eclipse-temurin:25-jre-alpine AS runtime
 
 # Not root. Nothing here writes to the filesystem, and a container that cannot is a
 # smaller problem when something else goes wrong.

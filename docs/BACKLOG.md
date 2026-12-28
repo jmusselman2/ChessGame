@@ -183,7 +183,7 @@ enters every secret value.
 | `M24.4`  | Provisioning and bootstrap scripts             | `M24.3`              | `DONE`    |
 | `M24.5`  | Release workflow, inert until enabled          | `M24.4`              | `DONE`    |
 | `M24.6`  | Runbooks and developer documents               | `M24.5`              | `DONE`    |
-| `M24.7`  | Render's image runs Java 25                    | `M24.1`              | `TODO`    |
+| `M24.7`  | Render's image runs Java 25                    | `M24.1`              | `DONE`    |
 | `M24.8`  | Provision and bootstrap the VM in stage        | `M24.6`              | `BLOCKED` |
 | `M24.9`  | First release and isolated validation          | `M24.7`, `M24.8`     | `BLOCKED` |
 | `M24.10` | Permanent hostname, still served by Render     | `M24.9`              | `BLOCKED` |
@@ -264,7 +264,7 @@ section 5.3 cannot pass.
   broken workflow, a Debian image that does not build, and no Docker. A valid file of each kind
   passes.
 - `./gradlew build` and `git diff --check`: clean.
-- Commit `b7fb293`: [CI](https://github.com/jmusselman2/ChessGame/actions/runs/51942356810) and
+- Commit `8520dbc`, tested as `b7fb293` before the history was rewritten (only this note differs): [CI](https://github.com/jmusselman2/ChessGame/actions/runs/51942356810) and
   [Infrastructure Check](https://github.com/jmusselman2/ChessGame/actions/runs/51942356966) are
   green. The second ran with a token that can only read.
 
@@ -656,9 +656,15 @@ publishes nothing and stays green.
   to get it back. The emulator rehearsal of `publish.sh` above was repeated in full, with this case
   added: refused with the channel unchanged, then accepted once the release was there again.
 
-**Pending.** GitHub runs this workflow only from `main`. The first skipped run is seen after the owner
-next updates `main`. The federation, the permissions, and that the bucket refuses to replace a release
-are for `M24.9`; the emulator does not enforce the last one.
+**First runs, 2026-12-28 (UTC).** The owner updated `main`, and with `GCE_RELEASES_ENABLED` unset the
+workflow was skipped, not red, both times: for
+[`5dc35fc`](https://github.com/jmusselman2/ChessGame/actions/runs/52227071046), a version of these
+commits that was since rewritten, and for
+[`937ce81`](https://github.com/jmusselman2/ChessGame/actions/runs/52231891897). All four jobs were
+skipped.
+
+**Pending, for `M24.9`.** The federation, the permissions, and that the bucket refuses to replace a
+release. The emulator does not enforce the last one.
 
 ---
 
@@ -757,7 +763,7 @@ documentation on 2026-12-27.
 
 ## M24.7 — Render's image runs Java 25
 
-**Status:** TODO
+**Status:** DONE
 
 **Depends on:** M24.1
 
@@ -784,6 +790,30 @@ never lands on it.
 ### Verification
 
 The script's output, `./gradlew build` and `git diff --check`.
+
+### Completion note — 2026-12-27
+
+**Changed.** One line of the `Dockerfile`: the runtime stage is `eclipse-temurin:25-jre-alpine`. The
+build stage, the Gradle toolchain and CI stay on 24. `docs/DEVELOPMENT.md` names the new runtime.
+
+**Verification.** `scripts/verify-server-image.sh`, not changed, passes 8 of 8, and the server started
+in 2.1 s in 512 MB. In the running container the JVM is Temurin 25.0.5.1, and
+`/health/database` is `ok`. Java 25 logs a warning about the terminal library Logback uses (jansi);
+nothing depends on it.
+`./gradlew build` and `git diff --check`: clean.
+
+**Two differences in how it was run.**
+
+- Step 6 of the script signs in at the Supabase project, which `M24` does not allow yet. So it ran
+  from a copy of the tree whose `.env` pointed at a local stand-in that signs its tokens with ES256.
+  Sign-in through the real project on this runtime is therefore not proven here, and has not been
+  checked since the deploy to Render.
+- Docker Desktop on this laptop is limited to 2 GB, and the image's Kotlin build ran out of it. The
+  copy gave Gradle less memory. The committed build stage and `gradle.properties` are as before.
+
+**Live since 2026-12-27.** The owner updated `main`, and Render deployed it. On 2026-12-28 the beta's
+`/health` named build `937ce81`, whose image is this one, and `/health/database` was `ok`. That meets
+`M24.11`'s requirement for Java 25 on Render.
 
 ---
 

@@ -204,7 +204,7 @@ Windows [M].
 | Change | Position |
 |---|---|
 | VM runtime | OpenJDK 25 |
-| Render's Docker runtime stage | To `eclipse-temurin:25-jre-alpine`, as its own tested commit. Temurin 24 no longer gets fixes [D]. It must reach Render before the cutover, so that a failover never lands on an unpatched runtime. |
+| Render's Docker runtime stage | To `eclipse-temurin:25-jre-alpine`, as its own tested commit. Temurin 24 no longer gets fixes [D]. It must reach Render before the cutover, so that a failover never lands on an unpatched runtime. In the `Dockerfile` since 2026-12-27 (`M24.7`), and on Render since the owner updated `main` that day. |
 | Gradle toolchain and CI | Stay on 24. Deferred. |
 
 ---
