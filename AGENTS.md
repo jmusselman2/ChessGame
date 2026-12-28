@@ -226,10 +226,11 @@ Endpoints: `/health`, `/me`, `/username`, `/users`, `/friends`, `/profiles/{user
   and the owner's commands), `ci/` (packaging and publishing), `may-read.sh` (which secret the VM's
   identity can read), `provision.sh` and `bootstrap.sh` (print a plan unless given `--apply`),
   `test/`.
-- CI (`.github/workflows/ci.yml`) runs `./gradlew build --continue` with a
-  PostgreSQL service on pushes to `main` and `claude-autopilot`, and on pull
-  requests to `main`. It does not run on `codex-autopilot`. `infra-check.yml` runs
-  `infra/gce/check.sh` on the same branches when `infra/`, a migration or a workflow changes.
+- CI (`.github/workflows/ci.yml`) runs `./gradlew :server:test build --continue` (`build`,
+  with the server tests started first) with a PostgreSQL service, its disk safety turned
+  off, on pushes to `main` and `claude-autopilot`, and on pull requests to `main`. It does
+  not run on `codex-autopilot`. `infra-check.yml` runs `infra/gce/check.sh` on the same
+  branches when `infra/`, a migration or a workflow changes.
   `release-gce.yml` publishes releases for the VM, and does nothing until the owner sets
   `GCE_RELEASES_ENABLED`.
 
@@ -388,7 +389,7 @@ location not found".
 
 ```bash
 ./gradlew build                     # the one full gate: ktlint, all tests, Android lint, APKs, server dist
-./gradlew build --continue          # what CI runs: report every failure, not the first
+./gradlew build --continue          # report every failure, not the first; CI also names :server:test first
 ./gradlew check                     # build without packaging
 ./gradlew ktlintCheck               # formatting; ktlintFormat fixes it (review the diff)
 ./gradlew :chess-core:test          # rules tests — start here for any rules change
@@ -445,9 +446,11 @@ commit.
 - **Migrations run on server startup against whatever database it is given**,
   including the beta. Migrations are forward-only and must be safe on live data.
   Never edit an applied `V*` file; add the next one.
-- **`Migrations.reset` drops the schema.** It is guarded to loopback hosts
-  (`DisposableDatabase`), and every server test run calls it. Never point
-  `TEST_DATABASE_URL` at Supabase.
+- **`Migrations.reset` drops the schema, and server tests drop the whole test database.**
+  `DatabaseTestSupport` migrates a `_template` database once per test process with
+  `Migrations.reset`, then replaces the test database with a copy of it for each test. Both
+  are guarded to loopback hosts (`DisposableDatabase`). Never point `TEST_DATABASE_URL` at
+  Supabase.
 - **`/health` returns 200 even in health-only mode.** Read the body: a deploy with
   missing environment variables reports healthy while serving nothing.
 - **Realtime is in-memory in one process.** A second server instance would miss

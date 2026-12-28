@@ -48,6 +48,27 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
 
+      # The server tests create and drop a database for each test, and PostgreSQL waits for
+      # the disk every time. These settings stop it waiting, at the cost of losing or
+      # corrupting data if it crashes. That is safe here because CI throws this database
+      # away when the job ends. Never copy them to a database worth keeping.
+      - name: Turn off disk safety for the throwaway database
+        env:
+          POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          docker exec -i "$POSTGRES_CONTAINER" psql -v ON_ERROR_STOP=1 -U chessgame -d chessgame_test <<'SQL'
+          alter system set fsync = off;
+          alter system set synchronous_commit = off;
+          alter system set full_page_writes = off;
+          select pg_reload_conf();
+          SQL
+          settings=$(docker exec "$POSTGRES_CONTAINER" psql -v ON_ERROR_STOP=1 -U chessgame -d chessgame_test -At -c "select name || '=' || setting from pg_settings where name in ('fsync', 'synchronous_commit', 'full_page_writes') order by name")
+          echo "$settings"
+          if [ "$(grep -c '=off$' <<< "$settings")" -ne 3 ]; then
+            echo "::error::A disk-safety setting is still on."
+            exit 1
+          fi
+
       # `build` is the single aggregate verification command. It runs, across
       # every module: ktlintCheck (wired into `check`), all JVM unit tests
       # (chess-core, chess-ai, server), Android debug + release unit tests, Android lint,
@@ -60,5 +81,10 @@ jobs:
       # time and the outstanding count cannot be read off one run. It does not
       # change the verdict: dependent tasks are still skipped, and the build
       # still fails if anything failed.
+      #
+      # `:server:test` is named first, although `build` includes it, only to change the
+      # order. Gradle starts the tasks it is given first as early as it can, and runs
+      # others beside them. The server tests are one long task, so they should overlap
+      # the rest rather than be left until the end.
       - name: Build, test, and verify all modules
-        run: ./gradlew build --continue
+        run: ./gradlew :server:test build --continue
