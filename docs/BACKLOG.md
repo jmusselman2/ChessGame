@@ -929,6 +929,14 @@ to the owner with its measurements.
 
 - **V0** ran from 02:50 to 14:20 America/Chicago on 2026-12-28: 11 hours 30 minutes of its planned 24, ended by
   the owner's decision below. Its results are under *V0's results*.
+- **The first release** is on the VM: `main`'s `60592bd`, through the stage channel, at 14:34 America/Chicago.
+  Its CI run on `main` started the release by itself, so no run was started by hand. The timer was then turned on
+  and installed it at once. The server answered 20 seconds after its start, and that included creating the empty
+  stage database's schema, migrations 1 to 16. From outside, `/health` names `60592bd` and `/health/database` answers
+  `ok`. Real responses carry `Strict-Transport-Security` and no `Server` header; `Via: 1.1 Caddy` still names Caddy.
+  An unauthenticated `/me` gets `401`, and port 8080 is closed. Nothing went to the production channel.
+- **Available memory after that release,** before V1: 442 MiB at 14:35, with an SSH session open, and 446 MiB at
+  14:40 with nobody connected. Both are below the gate of 450. V1 measures it properly.
 - **A real unattended upgrade** (V3) happened during it: a kernel update at 03:47 and the restart at 04:15,
   as designed. Boot took 20 seconds, no unit failed, the secret was fetched again, and the server and its
   timer stayed off.

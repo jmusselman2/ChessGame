@@ -11,7 +11,7 @@
 [`D120`](DECISIONS.md#d120--a-release-never-crosses-a-migration-by-itself-and-stage-cannot-reach-production)
 (release safety). Where this document and a decision differ, the decision governs.
 
-**The VM was provisioned in the stage role on 2026-12-28 (`M24.8`), with no release on it yet.**
+**The VM was provisioned in the stage role on 2026-12-28 (`M24.8`), and got its first release that day (`M24.9`).**
 Render still serves the beta (`D032`) until the cutover task
 is done. The work is [`M24`](BACKLOG.md#m24--compute-engine-hosting), and its files are in
 `infra/gce/`. Each further step needs

@@ -221,7 +221,7 @@ Endpoints: `/health`, `/me`, `/username`, `/users`, `/friends`, `/profiles/{user
   project (`D035`).
 - A move to one Compute Engine VM is under way (`D117`–`D120`, `M24`). The design,
   with its cutover and failover order, is `docs/COMPUTE-ENGINE-DEPLOYMENT.md`, and the steps are
-  `infra/gce/RUNBOOK.md`. The VM exists in the stage role, with no release on it yet (`M24.8`):
+  `infra/gce/RUNBOOK.md`. The VM exists in the stage role, and has run stage releases since 2026-12-28 (`M24.9`):
   until the cutover, Render is the live host. In
   `infra/gce/`: `host/` (units, Caddy and settings as they lie on the VM), `bin/` (`chessgame-deploy`
   and the owner's commands), `ci/` (packaging and publishing), `may-read.sh` (which secret the VM's
