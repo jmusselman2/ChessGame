@@ -37,10 +37,9 @@ Do not build a universal board-game engine during the chess MVP.
 
 `chess-core` starts as Kotlin/JVM because both current consumers are JVM-based: Android and the Ktor server.
 
-The shared Supabase development project currently provides anonymous
-authentication only. The application schema is applied to disposable local/CI
-PostgreSQL, not to that Supabase database. `M15.3` additionally applied it to
-that same project's PostgreSQL to serve the beta: `D035` reuses `ChessGame Dev`
+The shared Supabase development project provides anonymous authentication, and
+its PostgreSQL has served the beta since `M15.3` applied the application schema
+to it. Local development and CI apply the schema to disposable PostgreSQL. `D035` reuses `ChessGame Dev`
 rather than creating a separate beta project, so development and beta share
 identities and quotas while local/CI game data stays in the disposable
 PostgreSQL. Beta hosting for the Ktor server is Render Free (`D032`). A move to one Compute

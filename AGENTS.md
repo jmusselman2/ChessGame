@@ -6,7 +6,7 @@ for any coding agent (Claude Code imports it from `CLAUDE.md`; Codex and others
 read it directly) and for a new engineer.
 
 **Status:** descriptive and nonbinding. It was written on 2026-10-01 against
-`main` at `27abac0`. The rules live in `CLAUDE.md` and the documents it ranks:
+`main` at `27abac0`, and is updated with the code. The rules live in `CLAUDE.md` and the documents it ranks:
 `docs/DECISIONS.md` first, then `PRODUCT`, `ARCHITECTURE`, `MVP`, `BACKLOG`,
 `DEVELOPMENT`. Where this file and those disagree, they win, and this file is the
 one to fix. `docs/DEVELOPMENT.md` stays the authority for commands.
@@ -102,7 +102,7 @@ Endpoints: `/health`, `/me`, `/username`, `/users`, `/friends`, `/profiles/{user
 - `MainActivity.kt` creates `ChessAppViewModel` and hands its state and callbacks
   to `app/ChessApp.kt`, which picks the screen with a `when` on the current
   `Destination` (`navigation/Destination.kt`, a back stack).
-- `app/ChessAppViewModel.kt` (about 1,770 lines) holds nearly all client state:
+- `app/ChessAppViewModel.kt` (about 2,300 lines) holds nearly all client state:
   navigation, startup, the online game, the local game, friends, groups,
   dashboard, history, and the realtime loop.
 - `app/AppStartup.kt` — sign in, wait out a cold server, ask `/me`.
@@ -514,7 +514,8 @@ commit.
   force-push any branch. `main` and
   `codex-autopilot` may lag `claude-autopilot`; that is expected. The rules are in
   `CLAUDE.md`.
-- **The docs are big and binding.** `docs/DECISIONS.md` is about 6,800 lines.
+- **The docs are big and binding.** `docs/DECISIONS.md` is about 9,000 lines, and is
+  opened only on demand (`CLAUDE.md`, *Required Reading*).
   The backlog is split (`D093`): `docs/BACKLOG.md` holds the rules, the index and
   the active milestones, including ones whose current tasks are all `DONE` until
   the owner closes them (`D103`). Owner-closed milestones are archived by phase

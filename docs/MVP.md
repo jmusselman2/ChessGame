@@ -176,7 +176,7 @@ scheduled in backlog milestones is summarized first. The remaining unscheduled i
 are listed by topic under their `F` numbers; `docs/FUTURE.md` carries the detail for
 exactly those items, and changing either unscheduled list means changing both (`D072`).
 
-Scheduled beyond the MVP: the AI opponent (formerly `F7`) and saved local games are
+Scheduled beyond the MVP, and since built (`M21`–`M23` are done and archived): the AI opponent (formerly `F7`) and saved local games are
 backlog milestone `M21` (`D084`–`D086`). Matching play through a retained Redo
 continuation, draw offers by agreement, drag-and-drop moves, detailed profiles,
 the win/loss/draw record per friend, turning automatic rematches off by hand, one

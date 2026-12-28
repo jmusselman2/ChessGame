@@ -9,8 +9,9 @@ The long-term goal is not to remain a chess application. Chess is being used to 
 - **Android:** Kotlin + Jetpack Compose
 - **Shared game logic:** pure Kotlin/JVM `chess-core`
 - **Backend:** Kotlin + Ktor
+- **Computer opponent:** pure Kotlin/JVM `chess-ai`
 - **Database:** PostgreSQL 18 locally/CI; beta on `ChessGame Dev`'s PostgreSQL
-- **Persistence:** JetBrains Exposed + HikariCP; Flyway + SQL migrations
+- **Persistence:** JetBrains Exposed + HikariCP; Flyway + SQL migrations; SQLDelight for local games
 - **Authentication:** Supabase anonymous authentication for MVP
 - **Realtime:** HTTPS commands + WebSocket updates
 - **Build:** Gradle Kotlin DSL
@@ -20,15 +21,19 @@ The long-term goal is not to remain a chess application. Chess is being used to 
 
 ```text
 .
+├── AGENTS.md               -- the working map of the code
 ├── CLAUDE.md
 ├── README.md
 ├── chess-core/             -- chess rules, pure Kotlin/JVM
+├── chess-ai/               -- the computer opponent, pure Kotlin/JVM
 ├── chess-app/              -- the ChessGame Android app
 ├── server/
 ├── database/
 │   ├── README.md
 │   ├── init/
 │   └── migrations/
+├── infra/gce/              -- files for the planned Compute Engine VM (M24)
+├── scripts/                -- beta checks; theme art and sound generators
 ├── evals/                  -- independent milestone evaluation reports
 └── docs/
     ├── PRODUCT.md
@@ -38,6 +43,7 @@ The long-term goal is not to remain a chess application. Chess is being used to 
     ├── PLATFORM-REVIEW.md
     ├── UNDO-STORAGE.md
     ├── GAME-STATE-VISIBILITY.md
+    ├── COMPUTE-ENGINE-DEPLOYMENT.md
     ├── DECISIONS.md
     ├── BACKLOG.md              -- rules, index and active milestones (D093)
     ├── backlog/                -- finished milestones, archived by phase
@@ -53,11 +59,13 @@ Read the project documents before making architectural or behavioral changes.
 
 Start with:
 
-1. `docs/DECISIONS.md`
-2. `docs/PRODUCT.md`
-3. `docs/ARCHITECTURE.md`
-4. `docs/MVP.md`
-5. `docs/BACKLOG.md`
+1. `docs/PRODUCT.md`
+2. `docs/ARCHITECTURE.md`
+3. `docs/MVP.md`
+4. `docs/BACKLOG.md`
+
+`docs/DECISIONS.md` outranks them all, but is long: open it on demand, for the decision
+you need.
 
 The root `CLAUDE.md` defines document precedence and autonomous-development rules.
 
@@ -93,7 +101,17 @@ the developer. The arc:
   and failure logging, plus two analyses: undo storage
   (`docs/UNDO-STORAGE.md`) and game-state visibility
   (`docs/GAME-STATE-VISIBILITY.md`). The independent re-evaluation's one
-  finding, `M19-01`, has been remediated; see `docs/CODEX_EVALUATION_STATE.md`.
+  finding, `M19-01`, has been remediated. `M22.1` later restored one active
+  chess series per pair (`D095`).
+- `M20` — separate apps on one server, and sign-in by claiming a username (below).
+- `M21` — games against the computer, saved local games, undo requests and Redo.
+- `M22` — draw offers, profiles, win/loss records, drag-and-drop, standard move
+  notation and review of finished online games.
+- `M23` — themes, sound and haptics, animations, captured pieces and board
+  accessibility.
+- `M24` — active: moving the beta server to one Compute Engine VM. Its files are
+  written and tested (`M24.1`–`M24.7`). Nothing is provisioned, each later task
+  waits for the owner's approval, and Render still serves the beta.
 
 Implemented foundations include:
 
@@ -105,15 +123,15 @@ Implemented foundations include:
 - a Flyway-managed PostgreSQL schema exercised against disposable PostgreSQL in
   local development and CI,
 - a Compose Android app covering anonymous auth, onboarding, friends,
-  dashboard, online play, history, and local pass-and-play,
+  dashboard, online play, history, local pass-and-play, and games against the
+  computer,
 - aggregate Gradle verification with ktlint, Android lint, JVM tests, Android
   unit tests, APK assembly, and server distributions.
 
-Independent evaluation (`evals/`) runs on its own track. Earlier reports closed
-`M19-01` and recorded M17 and physical-device evidence; those reports are now
-historical comparison material. A fresh sequential M1-M19 evaluation is ready
-to begin on `codex-autopilot`, with `docs/CODEX_EVALUATION_STATE.md` as the
-source of truth for its baseline, progress, evidence, and findings.
+Independent evaluation (`evals/`) runs on its own track. The fresh sequential
+M1-M19 evaluation on `codex-autopilot` is complete, with no open findings.
+`docs/CODEX_EVALUATION_STATE.md` is the source of truth for its baseline,
+evidence, and findings.
 
 The multi-game architecture decision `M20.1` was signed off on 2026-09-26 as
 `D082`:
@@ -123,7 +141,7 @@ The multi-game architecture decision `M20.1` was signed off on 2026-09-26 as
 - they share one Ktor server, one database and one user account;
 - each has its own pure-JVM rules module.
 
-It is not part of the fresh M1-M19 independent evaluation. `M20.3` renamed the
+It was not part of the fresh M1-M19 independent evaluation. `M20.3` renamed the
 chess modules `chess-core` and `chess-app` (formerly `game-core` and
 `android-app`). `M20.4` implemented the prototype username claim: a name that
 already exists attaches the installation to that user (`D082`, `D083`).
@@ -168,7 +186,7 @@ backlog. See `docs/AUTONOMOUS-DEVELOPMENT.md`. In short: work happens on the
 across milestone boundaries and stopping only for genuine blockers.
 
 Independent milestone evaluation on `codex-autopilot` follows
-`docs/INDEPENDENT-EVALUATION.md`: evaluate M1 through M19 freshly, one milestone
+`docs/INDEPENDENT-EVALUATION.md`, which covered M1 through M19: one milestone
 and one committed, pushed, remotely verified checkpoint at a time. Historical
 reports are consulted only after each fresh phase. A confirmed production bug
 is fully documented and checkpointed before the run stops for remediation on

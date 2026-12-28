@@ -106,8 +106,9 @@ one first.
 ## Work Loop (detailed)
 
 1. Read root `CLAUDE.md`.
-2. Read `docs/DECISIONS.md`.
-3. Read `docs/BACKLOG.md` and apply the Task Selection rule.
+2. Read `docs/BACKLOG.md` and apply the Task Selection rule.
+3. Open `docs/DECISIONS.md` only if the selected task needs it, under the on-demand
+   rule in `CLAUDE.md` (*Required Reading*). Most tasks do not.
 4. Read the relevant parts of `docs/PRODUCT.md` and `docs/ARCHITECTURE.md` for
    the selected task.
 5. Set the task to `IN PROGRESS` in `docs/BACKLOG.md`.

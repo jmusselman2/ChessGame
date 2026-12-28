@@ -1049,6 +1049,9 @@ Workflow file:
 
     .github/workflows/ci.yml
 
+The other workflows are `infra-check.yml` and `release-gce.yml` (**Infrastructure Checks** above) and
+`database-availability.yml`, the scheduled health probe (`M23.18`).
+
 Triggers:
 
 - pushes to `main`
@@ -1068,9 +1071,10 @@ credentials are throwaway CI values.
 
 The workflow runs a single aggregate step:
 
-    ./gradlew build
+    ./gradlew build --continue
 
-`build` covers ktlintCheck, `chess-core` tests, `server` tests + distribution,
+`--continue` reports every failing task instead of stopping at the first. `build` covers ktlintCheck,
+`chess-core` and `chess-ai` tests, `server` tests + distribution,
 Android debug/release unit tests, Android lint, and the Android APKs. If a
 future need arises to split CI into parallel jobs, keep `./gradlew build` as the
 union of what those jobs run.
@@ -1083,7 +1087,7 @@ Required policy:
 - After changing the workflow file or action versions, confirm the next run on
   `main` or `claude-autopilot` is green.
 
-Status: the workflow is a single `./gradlew build` step plus PostgreSQL, using
+Status: the workflow is a single `./gradlew build --continue` step plus PostgreSQL, using
 `actions/checkout@v7`, `actions/setup-java@v5`, and
 `gradle/actions/setup-gradle@v6`. It was first proved green on `claude-autopilot`
 commit `0ef3228d5e509faa2fb9be4df3efcd125d283042` — GitHub Actions run
@@ -1261,8 +1265,7 @@ beta deserves:
 
     docker compose exec -T postgres pg_dump "$BETA_DATABASE_URL"       --schema=public --no-owner --no-acl > beta-backup.sql
 
-`--schema=public` keeps it to the application's own seven tables — roughly 14 KB
-empty. Without it the dump also carries Supabase's internal `auth` and `storage`
+`--schema=public` keeps it to the application's own tables. Without it the dump also carries Supabase's internal `auth` and `storage`
 schemas, which are not yours to restore. `--no-owner --no-acl` keeps it
 restorable into a database with different role names.
 
@@ -1347,16 +1350,17 @@ landed has built successfully, starting with `036a1a18` at `2026-09-01T04:44:10Z
 — note that Render's `deactivated` status means a deploy that went live and was
 later superseded, **not** one that failed.
 
-**The service is live as of 2026-09-02.** `claude-autopilot` is integrated into
-`main` (both are `2be1f06`), auto-deploy fires on each commit to it, and deploy
+**The service has been live since 2026-09-02.** Auto-deploy fires on each commit to `main`. On
+2026-12-28 it served build `937ce81`, on the Java 25 image (`M24.7`). At the first deploy,
+`claude-autopilot` had been integrated into `main` (both were `2be1f06`), and deploy
 `dep-dabqj2eq1p3s73fs2sog` finished `live` at `2026-09-02T04:47:28Z`.
-`curl https://chessgame-hit7.onrender.com/health` returns `200`
+`curl https://chessgame-hit7.onrender.com/health` returned `200`
 `ChessGame server is healthy` with **no** `(health-only: ...)` suffix, so both
-`DATABASE_URL` and `SUPABASE_URL` are set on the service and it is serving the
+`DATABASE_URL` and `SUPABASE_URL` were set on the service and it was serving the
 real API rather than the health-only fallback.
 
-**Current M19 re-evaluation (2026-09-16).** The existing service was already
-auto-deployed from current `main` at `1f17312848a6d6c9499c0accbd7eb6401f44e657`.
+**M19 re-evaluation (2026-09-16).** The existing service was already
+auto-deployed from `main`, then at `1f17312848a6d6c9499c0accbd7eb6401f44e657`.
 A cold health request returned HTTP 200 after 54.329 seconds with
 `ChessGame server is healthy (build 1f17312)`. The evaluator's authenticated
 HTTPS/WSS smoke covered session reuse, usernames, friends, groups, parallel
@@ -1401,7 +1405,7 @@ artifacts and may read service state, but does not deploy, set environment
 variables, or handle credentials (`D032` acceptance, `M15` milestone note).
 
 1. ~~**Give the service a branch that contains the `Dockerfile`.**~~ **Done** —
-   `claude-autopilot` was integrated into `main`; both are `2be1f06`.
+   `claude-autopilot` was integrated into `main`; both were `2be1f06`.
 
 2. ~~**Put the beta environment variables on the service.**~~ **Done** — proven
    by the `/health` body, which no longer reports health-only. For reference, the

@@ -2,7 +2,7 @@
 
 **Status:** approved by the owner on 2026-12-19, after a review and five rounds of
 mockups. It is built as `M23.22`. This document is nonbinding design detail (`D062`):
-`M23.22`'s acceptance criteria in `docs/BACKLOG.md` and the decision written with the work
+`M23.22`'s acceptance criteria in `docs/backlog/M23.md` and the decision written with the work
 (`D116`) bind; where they differ from this file, they win.
 
 **Mockups:** the owner's design canvas, "Theme preview in Settings — mockups"
@@ -237,4 +237,4 @@ page with a board of at least 160 dp, since half of so short a window would be a
   two-column options.
 - `AGENTS.md`: `ui/settings/`.
 - `SettingsScreen`'s KDoc.
-- `docs/BACKLOG.md`: `M23.22`'s completion note.
+- `docs/backlog/M23.md` (archived since): `M23.22`'s completion note.

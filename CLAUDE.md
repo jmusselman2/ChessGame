@@ -23,7 +23,6 @@ imported here:
 
 Before making architectural or product-behavior changes, read:
 
-- `docs/DECISIONS.md`
 - `docs/PRODUCT.md`
 - `docs/ARCHITECTURE.md`
 - `docs/MVP.md`
@@ -31,6 +30,19 @@ Before making architectural or product-behavior changes, read:
   milestones are archived under `docs/backlog/`, `D093`)
 - `docs/DEVELOPMENT.md`
 - `docs/AUTONOMOUS-DEVELOPMENT.md`
+
+`docs/DECISIONS.md` is opened on demand only, never as a routine step of a session, a
+task or an autopilot run. It is still the highest-precedence document. Open it when:
+
+- the task, the code or another document cites a decision by number and its summary there
+  does not settle the question at hand;
+- the change would alter architecture, product behavior, security or cost, and the
+  documents above do not settle whether that is allowed;
+- two documents conflict;
+- a decision is being recorded, amended or superseded.
+
+Then search it by number or topic, read only the entries that matter, and check that
+none has been amended or superseded. Do not read the whole file.
 
 For independent-evaluation work, also read
 `docs/INDEPENDENT-EVALUATION.md` and `docs/CODEX_EVALUATION_STATE.md`. They govern

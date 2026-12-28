@@ -34,6 +34,11 @@ Later migrations, each named for the decision and task behind it:
 | `V9__non_user_participants.sql`                | `non_user_participants`, and seats that can hold one: participants that are not people (`D051`, `D067`, `M19.7`)                                            |
 | `V10__friends_index_and_redundant_indexes.sql` | an index for the second half of the friends lookup, and two redundant indexes dropped (`M17.12`)                                                            |
 | `V11__user_auth_subjects.sql`                  | `user_auth_subjects` replaces `users.auth_subject`, so one user can have several installations (`D082`, `D083`, `M20.4`)                                    |
+| `V12__undo_requests.sql`                       | `games` columns for a pending undo request, its last answer and the last accepted change (`D091`, `M21.19`)                                                 |
+| `V13__redo_path.sql`                           | `games.redo_path`, what Redo can restore (`D092`, `M21.21`)                                                                                                 |
+| `V14__one_active_chess_series.sql`             | `games.has_started`, and a trigger allowing one active chess series per pair, which reverses `V6` for chess (`D095`, `M22.1`)                               |
+| `V15__draw_offers.sql`                         | `games` columns for draw offers, and `games.play_version` (`D097`, `M22.3`)                                                                                 |
+| `V16__san_cutover.sql`                         | clears undo requests and notes stored before move views carried SAN (`D101`, `M22.7`)                                                                       |
 
 `docs/ARCHITECTURE.md` §27 describes the resulting tables.
 
