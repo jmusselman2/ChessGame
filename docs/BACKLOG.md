@@ -1003,13 +1003,20 @@ is healthy after the restart that the `jattach` setup needs. Memory is read ever
 - the server was ready within 60 seconds of starting;
 - `/health` and `/health/database` are right at the start and the end;
 - there were no unplanned restarts, out-of-memory kills or failed units;
-- available memory never fell below 450 MiB;
+- available memory never fell below 440 MiB;
 - the last 5 minutes' average available memory is no more than 15 MiB below that of the 5 minutes before;
 - there was almost no swap-in.
 
 If only the memory trend fails, V1 is extended once, to 40 minutes in total. If it still fails, or anything else
 does, the work stops before V2 and the output goes to the owner. A run this short shows a sound start and a level
 idle, not a slow leak over a day.
+
+**Decided by the owner, 2026-12-28:** the idle gate for available memory is now 440 MiB, not 450, in V1's rules
+above and in the design's section 9. This replaces the owner's earlier decision to keep it at 450.
+
+- **When:** it was lowered before V1 ran, after a 3-minute restart rehearsal with Java's memory tracking off and an
+  SSH session open. Available memory was 469 MiB before the restart, 453 at its lowest and 460 to 462 once level.
+- **Unchanged:** V2's gates, 300 MiB at 20 players and 200 MiB at 40.
 
 **V0's results,** from 02:50 to 14:20 America/Chicago on 2026-12-28, with no server on the VM. Every memory reading
 is in `infra/gce/measurements/v0-idle-memory.csv`, labelled with its group.

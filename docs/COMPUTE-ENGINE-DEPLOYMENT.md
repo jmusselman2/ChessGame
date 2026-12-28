@@ -690,7 +690,7 @@ VM.
 
 | Area | Gate |
 |---|---|
-| Memory | Available: at least 450 MiB idle, 300 MiB at 20 players, 200 MiB at twice that. JVM at most 400 MiB at 20 players. No OOM kill, almost no swap-in. |
+| Memory | Available: at least 440 MiB idle, 300 MiB at 20 players, 200 MiB at twice that. JVM at most 400 MiB at 20 players. No OOM kill, almost no swap-in. |
 | CPU | At 20 players, at most half the sustained allowance over 10 minutes. No sustained steal above 10%. Ready within 60 s of start and 3 minutes of boot. |
 | Latency, p95 | Warm read 500 ms. Opponent's update 1 s. Reconnect and refresh 10 s. |
 | Recovery | Crash to serving in 30 s. Automatic rollback in 5 minutes when migrations match (up to 180 s of waiting for the failed release, then a restart of the good one), never across one. Manual rollback in 5 minutes. A masked service stays down through a reboot and a channel change. Rebuild in 60 minutes. |
