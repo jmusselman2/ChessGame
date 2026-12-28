@@ -186,7 +186,7 @@ enters every secret value.
 | `M24.6`  | Runbooks and developer documents               | `M24.5`              | `DONE`    |
 | `M24.7`  | Render's image runs Java 25                    | `M24.1`              | `DONE`    |
 | `M24.8`  | Provision and bootstrap the VM in stage        | `M24.6`              | `DONE`    |
-| `M24.9`  | First release and isolated validation          | `M24.7`, `M24.8`     | `BLOCKED` |
+| `M24.9`  | First release and isolated validation          | `M24.7`, `M24.8`     | `IN PROGRESS` |
 | `M24.10` | Permanent hostname, still served by Render     | `M24.9`              | `BLOCKED` |
 | `M24.11` | Production cutover                             | `M24.10`             | `BLOCKED` |
 | `M24.12` | Operational acceptance                         | `M24.11`             | `BLOCKED` |
@@ -896,12 +896,108 @@ running server.
 
 ## M24.9 — First release and isolated validation
 
-**Status:** BLOCKED
+**Status:** IN PROGRESS
 
 **Depends on:** M24.7, M24.8
 
-**Blocked on:** the owner's approval to enable releases and run validation, including adding
-`api-stage.<domain>` to the Render service for V8.
+**Approved:** by the owner on 2026-12-28. The approval covers:
+
+- stage releases through GitHub, once the owner sets `GCE_RELEASES_ENABLED`;
+- V0 to V8, with only the stage database and synthetic accounts;
+- reading the stage project's publishable key for the test app and the load tool, never its
+  `service_role` key;
+- if a memory target is missed, turning off VM services confirmed as not needed and tuning the server's
+  memory, one change at a time, each measured and recorded. Google's guest agent and automatic updates
+  stay;
+- deleting and rebuilding the stage VM once, for V7, after the owner says that they are ready;
+- on the Pixel 7 and the Fire HD 8, replacing the beta app with a stage debug build, and changing Wi-Fi,
+  mobile data and keep-awake settings for V4. The original settings are recorded and restored afterwards,
+  even if a test fails.
+
+It does not cover a larger VM, replacing Caddy or any other new cost; a production secret, a production
+release or an A record for `api.<domain>`; pushing to `main`; or a change to Render or DNS by Claude: the
+owner makes V8's. Supabase's sign-in limit is not changed, and the first release waits for 24 hours of V0.
+
+**Stops for the owner:** (1) turning off the administrator bypass of `production` (withdrawn by the
+decision below), then `GCE_RELEASES_ENABLED`; (2) connecting the devices, and V3's upload; (3) V7's
+certificate key, and V8's Render and DNS changes; (4) V6's bill, and the choice of failover route. Work
+that does not depend on the owner carries on meanwhile. A target still missed after the approved fixes goes
+to the owner with its measurements.
+
+**Progress, 2026-12-28.**
+
+- **V0** started at 02:50 America/Chicago, with the memory log's first line. Its 24 hours end at 02:50 on
+  2026-12-29.
+- **A real unattended upgrade** (V3) happened during it: a kernel update at 03:47 and the restart at 04:15,
+  as designed. Boot took 20 seconds, no unit failed, the secret was fetched again, and the server and its
+  timer stayed off.
+- **The load tool** is `scripts/load/` (`docs/DEVELOPMENT.md`, *Load tool*). Against the local server and its
+  disposable database, 100 players passed every gate. With the server killed during a run of 20 players, it
+  reported the dropped sockets and failed requests, every player came back, and no move was lost or doubled.
+- **The stage accounts** are created: 100, one every 150 seconds.
+- **V3's two broken releases** are in the bucket, uploaded by the owner, and their checksums match the
+  originals. No channel names them, so nothing installs them yet. The owner deletes them after `M24.9`.
+- **V3's health-only release** was in the design but not in the runbook, which now has it. Built that way and
+  run on the laptop, it answers `200` at `/health`, says `health-only`, and has no `/health/database`. It is not in
+  the bucket: the owner uploads it, as they did the other two.
+- **V5, the parts that need no server,** checked at 13:46 America/Chicago:
+  - From outside, of 13 TCP ports tried, only 80 and 443 are open. The firewall admits SSH only from IAP.
+  - The VM's identity may read the stage secret. For production the answer is `no such secret`.
+  - Both hostnames have only `0 issue "pki.goog"`. The chain is WR1, GTS Root R1, GlobalSign Root CA.
+  - The journal holds no database address with a password. The VM's metadata has two keys,
+    `block-project-ssh-keys` and `enable-oslogin`.
+  - `systemd-analyze security` gives `chessgame.service` 3.7, `OK`. Caddy's own unit scores 8.8, `EXPOSED`; the
+    runbook's gate names only `chessgame.service`.
+  - The journal search and the port check are repeated once the server runs.
+- **V4's app** is built for stage, and holds the stage addresses and not the beta's. It is not installed yet.
+  The Fire HD 8 is connected; the Pixel 7 is connected.
+
+**Stopped, 2026-12-28 (1):** for the administrator bypass and `GCE_RELEASES_ENABLED`. Work that does not
+need them carries on.
+
+**Answered, 2026-12-28 (1):** the owner set `GCE_RELEASES_ENABLED`, which clears this stop.
+
+**Decided by the owner, 2026-12-28:** the administrator bypass of the `production` environment stays on for
+now. The owner is the only administrator and reviewer and can approve their own releases, so turning it off
+adds little protection, and there is no production secret or production release yet. This replaces the step
+of the approval that turned it off. `M24.9` neither waits for it nor asks again; it is raised again before
+the first production release (`M24.11`).
+
+**Decided by the owner, 2026-12-28:** two unused add-ons of Google's guest agent, `guest_telemetry` and
+`mwlid_extension`, are off. This is an exception to the approval's rule that the guest agent stays: the
+main agent, its `core_plugin` and automatic updates stay on.
+
+- **On the VM:** it took effect on 2026-12-28 at 12:53 America/Chicago. Claude made the change with the
+  owner's go-ahead: `enable_local_plugins = false` under `[Core]` in `/etc/default/instance_configs.cfg`, then
+  a restart of `google-guest-agent-manager`. Both add-ons stopped, and the manager and `core_plugin` run.
+- **Memory:** compared together with the next decision, below.
+- **V0:** its later readings include this change. Its clock was not restarted.
+- **A rebuilt VM:** `bootstrap.sh` now makes the same change (runbook, section 2). Its tests pass, but only
+  the V7 rebuild proves it on a real VM.
+
+**Decided by the owner, 2026-12-28:** `exim4`, Debian's mail server, is off now, without waiting for a missed
+memory target. It was unused: local mail only, an empty queue, no mailboxes, and no message in its log.
+
+- **On the VM:** Claude ran `systemctl disable --now exim4` with the owner's approval. It stopped on 2026-12-28
+  at 13:05:45 America/Chicago. It is still installed. No process is left, nothing listens on port 25, no unit
+  failed, and SSH and Caddy work.
+- **V0:** its later readings include this change too. Its clock was not restarted.
+- **A rebuilt VM:** `bootstrap.sh` now does the same (runbook, section 2). Its tests pass, but only the V7
+  rebuild proves it on a real VM.
+
+**Available memory across both changes,** from the VM's log on 2026-12-28:
+
+| State | Readings | Available memory |
+|---|---|---|
+| Before both changes | 103, from 04:20 to 12:50 | 579 to 603 MiB, median 591 |
+| Add-ons off | 3, at 12:55, 13:00 and 13:05 | 596, 610 and 593 MiB, median 596 |
+| Add-ons and `exim4` off | 2, at 13:10 and 13:15 | 622 and 624 MiB |
+
+Readings before the 04:15 reboot are left out, because the reboot itself changed the level. Both readings
+since `exim4` went off are above the highest earlier one, so there is a gain in available memory: about
+32 MiB above the median before both changes. About 38 MiB was expected from the two together, 24 for the
+add-ons and 14 for `exim4`. The combined comparison is to be finished from V0's remaining readings, which
+end at 02:50 on 2026-12-29. They cannot separate the two changes.
 
 ### Objective
 
@@ -977,6 +1073,8 @@ Make the VM the beta's only server (the design, section 6.2).
 
 ### Acceptance Criteria
 
+- Before the first production release, the owner is asked again whether to turn off the administrator
+  bypass of GitHub's `production` environment (kept on by their decision of 2026-12-28, in `M24.9`).
 - Before the window: Render runs the Java 25 image from `M24.7`; both hosts have the same commit;
   and its highest migration equals the database's.
 - The runbook is followed in order. **Render is without `DATABASE_URL`, suspended, and confirmed

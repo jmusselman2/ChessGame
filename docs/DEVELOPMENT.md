@@ -666,7 +666,8 @@ containers without a network, so it cannot reach a real account:
 | `actionlint` | Every workflow |
 
 `infra-check.yml` runs the same command in GitHub Actions, on pushes to `main` and
-`claude-autopilot` and on pull requests to `main`, when `infra/`, a migration or a workflow changes.
+`claude-autopilot` and on pull requests to `main`, when `infra/`, `scripts/load/`, a migration or a workflow
+changes. It also runs the load tool's tests.
 
 - **A new script:** Windows does not record the executable bit. Run
   `git update-index --chmod=+x <file>`, or the check fails.
@@ -676,6 +677,49 @@ containers without a network, so it cannot reach a real account:
 - **Real values** belong in `infra/gce/config.env`, which git ignores.
 - **`release-gce.yml`** does nothing until the owner sets a repository variable (`M24.5`).
 - **Procedures** for the VM are in [`infra/gce/RUNBOOK.md`](../infra/gce/RUNBOOK.md).
+
+### Load tool (`scripts/load/`)
+
+Status: VERIFIED (2026-12-28, `M24.9`), against the local server and its disposable database.
+
+Simulated players for the stage VM's load test. Each does what the app does: one socket, a reload over
+HTTPS after every push, the app's reconnect pauses, and never a command sent again blindly. Pairs play a
+scripted legal game of 84 plies, resign, and go on with the rematch. After every move the tool checks both
+players' whole move list, so a lost or doubled move is a failure and not only a slow time. It exits 1 if a
+gate of the design's section 9 is missed. A gate with nothing measured counts as missed.
+
+It refuses every address but this machine and `https://api-stage.<domain>`, and the beta's Supabase project
+always. Needs Node 22 or newer and no packages:
+
+```bash
+node --test "scripts/load/*.test.mjs"
+```
+
+**Locally first.** Git ignores `scripts/load/*.local.json`. Create `local.local.json` with `serverUrl`
+`http://127.0.0.1:8099`, `supabaseUrl` `http://127.0.0.1:9999` and any `publishableKey`. Then, in Git Bash,
+each in a window of its own:
+
+```bash
+node scripts/load/load.mjs issuer                       # a stand-in for Supabase sign-in
+docker compose up -d && ./gradlew :server:installDist
+PORT=8099 SUPABASE_URL=http://127.0.0.1:9999 \
+  DATABASE_URL=postgresql://chessgame:chessgame@localhost:55432/chessgame_dev \
+  server/build/install/server/bin/server
+node scripts/load/load.mjs accounts --target local --total 100 --every 0
+node scripts/load/load.mjs run --target local --phases 20:1 --move-every 1 --drop-every 10
+```
+
+The stand-in makes a new key and forgets its accounts at each start, so then delete
+`local-accounts.local.json` too. Killing the server during a run is a good test of the tool: it must report
+dropped sockets and failed requests, no wrong game, and everyone back.
+
+**Against stage,** `stage.local.json` holds the stage addresses and the publishable key, never the
+`service_role` key. Accounts are kept in `stage-accounts.local.json`: their tokens are credentials.
+
+```bash
+node scripts/load/load.mjs accounts --total 100         # one every 150 s: Supabase limits sign-ups by address
+node scripts/load/load.mjs run --out <file>             # 20 players for 30 min, 40 for 15, 100 for 2
+```
 
 ### Reaching the development server from an emulator
 

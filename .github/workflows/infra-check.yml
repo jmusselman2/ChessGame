@@ -2,6 +2,7 @@ name: Infrastructure Check
 
 # The checks for infra/ and the workflows (M24.1). Migrations are included because the release
 # manifest is built from their numbers (D120). Locally: bash infra/gce/check.sh
+# The load tool for the VM is tested here too (M24.9). It loads nothing.
 on:
   push:
     branches:
@@ -9,6 +10,7 @@ on:
       - claude-autopilot
     paths:
       - 'infra/**'
+      - 'scripts/load/**'
       - 'database/migrations/**'
       - '.github/workflows/**'
   pull_request:
@@ -16,6 +18,7 @@ on:
       - main
     paths:
       - 'infra/**'
+      - 'scripts/load/**'
       - 'database/migrations/**'
       - '.github/workflows/**'
 
@@ -35,3 +38,7 @@ jobs:
 
       - name: Run every infrastructure check
         run: infra/gce/check.sh
+
+      # The runner's own Node is new enough, and the tool has no packages to install.
+      - name: Test the load tool
+        run: node --test "scripts/load/*.test.mjs"

@@ -5,13 +5,14 @@ load helper
 
 BOOTSTRAP="$GCE/bootstrap.sh"
 SBIN=/usr/local/sbin
+AGENT_CONFIG=/etc/default/instance_configs.cfg
 
 setup() {
   reset_host
   # A machine with nothing of the project's on it yet.
   rm -rf /etc/chessgame /etc/caddy /etc/nftables.conf /etc/apt/apt.conf.d/52chessgame \
     /etc/apt/sources.list.d/caddy-stable.list /usr/local/lib/chessgame /usr/local/sbin/* \
-    /usr/local/lib/systemd /etc/systemd/zram-generator.conf
+    /usr/local/lib/systemd /etc/systemd/zram-generator.conf "$AGENT_CONFIG"
   if ! getent passwd chessgame >/dev/null; then useradd --system --no-create-home chessgame; fi
   CONFIG="$BATS_TEST_TMPDIR/config.env"
   sed -e 's/<bucket>/my-bucket/; s/<domain>/example.invalid/; s/<service>/render/' \
@@ -90,6 +91,146 @@ bootstrap() {
   bootstrap
   contains "$(cat "$CALLS")" "timedatectl set-timezone America/Chicago"
   contains "$(cat "$CALLS")" "systemctl disable --now google-osconfig-agent.service"
+}
+
+# --- the mail server ---
+
+@test "mail server: Debian's exim4 is disabled and stopped, and running it again is safe" {
+  bootstrap
+  bootstrap
+  [ "$(grep -cx 'systemctl disable --now exim4.service' "$CALLS")" -eq 2 ]
+}
+
+@test "mail server: a machine without exim4 is no error" {
+  # shellcheck disable=SC2016 # expanded by the stub
+  stub systemctl '[[ "$*" != *exim4* ]]'
+  bootstrap
+  lacks "$(cat "$CALLS")" "disable --now exim4"
+}
+
+@test "mail server: the plan shows the step and changes nothing" {
+  run "$BOOTSTRAP"
+  [ "$status" -eq 0 ]
+  contains "$output" "systemctl disable --now exim4.service"
+  [ ! -s "$CALLS" ]
+}
+
+# --- the guest agent's add-ons ---
+
+# agent_config <line...>: the settings file that Google's guest agent has before the bootstrap.
+agent_config() {
+  printf '%s\n' "$@" >"$AGENT_CONFIG"
+}
+
+agent_restarts() {
+  grep -c '^systemctl restart google-guest-agent-manager.service$' "$CALLS" || true
+}
+
+@test "agent add-ons: a file without [Core] gets it at the end, and keeps the rest and its mode" {
+  agent_config '[Accounts]' 'groups = adm,video' '' '[OSLogin]' 'cert_authentication = true'
+  chmod 0640 "$AGENT_CONFIG"
+  bootstrap
+  diff "$AGENT_CONFIG" - <<'EXPECTED'
+[Accounts]
+groups = adm,video
+
+[OSLogin]
+cert_authentication = true
+
+[Core]
+enable_local_plugins = false
+EXPECTED
+  [ "$(stat -c %a "$AGENT_CONFIG")" = 640 ]
+  [ "$(agent_restarts)" -eq 1 ]
+}
+
+@test "agent add-ons: a file with [Core] gets the setting there, and keeps the section's others" {
+  agent_config '[Core]' 'log_level = 3' '' '[OSLogin]' 'cert_authentication = true'
+  bootstrap
+  diff "$AGENT_CONFIG" - <<'EXPECTED'
+[Core]
+enable_local_plugins = false
+log_level = 3
+
+[OSLogin]
+cert_authentication = true
+EXPECTED
+  [ "$(agent_restarts)" -eq 1 ]
+}
+
+@test "agent add-ons: an existing value is replaced, however it is written, and never doubled" {
+  local line
+  for line in 'enable_local_plugins = true' 'enable_local_plugins=true' '  Enable_Local_Plugins : TRUE'; do
+    : >"$CALLS"
+    agent_config '[ core ]' '# enable_local_plugins = true is the default' 'log_level = 3' "$line" "$line"
+    bootstrap
+    diff "$AGENT_CONFIG" - <<'EXPECTED'
+[ core ]
+enable_local_plugins = false
+# enable_local_plugins = true is the default
+log_level = 3
+EXPECTED
+    [ "$(agent_restarts)" -eq 1 ]
+  done
+}
+
+@test "agent add-ons: a second [Core], which would win, does not keep its own value" {
+  agent_config '[Core]' 'log_level = 3' '[Core]' 'enable_local_plugins = true'
+  bootstrap
+  diff "$AGENT_CONFIG" - <<'EXPECTED'
+[Core]
+enable_local_plugins = false
+log_level = 3
+[Core]
+EXPECTED
+}
+
+@test "agent add-ons: the same name in another section is left alone" {
+  agent_config '[Other]' 'enable_local_plugins = true'
+  bootstrap
+  diff "$AGENT_CONFIG" - <<'EXPECTED'
+[Other]
+enable_local_plugins = true
+
+[Core]
+enable_local_plugins = false
+EXPECTED
+}
+
+@test "agent add-ons: running it again changes nothing and does not restart the agent" {
+  agent_config '[OSLogin]' 'cert_authentication = true'
+  bootstrap
+  [ "$(agent_restarts)" -eq 1 ]
+  cp "$AGENT_CONFIG" "$BATS_TEST_TMPDIR/first"
+  : >"$CALLS"
+  bootstrap
+  cmp "$AGENT_CONFIG" "$BATS_TEST_TMPDIR/first"
+  [ "$(agent_restarts)" -eq 0 ]
+}
+
+@test "agent add-ons: an agent without a settings file gets one" {
+  bootstrap
+  [ "$(cat "$AGENT_CONFIG")" = $'[Core]\nenable_local_plugins = false' ]
+  [ "$(stat -c %a "$AGENT_CONFIG")" = 644 ]
+  [ "$(agent_restarts)" -eq 1 ]
+}
+
+@test "agent add-ons: a machine without the agent is left alone" {
+  # shellcheck disable=SC2016 # expanded by the stub
+  stub systemctl '[ "$*" != "cat google-guest-agent-manager.service" ]'
+  bootstrap
+  [ ! -e "$AGENT_CONFIG" ]
+  [ "$(agent_restarts)" -eq 0 ]
+}
+
+@test "agent add-ons: the plan shows the step and changes nothing" {
+  agent_config '[OSLogin]' 'cert_authentication = true'
+  run "$BOOTSTRAP"
+  [ "$status" -eq 0 ]
+  contains "$output" "set enable_local_plugins = false under [Core] in $AGENT_CONFIG"
+  contains "$output" "systemctl restart google-guest-agent-manager.service"
+  [ "$(cat "$AGENT_CONFIG")" = $'[OSLogin]\ncert_authentication = true' ]
+  [ ! -s "$CALLS" ]
 }
 
 # neither_started: nothing unmasked, started or enabled the server or its release timer.

@@ -68,6 +68,29 @@ set_value() {
   if "$APPLY"; then sed -i "s|^$2=.*|$2=$3|" "$1"; fi
 }
 
+# agent_addons_off <file>: prints the settings of Google's guest agent with its add-ons off, and the
+# rest as it was. The agent ignores the case of names, and its last value wins.
+agent_addons_off() {
+  awk '
+    /^[[:space:]]*\[/ {
+      name = tolower($0)
+      gsub(/^[[:space:]]*\[[[:space:]]*|[[:space:]]*\].*$/, "", name)
+      core = name == "core"
+      print
+      if (core && !done) { print "enable_local_plugins = false"; done = 1 }
+      next
+    }
+    core && tolower($0) ~ /^[[:space:]]*enable_local_plugins[[:space:]]*[=:]/ { next }
+    { print }
+    END {
+      if (!done) {
+        if (NR) print ""
+        print "[Core]"
+        print "enable_local_plugins = false"
+      }
+    }' "$1"
+}
+
 heading "Packages: Debian's, and Caddy from its own source"
 run install -D -m 0644 "$GCE/host/etc/apt/apt.conf.d/52chessgame" /etc/apt/apt.conf.d/52chessgame
 run install -D -m 0644 "$GCE/host/etc/apt/sources.list.d/caddy-stable.list" \
@@ -89,6 +112,28 @@ if ! "$APPLY" || ! getent passwd chessgame >/dev/null; then
 fi
 if ! "$APPLY" || systemctl cat google-osconfig-agent.service >/dev/null 2>&1; then
   run systemctl disable --now google-osconfig-agent.service
+fi
+# Debian's mail server. Nothing here sends or receives mail.
+if ! "$APPLY" || systemctl cat exim4.service >/dev/null 2>&1; then
+  run systemctl disable --now exim4.service
+fi
+# The guest agent stays, without its two unused add-ons, guest_telemetry and mwlid_extension.
+AGENT_CONFIG=/etc/default/instance_configs.cfg
+if ! "$APPLY"; then
+  echo "  set enable_local_plugins = false under [Core] in $AGENT_CONFIG"
+  echo "  systemctl restart google-guest-agent-manager.service (only if that changed the file)"
+elif systemctl cat google-guest-agent-manager.service >/dev/null 2>&1; then
+  touch "$AGENT_CONFIG"
+  agent_config="$(mktemp)"
+  agent_addons_off "$AGENT_CONFIG" >"$agent_config"
+  if cmp --silent "$agent_config" "$AGENT_CONFIG"; then
+    echo "  kept: $AGENT_CONFIG, where the add-ons are already off"
+  else
+    echo "  set enable_local_plugins = false under [Core] in $AGENT_CONFIG"
+    cat "$agent_config" >"$AGENT_CONFIG"
+    run systemctl restart google-guest-agent-manager.service
+  fi
+  rm "$agent_config"
 fi
 
 heading "The project's files"

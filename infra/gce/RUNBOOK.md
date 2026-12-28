@@ -220,6 +220,32 @@ infra/gce/may-read.sh <role>
       `projects/<project-number>/locations/global/workloadIdentityPools/github/providers/github`.
    3. Variables: `GCE_SERVING_ROLE` = `stage`. Leave `GCE_RELEASES_ENABLED` unset until section 3.
 
+**The guest agent's add-ons are off.** Google's guest agent stays, with its automatic updates, but its two
+add-ons, `guest_telemetry` and `mwlid_extension`, are unused and only take memory. `bootstrap.sh` sets
+`enable_local_plugins = false` under `[Core]` in `/etc/default/instance_configs.cfg`. The agent starts its
+own `core_plugin` all the same. To check (`VM`):
+
+```bash
+grep -A1 -F '[Core]' /etc/default/instance_configs.cfg
+ps -eo args | grep -E '^/usr/(bin|lib)/google' | cut -d' ' -f1
+```
+
+*Expect:* the setting, then `google_guest_agent_manager`, `google_guest_compat_manager` and
+`core_plugin`, and neither add-on. To undo it, change the value to `true`, then
+`systemctl restart google-guest-agent-manager`. The next `bootstrap.sh --apply` turns them off again, so
+take the step out of that script too if they are to stay on.
+
+**The mail server is off.** Debian's `exim4` is installed but unused: nothing on the VM sends or receives
+mail, and it only takes memory. `bootstrap.sh` disables and stops it. To check (`VM`):
+
+```bash
+systemctl is-active exim4; systemctl is-enabled exim4
+ss -ltn | grep ':25 ' || echo "nothing on port 25"
+```
+
+*Expect:* `inactive`, `disabled` and `nothing on port 25`. To undo it: `systemctl enable --now exim4`. The
+next `bootstrap.sh --apply` turns it off again, so take the step out of that script too if it is to stay on.
+
 ## 3. First release (`M24.9`)
 
 1. **Owner,** GitHub, Variables. Set `GCE_RELEASES_ENABLED` to `true`.
@@ -271,12 +297,14 @@ value in the task's note.
   add `-XX:NativeMemoryTracking=summary` to `JAVA_OPTS` in `/etc/chessgame/chessgame.env` and restart
   the service. The JRE has no `jcmd`, so read the totals from the memory log and
   `systemctl show chessgame.service -p MemoryCurrent,MemoryPeak`.
-- **V2, load.** From the laptop, never the VM. The load script does not exist yet: `M24.9` writes it
-  and tests it against the local server first. While it runs: `vmstat 5`, and the memory log.
+- **V2, load.** From the laptop, never the VM: `node scripts/load/load.mjs run --out <file>`
+  (`docs/DEVELOPMENT.md`, *Load tool*). Its 100 synthetic accounts take about 4 hours to create, so start
+  that earlier. While it runs: `vmstat 5`, and the memory log.
 - **V3, recovery.** On the `VM`, one at a time, requiring the health gate after each:
   1. `systemctl kill -s KILL chessgame.service`. *Expect* serving again in 30 s.
   2. `systemctl restart chessgame.service`, then `reboot`. *Expect* 3 minutes from boot at most.
-  3. A broken release with the same schema, and one with a newer schema that does not exist.
+  3. A broken release with the same schema, one with a newer schema that does not exist, and one that
+     starts without its database and still answers `/health` with `200`.
      **Owner,** `laptop`, in the repository's root:
 
      ```bash
@@ -287,16 +315,25 @@ value in the task's note.
      B="$(printf 'b%.0s' {1..40})"; C="$(printf 'c%.0s' {1..40})"
      infra/gce/ci/package-release.sh "$T/bad.tar" "$T/same" "$B" "$T/$B"
      infra/gce/ci/package-release.sh "$T/bad.tar" "$T/newer" "$C" "$T/$C"
-     gcloud storage cp --recursive "$T/$B" "$T/$C" gs://<bucket>/releases/ --project=<project>
+     # The real server, without its two addresses: health-only.
+     ./gradlew :server:distTar
+     mkdir "$T/health"; tar -C "$T/health" -xf server/build/distributions/server.tar
+     mv "$T/health/server/bin/server" "$T/health/server/bin/server-real"
+     printf '#!/bin/sh\nunset DATABASE_URL SUPABASE_URL\nexec "$(dirname "$0")/server-real"\n' >"$T/health/server/bin/server"
+     chmod +x "$T/health/server/bin/server"; tar -C "$T/health" -cf "$T/health.tar" server
+     A="$(printf 'a%.0s' {1..40})"
+     infra/gce/ci/package-release.sh "$T/health.tar" "$T/same" "$A" "$T/$A"
+     gcloud storage cp --recursive "$T/$A" "$T/$B" "$T/$C" gs://<bucket>/releases/ --project=<project>
      ```
 
-     **Either,** `VM`: `chessgame-deploy` with the 40 letters `b`. *Expect* a rollback in 5 minutes: it
+     **Either,** `VM`: `chessgame-deploy` with the 40 letters `a`. *Expect* `/health says health-only`, and
+     a rollback. Then with the 40 letters `b`. *Expect* a rollback in 5 minutes: it
      waits up to 180 seconds for the broken release, and then restarts the good one. Then
      with the 40 letters `c`. *Expect* `THE SERVER IS STOPPED`, and that it is still stopped after a
      `reboot`.
   4. A manual rollback below the mark: `chessgame-deploy <good commit>` is refused, and works with
      `--accept-older-schema`. The new schema never existed, so set the mark back:
-     `chessgame-set-mark <the database's number>`. The owner deletes the two broken releases from
+     `chessgame-set-mark <the database's number>`. The owner deletes the three broken releases from
      the bucket.
   5. The failover stop: section 7, step 1. Then `reboot`, and publish a release to stage. *Expect* no
      server process after both. Undo it with `systemctl unmask chessgame.service`, `chessgame-deploy
