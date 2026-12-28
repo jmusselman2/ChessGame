@@ -9,6 +9,7 @@ import org.jetbrains.exposed.v1.core.SortOrder
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.inSubQuery
+import org.jetbrains.exposed.v1.core.vendors.ForUpdateOption
 import org.jetbrains.exposed.v1.jdbc.Database
 import org.jetbrains.exposed.v1.jdbc.insert
 import org.jetbrains.exposed.v1.jdbc.select
@@ -239,6 +240,12 @@ class GameSeriesRepository(
      * under the lock is what makes that decision happen once even if two transactions ask
      * at the same moment; without it both could read the same series and both act.
      *
+     * `FOR NO KEY UPDATE` still excludes every other caller of this and every update or delete
+     * of the row, but lets rows that reference the series be written. An undo locks only its
+     * game's row, and its audit event references the series: under a plain `FOR UPDATE` it
+     * would wait for a move that holds the series row and is waiting for that same game.
+     * The server never deletes a series or changes its id, so it needs nothing stronger.
+     *
      * Must be called inside a transaction, and holds the row until it commits.
      */
     fun findForUpdate(id: Uuid): StoredSeries? =
@@ -246,7 +253,7 @@ class GameSeriesRepository(
             GameSeriesTable
                 .selectAll()
                 .where { GameSeriesTable.id eq id }
-                .forUpdate()
+                .forUpdate(ForUpdateOption.PostgreSQL.ForNoKeyUpdate)
                 .singleOrNull()
                 ?.let(::toSeries)
         }

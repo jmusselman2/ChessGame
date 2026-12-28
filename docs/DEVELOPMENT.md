@@ -94,9 +94,11 @@ module it runs:
 - Android lint,
 - the Android debug and release APKs.
 
-This is what CI runs, with `--continue` added:
+CI runs the same tasks, with the server tests started first and `--continue` added:
 
-    ./gradlew build --continue
+    ./gradlew :server:test build --continue
+
+`build` already includes `:server:test`; naming it first only changes the order (see **CI**).
 
 The flag changes reporting, not the verdict. Without it Gradle stops at the
 first failing task, so on a red commit whether `:server:test` or
@@ -738,6 +740,7 @@ environment — and its credentials are deliberately non-secret local values.
 | User / password      | `chessgame` / `chessgame` (local throwaway values)                 |
 | Development database | `chessgame_dev`                                                    |
 | Test database        | `chessgame_test`                                                   |
+| Test template        | `chessgame_test_template` (made by the server tests)               |
 
 ### Start
 
@@ -762,7 +765,7 @@ Status: VERIFIED (2026-08-26)
 
 `down -v` removes the data volume. The next `up` re-runs
 `database/init/01-create-test-database.sql`, which recreates `chessgame_test`
-alongside `chessgame_dev`. This is how the test database is reset.
+alongside `chessgame_dev`.
 
 ### Open a psql session
 
@@ -829,8 +832,9 @@ reports, not one a caller passes in.
 
 This matters because `D035` makes the beta share the `ChessGame Dev` Supabase
 project: without the guard, a `TEST_DATABASE_URL` pointing there would drop beta
-data that the Supabase Free plan cannot restore. `DatabaseTestSupport` calls the
-destructive path on every server test run.
+data that the Supabase Free plan cannot restore. Every server test run is destructive:
+`DatabaseTestSupport` calls `Migrations.reset` on its template database and drops the
+test database itself, checking the same guard before each drop.
 
 To destroy a non-loopback database deliberately, set the override to exactly this
 value — no other value is accepted, so nothing already exported can enable it by
@@ -870,9 +874,20 @@ as passing without touching a database, so `./gradlew build` works on a machine
 with no PostgreSQL. CI sets the variable against its own PostgreSQL service
 container, so they always run there.
 
-How the test database is reset: `Migrations.reset`, or
-`docker compose down -v && docker compose up -d` for a completely fresh container
-(see **Local PostgreSQL**).
+How the test database is reset: the first test in a run that needs a migrated database
+builds a template, named after the test database plus `_template`, with the real
+`Migrations.reset`. Each such test then drops the test database and creates it again as a
+copy of the template, which is much faster than migrating it. The template is rebuilt by
+every run, so it is never out of date. Tests of the migrations themselves still run them
+on an emptied test database.
+
+So the user in `TEST_DATABASE_URL` must be allowed to create and drop databases, and to
+connect to the server's `postgres` database, as the ones in `compose.yaml` and CI are.
+Two runs must not share a test database at the same time. If a run is stopped between the
+drop and the copy, the test database is missing until the next migrated test creates it.
+
+`docker compose down -v && docker compose up -d` gives a completely fresh container (see
+**Local PostgreSQL**).
 
 ## Environment Variables
 
@@ -1069,11 +1084,18 @@ The job also starts a disposable `postgres:18-alpine` service container and sets
 run for real in CI instead of returning without exercising PostgreSQL. Its
 credentials are throwaway CI values.
 
-The workflow runs a single aggregate step:
+Before the build, a step turns off `fsync`, `synchronous_commit` and `full_page_writes`
+in that container, prints the three settings, and fails if any is still on. PostgreSQL
+then stops waiting for the disk, at the cost of losing data in a crash. That is safe only
+because CI throws the database away with the job; `compose.yaml` keeps the defaults.
 
-    ./gradlew build --continue
+The workflow then runs a single aggregate step:
 
-`--continue` reports every failing task instead of stopping at the first. `build` covers ktlintCheck,
+    ./gradlew :server:test build --continue
+
+`:server:test` is part of `build`. It is named first so that this one long task starts
+early and overlaps the rest. `--continue` reports every failing task instead of stopping
+at the first. `build` covers ktlintCheck,
 `chess-core` and `chess-ai` tests, `server` tests + distribution,
 Android debug/release unit tests, Android lint, and the Android APKs. If a
 future need arises to split CI into parallel jobs, keep `./gradlew build` as the
@@ -1087,10 +1109,10 @@ Required policy:
 - After changing the workflow file or action versions, confirm the next run on
   `main` or `claude-autopilot` is green.
 
-Status: the workflow is a single `./gradlew build --continue` step plus PostgreSQL, using
-`actions/checkout@v7`, `actions/setup-java@v5`, and
-`gradle/actions/setup-gradle@v6`. It was first proved green on `claude-autopilot`
-commit `0ef3228d5e509faa2fb9be4df3efcd125d283042` — GitHub Actions run
+Status: the workflow is a single `./gradlew :server:test build --continue` step plus
+PostgreSQL and the step that prepares it, using `actions/checkout@v7`,
+`actions/setup-java@v5`, and `gradle/actions/setup-gradle@v6`. It was first proved green
+on `claude-autopilot` commit `0ef3228d5e509faa2fb9be4df3efcd125d283042` — GitHub Actions run
 [33022371135](https://github.com/jmusselman2/ChessGame/actions/runs/33022371135),
 job `Build and Test`, conclusion `success` (2026-08-26) — and has gated every
 task since. Do not read that run as the current state: the authoritative answer
@@ -1183,8 +1205,8 @@ thing protecting beta data.
 Two rules follow, and `M15.5` enforces the first in code:
 
 - **Never point `TEST_DATABASE_URL` at the Supabase database.** The server tests
-  call `Migrations.reset`, which runs a Flyway `clean()` and drops everything in
-  the schema. Supabase Free has no backups or point-in-time recovery.
+  drop and re-create the database it names. Supabase Free has no backups or
+  point-in-time recovery.
 - **Keep the beta `DATABASE_URL` out of your `.env`.** It belongs only in the
   Render environment.
 
