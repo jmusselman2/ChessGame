@@ -459,7 +459,8 @@ The owner enters secret values.
 
 ### 5.6 Recovery
 
-The VM holds no canonical data. Recovery is to recreate it from git and Secret Manager,
+The steps for this and for sections 6 and 7 are in
+[`infra/gce/RUNBOOK.md`](../infra/gce/RUNBOOK.md). The VM holds no canonical data. Recovery is to recreate it from git and Secret Manager,
 reattach the static address and deploy the current release: 60 minutes or less, drilled. No
 paid snapshots.
 
@@ -473,8 +474,8 @@ Two steps, each needing the owner's approval (`M24.10`, `M24.11`).
 
 Render is still the only server.
 
-1. Point `api.<domain>`'s A record at the VM. In Caddy, relay that hostname to the Render
-   service's `onrender.com` address over HTTPS, sending that address as the `Host`. The VM's
+1. Point `api.<domain>`'s A record at the VM, and confirm it before Caddy asks for the certificate.
+   Then, in Caddy, relay that hostname to the Render service's `onrender.com` address over HTTPS, sending that address as the `Host`. The VM's
    own JVM still serves only `api-stage.<domain>`, against the stage project.
 2. Confirm on API 22 and on the Pixel 7 that `api.<domain>` presents the GTS chain.
 3. Build the beta APK with `-PchessServerUrl=https://api.<domain>`.
@@ -497,8 +498,9 @@ also proves the relay that failover uses (section 7.2).
 4. **Start the promoted release** with `chessgame-deploy`, against the production database.
    Require section 5.3's health gate. Then start the release timer again.
 5. Switch `api.<domain>`'s upstream in Caddy from Render to `127.0.0.1:8080`.
-6. Smoke-test sign-in, a full game and a socket on API 22 and the Pixel 7.
-7. Watch for 72 hours.
+6. Delete the stage uptime checks: nothing serves the stage hostname any more.
+7. Smoke-test sign-in, a full game and a socket on API 22 and the Pixel 7.
+8. Watch for 72 hours.
 
 The beta is unavailable from step 2 to step 5, for some minutes [V]. Apps that still call the
 `onrender.com` address stop working at step 2. If the VM will not serve, stop and mask it and
@@ -547,8 +549,8 @@ to choose option 5.
 ### 7.2 Failover A: the VM is up, the application on it is not
 
 1. **Stop the VM's application.** `systemctl disable --now chessgame-release.timer`, then
-   `systemctl mask --now chessgame.service`. Confirm the process is gone and nothing answers on
-   8080. Masked, it stays down through reboots, deploys and JRE restarts.
+   `systemctl mask --now chessgame.service`, and stop `chessgame-release.service` in case a deploy
+   is running. Confirm the process is gone and nothing answers on 8080. Masked, it stays down through reboots, deploys and JRE restarts.
 2. **Check the schema.** Read the highest migration from `flyway_schema_history`. Choose a
    commit whose highest migration equals it: the VM's current one, or an earlier one if that
    release is what failed.
@@ -569,8 +571,8 @@ again, and the app already waits for it (`D037`).
    restarted by accident starts its application and can still connect with its stored password.
    **No other server starts until all of this is done,** in this order:
    - Run `gcloud compute instances stop`, and check whether its status becomes `TERMINATED`.
-   - Revoke its identity's access to the production secret, and wait until that identity is
-     refused. An access change usually takes about 2 minutes, but can take 7 or longer [D].
+   - Revoke its identity's access to the production secret (`provision.sh role none`), and wait until
+     that identity is refused. An access change usually takes about 2 minutes, but can take 7 or longer [D].
    - Change the database password. If the VM could not be confirmed `TERMINATED`, also restart
      the database, to end open sessions [V].
    - Confirm that the old password is refused and the new one connects, through the same pooler
@@ -630,7 +632,9 @@ players come on top and are not measured yet [V].
      3. Set the high-water mark.
 5. Switch Caddy's upstream back to `127.0.0.1:8080`, or after failover B point the A record
    back at the VM and confirm that Caddy holds a valid GTS certificate.
-6. Smoke-test. Re-enable `chessgame-release.timer` last.
+6. Smoke-test.
+7. Offer the chosen release in the production channel, with an approved run, and only then re-enable
+   `chessgame-release.timer`. The channel may still name an older offer.
 
 **Never:** both hosts running, DNS round-robin, or automatic DNS failover. Each splits
 `RealtimeHub`, and players stop seeing each other's moves. Any future scheduled job must be
@@ -684,7 +688,7 @@ VM.
 | Memory | Available: at least 450 MiB idle, 300 MiB at 20 players, 200 MiB at twice that. JVM at most 400 MiB at 20 players. No OOM kill, almost no swap-in. |
 | CPU | At 20 players, at most half the sustained allowance over 10 minutes. No sustained steal above 10%. Ready within 60 s of start and 3 minutes of boot. |
 | Latency, p95 | Warm read 500 ms. Opponent's update 1 s. Reconnect and refresh 10 s. |
-| Recovery | Crash to serving in 30 s. Automatic rollback in 3 minutes when migrations match, never across one. Manual rollback in 5 minutes. A masked service stays down through a reboot and a channel change. Rebuild in 60 minutes. |
+| Recovery | Crash to serving in 30 s. Automatic rollback in 5 minutes when migrations match (up to 180 s of waiting for the failed release, then a restart of the good one), never across one. Manual rollback in 5 minutes. A masked service stays down through a reboot and a channel change. Rebuild in 60 minutes. |
 | Security | Only 80 and 443 public. SSH only through IAP. No secret outside Secret Manager and the encrypted credential. Exposure score "OK". CAA admits only `pki.goog`. API 22 succeeds. |
 | Cost | At most $4.50 a month before credits. No unpredicted item above $0.25. A test alert arrives. |
 

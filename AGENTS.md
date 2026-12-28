@@ -31,8 +31,7 @@ Four Gradle modules (`settings.gradle.kts`):
   `chess-app/app/src/main/java/com/jmussel/chessgame/`.
 
 Plus `database/migrations/` (Flyway `V1`–`V16`), `Dockerfile` and `render.yaml`
-(the beta deploy), `scripts/` (beta verification), `infra/gce/` (the planned VM's files, `M24`:
-`host/` mirrors its file system, and `check.sh` checks everything in containers), `evals/` (evaluator reports)
+(the beta deploy), `scripts/` (beta verification), `infra/gce/` (the planned VM's files, `M24`), `evals/` (evaluator reports)
 and `docs/`.
 
 Pass-and-play is saved in the SQLDelight local-game store (`M21.1`, `M21.2`).
@@ -221,12 +220,18 @@ Endpoints: `/health`, `/me`, `/username`, `/users`, `/friends`, `/profiles/{user
   commit to `main` as the beta. The beta shares the `ChessGame Dev` Supabase
   project (`D035`).
 - A move to one Compute Engine VM is approved but not built (`D117`–`D120`, `M24`). The design,
-  with its cutover and failover order, is `docs/COMPUTE-ENGINE-DEPLOYMENT.md`. Until the cutover,
-  Render is the live host.
+  with its cutover and failover order, is `docs/COMPUTE-ENGINE-DEPLOYMENT.md`, and the steps are
+  `infra/gce/RUNBOOK.md`. Nothing is provisioned: until the cutover, Render is the live host. In
+  `infra/gce/`: `host/` (units, Caddy and settings as they lie on the VM), `bin/` (`chessgame-deploy`
+  and the owner's commands), `ci/` (packaging and publishing), `may-read.sh` (which secret the VM's
+  identity can read), `provision.sh` and `bootstrap.sh` (print a plan unless given `--apply`),
+  `test/`.
 - CI (`.github/workflows/ci.yml`) runs `./gradlew build --continue` with a
   PostgreSQL service on pushes to `main` and `claude-autopilot`, and on pull
   requests to `main`. It does not run on `codex-autopilot`. `infra-check.yml` runs
   `infra/gce/check.sh` on the same branches when `infra/`, a migration or a workflow changes.
+  `release-gce.yml` publishes releases for the VM, and does nothing until the owner sets
+  `GCE_RELEASES_ENABLED`.
 
 ## Key flows
 

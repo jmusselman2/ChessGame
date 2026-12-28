@@ -43,7 +43,8 @@ PostgreSQL, not to that Supabase database. `M15.3` additionally applied it to
 that same project's PostgreSQL to serve the beta: `D035` reuses `ChessGame Dev`
 rather than creating a separate beta project, so development and beta share
 identities and quotas while local/CI game data stays in the disposable
-PostgreSQL. Beta hosting for the Ktor server is Render Free (`D032`).
+PostgreSQL. Beta hosting for the Ktor server is Render Free (`D032`). A move to one Compute
+Engine VM is planned and not provisioned (`D117`, `M24`); until its cutover, Render serves the beta.
 
 Do not introduce Kotlin Multiplatform until a concrete non-JVM consumer exists.
 
@@ -788,6 +789,9 @@ Free Web Service cannot scale beyond one instance. Treat
 that as a deployment constraint, not a coincidence — moving to a topology with
 more than one server process without shared pub/sub would silently lose moves
 between players connected to different processes.
+
+The planned move to one Compute Engine VM keeps the same limit: one process, with Render suspended
+as the fallback, and the old host always stopped before the other starts (`D117`).
 
 ## 13. Authentication
 

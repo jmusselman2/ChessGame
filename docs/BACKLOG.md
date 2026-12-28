@@ -182,7 +182,7 @@ enters every secret value.
 | `M24.3`  | Release packaging and deploy tooling           | `M24.2`              | `DONE`    |
 | `M24.4`  | Provisioning and bootstrap scripts             | `M24.3`              | `DONE`    |
 | `M24.5`  | Release workflow, inert until enabled          | `M24.4`              | `DONE`    |
-| `M24.6`  | Runbooks and developer documents               | `M24.5`              | `TODO`    |
+| `M24.6`  | Runbooks and developer documents               | `M24.5`              | `DONE`    |
 | `M24.7`  | Render's image runs Java 25                    | `M24.1`              | `TODO`    |
 | `M24.8`  | Provision and bootstrap the VM in stage        | `M24.6`              | `BLOCKED` |
 | `M24.9`  | First release and isolated validation          | `M24.7`, `M24.8`     | `BLOCKED` |
@@ -664,7 +664,7 @@ are for `M24.9`; the emulator does not enforce the last one.
 
 ## M24.6 — Runbooks and developer documents
 
-**Status:** TODO
+**Status:** DONE
 
 **Depends on:** M24.5
 
@@ -702,6 +702,56 @@ Turn the design's procedures into steps that can be followed under pressure.
 
 Walk through cutover, both failovers and failback on paper, and record for each step which hosts
 are running: never two. `git diff --check`; `./gradlew build` before `DONE`.
+
+### Completion note — 2026-12-27
+
+**Written.** `infra/gce/RUNBOOK.md`, 13 sections. `docs/DEVELOPMENT.md` explains `check.sh`;
+`docs/ARCHITECTURE.md` and `AGENTS.md` say that the VM is planned and Render serves the beta.
+`runbook.bats` keeps the runbook true: each command and unit it names exists, `provision.sh` accepts
+each command shown, and in every move the stop comes first, then the schema check, then the start.
+
+**The walk-through.** Which server runs against the production database after each numbered step:
+
+| Step | Cutover (6) | Failover, VM up (7) | Failover, VM lost (8) | Failback (10) |
+|---|---|---|---|---|
+| Before | Render | VM, failing | VM, lost | Render |
+| 1 | Render: commit promoted, VM ignores it | **None:** VM masked | **None:** VM stopped, access revoked, password changed | Render: release chosen |
+| 2 | **None:** Render health-only, then suspended | **None:** schema checked | **None:** schema checked | **None:** Render health-only, then suspended |
+| 3 | **None:** role changed, schema checked, mark set | Render | Render, if V8 proved that route | **None:** schema checked again |
+| 4 | VM | Render: gate | **None** again if Render was stopped, then the rebuilt VM | VM |
+| 5 | VM: hostname switched | Render: relay | — | VM: hostname switched |
+| 6 | VM: stage uptime checks deleted | Render: smoke test | — | VM: smoke test |
+| 7 | VM: smoke test | — | — | VM: chosen release offered in the channel, then the timer enabled |
+| 8 | VM: 72 hours | — | — | — |
+
+Never two. In "VM lost", step 1 holds even if the machine cannot be confirmed stopped: its password no
+longer works, and it cannot fetch the new one.
+
+**Verification.** `check.sh`, `./gradlew build` and `git diff --check`: clean. The runbook's local
+commands were run on this laptop, with neutral hosts where they need one. With a stop, a schema check, a
+command name or a subcommand changed in a copy, the tests fail.
+
+**Found.** `V2` needs a load script, which no task had. It is now in `M24.9`'s criteria.
+
+**Review fixes, 2026-12-27,** tests first.
+
+- The runbook's own access check took any error for `refused`, an expired login included. That could
+  have let another server start while a lost VM still had its access. Every section now uses
+  `may-read.sh`, and `could not check` means stop.
+- Failback enabled the timer while the channel could still name an older offer. It now offers the chosen
+  release to production first. The runbook also says how a release that the timer skipped comes back.
+- Restoring an expired release says that the run may end red after the release is back, and that before
+  the cutover `main`'s newest commit is then offered to stage again.
+- The cutover has a new step 6: delete the stage uptime checks, which would only raise alerts from then
+  on. Provisioning says that the stage alert is expected until the first release runs.
+- `api.<domain>` gets its A record, confirmed, before Caddy asks for its certificate. `bootstrap.sh` runs
+  through `bash`, because a copy from Windows is not executable. The target for an automatic rollback is
+  5 minutes, not 3: the script waits up to 180 seconds before it restarts the good release.
+- `V5` finds `no such secret` for production, which does not exist until the cutover. Section 6 then
+  requires `refused` before the window opens.
+
+**Not proven.** Every step on a real account. Render's and Supabase's dashboard names come from their
+documentation on 2026-12-27.
 
 ---
 
@@ -788,6 +838,8 @@ Deliver a release through the whole pipeline, and measure the VM against the des
 
 - The first release reaches the VM through the stage channel. `/health` names its commit, and
   `/health/database` answers `ok`.
+- The load script for V2 is written, and tested against the local server and its disposable database
+  before it runs against the VM (added by `M24.6`; no earlier task had it).
 - V0–V7 run, and each gate in the design's table is recorded with its measured value. Any
   shortfall is fixed and measured again, or taken to the owner.
 - **V4 uses the publicly trusted certificate** on API 22 and on the Pixel 7, and records the

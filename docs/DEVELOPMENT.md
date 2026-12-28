@@ -638,6 +638,39 @@ Local startup inside a 512 MB container was 2.6 seconds (2026-09-01). That is a
 floor for a Render cold start, not an estimate of one: the host also has to
 schedule an instance and pull the image.
 
+### Infrastructure Checks (`infra/`)
+
+`infra/gce/` holds the files for the Compute Engine VM that `M24` plans (`D117`). Nothing there is
+provisioned, and Render still serves the beta. One command checks all of it, and the GitHub
+workflows too:
+
+```bash
+bash infra/gce/check.sh
+```
+
+It needs only Docker, and takes about 30 seconds after the first run has built its image. It runs in
+containers without a network, so it cannot reach a real account:
+
+| Check | What it does |
+|---|---|
+| `shellcheck` | Every shell script, and that each is executable in git |
+| `tests` | `infra/gce/test/*.bats`, each file in a Debian 13 container of its own |
+| `systemd` | The units as they are installed on the VM. Any message is a failure |
+| `caddy` | The Caddyfile in every mode, and that Google is each site's only certificate issuer (`D118`) |
+| `actionlint` | Every workflow |
+
+`infra-check.yml` runs the same command in GitHub Actions, on pushes to `main` and
+`claude-autopilot` and on pull requests to `main`, when `infra/`, a migration or a workflow changes.
+
+- **A new script:** Windows does not record the executable bit. Run
+  `git update-index --chmod=+x <file>`, or the check fails.
+- **The plan:** `infra/gce/provision.sh` prints every resource and its cost, and calls nothing without
+  `--apply`. A test compares it with `infra/gce/test/provision-plan.expected`. After an intended
+  change, write that file again: `infra/gce/provision.sh > infra/gce/test/provision-plan.expected`.
+- **Real values** belong in `infra/gce/config.env`, which git ignores.
+- **`release-gce.yml`** does nothing until the owner sets a repository variable (`M24.5`).
+- **Procedures** for the VM are in [`infra/gce/RUNBOOK.md`](../infra/gce/RUNBOOK.md).
+
 ### Reaching the development server from an emulator
 
 Status: VERIFIED (2026-08-31, `M14.18`)
