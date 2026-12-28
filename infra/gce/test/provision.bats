@@ -52,6 +52,9 @@ setup() {
           "compute "*) error "Could not fetch resource:
  - The resource '"'projects/my-project/somewhere/\$name'"' was not found" ;;
           "secrets "*) error "NOT_FOUND: Secret [projects/123456/secrets/$name] not found." ;;
+          "storage objects "*)
+            object="${name#gs://*/}"
+            error "${name%"$object"}$(sed "s,/,%2F,g" <<<"$object") not found: 404." ;;
           "storage "*) error "$name not found: 404." ;;
           "iam service-accounts "*) error "NOT_FOUND: Unknown service account" ;;
           *) error "NOT_FOUND: Requested entity was not found." ;;
@@ -180,13 +183,15 @@ compute addresses chessgame
 compute instances chessgame
 iam service-accounts chessgame-vm@my-project.iam.gserviceaccount.com
 storage buckets gs://my-bucket
+storage objects gs://my-bucket/channels/stage.json
+storage objects gs://my-bucket/channels/production.json
 secrets chessgame-stage-database-url
 iam workload-identity-pools github
 iam workload-identity-pools providers github
 channel
 NAMES
   LISTED=1 apply
-  run ! grep -E ' create ' "$CALLS"
+  run ! grep -E ' create |storage cp ' "$CALLS"
 }
 
 @test "the VM is the design's: machine, disk, image, Shielded VM, identity and access" {
@@ -338,11 +343,30 @@ both_secrets() {
 @test "each channel has its own writer, and only production's environment writes production" {
   apply
   local pool=principalSet://iam.googleapis.com/projects/123456/locations/global/workloadIdentityPools/github
-  local object="resource.name == \"projects/_/buckets/my-bucket/objects/channels"
+  local object="resource.name == 'projects/_/buckets/my-bucket/objects/channels"
   contains "$(grep -F "$object/production.json" "$CALLS")" "--member=$pool/attribute.environment/production "
   contains "$(grep -F "$object/stage.json" "$CALLS")" "--member=$pool/attribute.environment/stage "
   [ "$(grep -cF "$object/production.json" "$CALLS")" -eq 1 ]
   [ "$(grep -cF "$object/stage.json" "$CALLS")" -eq 1 ]
+}
+
+@test "both channels exist, empty, before GitHub writes them" {
+  apply
+  contains "$(cat "$CALLS")" "infra/gce/cloud/empty-channel.json gs://my-bucket/channels/stage.json"
+  contains "$(cat "$CALLS")" "infra/gce/cloud/empty-channel.json gs://my-bucket/channels/production.json"
+}
+
+@test "an empty channel is only ever uploaded where there is none" {
+  apply
+  [ "$(grep -c 'storage cp ' "$CALLS")" -eq 2 ]
+  run ! grep 'storage cp ' <(grep -v -- ' --if-generation-match=0 ' "$CALLS")
+}
+
+@test "a channel that cannot be looked up is not uploaded" {
+  NOT_READY="storage objects describe" run apply
+  [ "$status" -ne 0 ]
+  contains "$output" "cannot tell"
+  lacks "$(cat "$CALLS")" "storage cp "
 }
 
 @test "GitHub gets access to the bucket only, and cannot replace a release" {

@@ -340,6 +340,27 @@ for a pull request whose source branch is named `main`, forks included, so the j
 event, the repository and that the commit is on `main`. It does nothing until a repository
 variable enables it, so it can reach `main` before anything is provisioned.
 
+How the workflow is built (`M24.5`):
+
+- **Four jobs.** `gate` decides, `build` runs the repository's build without cloud credentials, and
+  `stage` or `production` publishes. An automatic run publishes only `main`'s newest commit, and
+  only to stage, so running an old CI run again cannot move stage backwards.
+- **Production is refused unless its GitHub environment has a required reviewer.** GitHub creates a
+  missing environment by itself, with no protection.
+- **It calls the storage API, not `gcloud storage cp`,** which needs to list the whole bucket. A
+  condition cannot narrow that permission [D].
+- **Setup creates the two channels empty, and never replaces one.** The upload carries the condition
+  that no such object exists, so Cloud Storage refuses it whatever the lookup said.
+- **A channel refuses a lower `highestMigration`** than it has already had, unless the run gives the
+  database's highest migration. That number goes into the channel, for the VM (section 5.3). It also
+  refuses when the channel's own release can no longer be read, because the bucket deletes one after
+  180 days. Publishing that commit to stage adds it again.
+- **GitHub settings.** Variables, which everyone can read: `GCE_RELEASES_ENABLED` and
+  `GCE_SERVING_ROLE`, the VM's current role. Secrets, masked in the public logs:
+  `GCE_WORKLOAD_IDENTITY_PROVIDER`, `GCE_BUCKET`, `GCE_STAGE_HOST` and `GCE_PRODUCTION_HOST`.
+- **It waits for the public `/health` only when the VM has the channel's role.** Otherwise no VM will
+  serve that release, as in section 6.2 step 1, or for stage after the cutover.
+
 ### 5.3 What `chessgame-deploy` does
 
 1. Refuses if the service is masked: a host stopped for failover stays stopped.

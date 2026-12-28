@@ -1,0 +1,219 @@
+name: Release to Compute Engine
+
+# Publishes server releases for the Compute Engine VM (M24.5, D120). The VM fetches them: nothing
+# here can reach it. See docs/COMPUTE-ENGINE-DEPLOYMENT.md, section 5.2.
+#
+# It does nothing until the repository variable GCE_RELEASES_ENABLED is "true".
+#
+#   - After CI passes for a push to main: that commit goes to the stage channel.
+#   - By hand: a commit from main goes to either channel, for a promotion or a rollback. Production
+#     needs the owner's approval of the run, through the "production" environment.
+#
+# GitHub shows this repository's variables and logs to everyone. So only two things are variables:
+#   GCE_RELEASES_ENABLED   "true" when releases are wanted
+#   GCE_SERVING_ROLE       "stage" or "production": the role the VM has now
+# Everything that names a real host or project is a secret, which GitHub masks in logs:
+#   GCE_WORKLOAD_IDENTITY_PROVIDER, GCE_BUCKET, GCE_STAGE_HOST, GCE_PRODUCTION_HOST
+on:
+  workflow_run:
+    workflows:
+      - CI
+    types:
+      - completed
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: The channel to publish to
+        type: choice
+        options:
+          - stage
+          - production
+        required: true
+      commit:
+        description: The full 40-character commit, which must be on main
+        type: string
+        required: true
+      accept_schema:
+        description: >-
+          Only for a rollback to an older schema - the highest migration in that database, read just
+          now, after checking that every later migration only added things
+        type: string
+        required: false
+
+permissions: {}
+
+jobs:
+  # workflow_run also fires for a pull request whose branch is named main, forks included. So the
+  # event, the branch and the repository are all checked here, and then the commit itself.
+  gate:
+    name: Check what was asked
+    if: >-
+      vars.GCE_RELEASES_ENABLED == 'true' && github.ref == 'refs/heads/main' && (
+      github.event_name == 'workflow_dispatch' || (
+      github.event_name == 'workflow_run' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_repository.full_name == github.repository ) )
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      channel: ${{ steps.check.outputs.channel }}
+      commit: ${{ steps.check.outputs.commit }}
+    steps:
+      - name: Check out main's scripts
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Require a tested commit on main, and a protected production environment
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          EVENT: ${{ github.event_name }}
+          CHANNEL: ${{ inputs.channel }}
+          COMMIT: ${{ inputs.commit || github.event.workflow_run.head_sha }}
+        run: infra/gce/ci/release-gate.sh
+
+  # Runs the repository's build, so it gets no cloud credentials.
+  build:
+    name: Build and package
+    needs: gate
+    if: needs.gate.outputs.channel == 'stage'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Check out the released commit
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.gate.outputs.commit }}
+          persist-credentials: false
+
+      - name: Set up Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '24'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Build the server archive and package it
+        env:
+          COMMIT: ${{ needs.gate.outputs.commit }}
+        run: |
+          set -euo pipefail
+          ./gradlew -PserverOnly=true :server:distTar
+          infra/gce/ci/package-release.sh server/build/distributions/server.tar \
+            database/migrations "$COMMIT" release
+
+      - name: Keep the release for the next job
+        uses: actions/upload-artifact@v7
+        with:
+          name: release
+          path: release/
+          if-no-files-found: error
+          retention-days: 1
+
+  stage:
+    name: Publish to stage
+    needs: [gate, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: stage
+    # One at a time, so that two runs cannot write the channel together.
+    concurrency:
+      group: release-gce-stage
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      BUCKET: ${{ secrets.GCE_BUCKET }}
+      COMMIT: ${{ needs.gate.outputs.commit }}
+    steps:
+      - name: Check out main's scripts
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Get the packaged release
+        uses: actions/download-artifact@v8
+        with:
+          name: release
+          path: release
+
+      - name: Sign in to Google Cloud without a key
+        id: auth
+        uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
+        with:
+          workload_identity_provider: ${{ secrets.GCE_WORKLOAD_IDENTITY_PROVIDER }}
+          create_credentials_file: false
+          export_environment_variables: false
+
+      - name: Add the release
+        env:
+          TOKEN: ${{ steps.auth.outputs.auth_token }}
+        run: infra/gce/ci/publish.sh release release
+
+      - name: Offer it to stage
+        env:
+          TOKEN: ${{ steps.auth.outputs.auth_token }}
+          ACCEPT_SCHEMA: ${{ inputs.accept_schema }}
+        run: infra/gce/ci/publish.sh channel stage "$COMMIT" "$ACCEPT_SCHEMA"
+
+      - name: Wait until the VM serves it
+        if: vars.GCE_SERVING_ROLE == 'stage'
+        env:
+          HOST: ${{ secrets.GCE_STAGE_HOST }}
+        run: infra/gce/ci/publish.sh wait "$COMMIT"
+
+  production:
+    name: Publish to production
+    needs: gate
+    if: github.event_name == 'workflow_dispatch' && needs.gate.outputs.channel == 'production'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: production
+    concurrency:
+      group: release-gce-production
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      BUCKET: ${{ secrets.GCE_BUCKET }}
+      COMMIT: ${{ needs.gate.outputs.commit }}
+    steps:
+      - name: Check out main's scripts
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Sign in to Google Cloud without a key
+        id: auth
+        uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
+        with:
+          workload_identity_provider: ${{ secrets.GCE_WORKLOAD_IDENTITY_PROVIDER }}
+          create_credentials_file: false
+          export_environment_variables: false
+
+      - name: Offer it to production
+        env:
+          TOKEN: ${{ steps.auth.outputs.auth_token }}
+          ACCEPT_SCHEMA: ${{ inputs.accept_schema }}
+        run: infra/gce/ci/publish.sh channel production "$COMMIT" "$ACCEPT_SCHEMA"
+
+      - name: Wait until the VM serves it
+        if: vars.GCE_SERVING_ROLE == 'production'
+        env:
+          HOST: ${{ secrets.GCE_PRODUCTION_HOST }}
+        run: infra/gce/ci/publish.sh wait "$COMMIT"

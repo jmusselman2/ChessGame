@@ -13,6 +13,11 @@ says_missing() {
   name="$*"
   name="${name#* describe }"
   name="${name%% *}"
+  if [ "$1 $2" = "storage objects" ]; then
+    # gcloud shows the slashes in an object's name as %2F.
+    local object="${name#gs://*/}"
+    name="${name%"$object"}${object//\//%2F}"
+  fi
   case "$1 $2" in
     "compute "*) [[ "$error" == *"Could not fetch resource"*"/$name' was not found"* ]] ;;
     "secrets "*) [[ "$error" == *"NOT_FOUND: Secret ["*"/secrets/$name] not found"* ]] ;;

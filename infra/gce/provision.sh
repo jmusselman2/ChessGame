@@ -245,6 +245,17 @@ create_bucket() {
     --role=roles/storage.objectViewer --condition=None "$project"
 }
 
+create_channels() {
+  local role
+  # The condition makes Cloud Storage refuse to replace a channel, whatever the lookup said.
+  heading "Two empty channels. A writer may not see that a file is missing, so they exist first"
+  for role in stage production; do
+    create "channel $role" storage objects describe "gs://$BUCKET/channels/$role.json" "$project" -- \
+      storage cp --if-generation-match=0 infra/gce/cloud/empty-channel.json \
+      "gs://$BUCKET/channels/$role.json" "$project"
+  done
+}
+
 create_federation() {
   local pool="principalSet://iam.googleapis.com/projects/$PROJECT_NUMBER/locations/global/workloadIdentityPools/github"
   local stage="$pool/attribute.environment/stage"
@@ -264,15 +275,15 @@ create_federation() {
 
   heading "Each channel has its own writer. Releases can be added, never replaced"
   bucket_grant "$stage" roles/storage.objectCreator \
-    "resource.name.startsWith(\"$objects/releases/\")" add-releases
+    "resource.name.startsWith('$objects/releases/')" add-releases
   bucket_grant "$stage" roles/storage.objectViewer \
-    "resource.name.startsWith(\"$objects/releases/\")" read-releases
+    "resource.name.startsWith('$objects/releases/')" read-releases
   bucket_grant "$stage" roles/storage.objectUser \
-    "resource.name == \"$objects/channels/stage.json\"" write-stage-channel
+    "resource.name == '$objects/channels/stage.json'" write-stage-channel
   bucket_grant "$production" roles/storage.objectViewer \
-    "resource.name.startsWith(\"$objects/releases/\")" read-releases
+    "resource.name.startsWith('$objects/releases/')" read-releases
   bucket_grant "$production" roles/storage.objectUser \
-    "resource.name == \"$objects/channels/production.json\"" write-production-channel
+    "resource.name == '$objects/channels/production.json'" write-production-channel
 }
 
 create_alerts() {
@@ -316,6 +327,7 @@ setup() {
   create_network
   create_vm
   create_bucket
+  create_channels
   heading "The stage secret. The owner adds its value"
   create_secret stage
   if exists secrets describe "$(secret_of production)" "$project"; then

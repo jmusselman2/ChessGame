@@ -181,7 +181,7 @@ enters every secret value.
 | `M24.2`  | Host configuration                             | `M24.1`              | `DONE`    |
 | `M24.3`  | Release packaging and deploy tooling           | `M24.2`              | `DONE`    |
 | `M24.4`  | Provisioning and bootstrap scripts             | `M24.3`              | `DONE`    |
-| `M24.5`  | Release workflow, inert until enabled          | `M24.4`              | `TODO`    |
+| `M24.5`  | Release workflow, inert until enabled          | `M24.4`              | `DONE`    |
 | `M24.6`  | Runbooks and developer documents               | `M24.5`              | `TODO`    |
 | `M24.7`  | Render's image runs Java 25                    | `M24.1`              | `TODO`    |
 | `M24.8`  | Provision and bootstrap the VM in stage        | `M24.6`              | `BLOCKED` |
@@ -561,7 +561,7 @@ project owner's role, and `google-osconfig-agent`, which the container does not 
 
 ## M24.5 — Release workflow, inert until enabled
 
-**Status:** TODO
+**Status:** DONE
 
 **Depends on:** M24.4
 
@@ -606,6 +606,60 @@ fork's pull request, a push to `claude-autopilot`, and a push to `main`. GitHub 
 workflow only from the default branch, so the first real skip is seen after the owner next
 updates `main`; the note lists it as pending. `./gradlew build` and `git diff --check`.
 
+### Completion note — 2026-12-27
+
+**Built,** tests first. `.github/workflows/release-gce.yml`, and its two scripts in `infra/gce/ci/`:
+`release-gate.sh`, which decides what may be published, and `publish.sh`. `provision.sh` now also
+creates the two empty channels. 38 new tests.
+
+**What starts, for each event.** `release-workflow.bats` evaluates the conditions in the file itself.
+
+| Event | Jobs |
+|---|---|
+| Anything, with `GCE_RELEASES_ENABLED` unset or not `true` | None: the run is skipped, not red |
+| A pull request from a branch named `main`, in a fork or here | None: the event is not `push` |
+| A push to `main` of another repository | None: the repository differs |
+| A push to `claude-autopilot` | None: the branch filter, and the condition as well |
+| A push to `main` whose CI failed or was cancelled | None |
+| A push to `main` whose CI passed | `gate`, `build`, `stage`. Never `production` |
+| By hand from `main` | `gate`, then `build` and `stage`, or `production` after the owner approves |
+| By hand from another branch | None |
+
+`gate` then requires the commit to be on `main` with a passed CI run, and for production an
+environment with a required reviewer. With any one of the five conditions removed, a test fails.
+
+**Public logs.** The repository is public, so its logs are. Only `GCE_RELEASES_ENABLED`,
+`GCE_SERVING_ROLE`, commits and migration numbers appear there. The hostnames, the bucket and the
+identity provider, which holds the project's number, are secrets, and the scripts print none of them.
+
+**Deviations.** The health check is skipped when `GCE_SERVING_ROLE` is not the channel's role,
+because no VM would serve the release. An automatic run whose commit is no longer `main`'s newest
+publishes nothing and stays green.
+
+**Verification.**
+
+- `check.sh`, with `actionlint`; `./gradlew build` and `git diff --check`: clean.
+- `release-gate.sh` against GitHub's real API, reading only: `main`'s tip was accepted, an older
+  commit was passed over, and `claude-autopilot` and production were refused.
+- `publish.sh` against a storage emulator, with the real server archive: a release added once, a
+  lower migration refused and then accepted, and the archive's checksum unchanged.
+
+**Review fixes, 2026-12-27,** tests first.
+
+- `provision.sh` uploads an empty channel only with `--if-generation-match=0`, so running it again
+  cannot empty a live one. A lookup that fails uploads nothing.
+- Rehearsed with the real `gcloud` 596.0.2 against a storage emulator: both channels were created once,
+  a second run left them alone, and with a lookup that wrongly said "not found" the upload was refused
+  (412) and the live channel kept. `gcloud` writes a missing object as `channels%2Fstage.json`, which
+  the "not found" check now expects. The real service's answers are still for `M24.8`.
+- When the release that a channel names has expired, `publish.sh` still refuses, and now says why and how
+  to get it back. The emulator rehearsal of `publish.sh` above was repeated in full, with this case
+  added: refused with the channel unchanged, then accepted once the release was there again.
+
+**Pending.** GitHub runs this workflow only from `main`. The first skipped run is seen after the owner
+next updates `main`. The federation, the permissions, and that the bucket refuses to replace a release
+are for `M24.9`; the emulator does not enforce the last one.
+
 ---
 
 ## M24.6 — Runbooks and developer documents
@@ -628,6 +682,9 @@ Turn the design's procedures into steps that can be followed under pressure.
   the migration, are numbered steps before the new server starts.** They match the design's
   sections 6 and 7 step for step.
 - Each step says who does it: the owner for secrets, approvals, DNS, Render and signing.
+- It covers GitHub's settings: both environments, with `production`'s required reviewer, exist before
+  `GCE_RELEASES_ENABLED` is set, and `GCE_SERVING_ROLE` changes with the VM's role (added by
+  `M24.5`).
 - It says when to create production's uptime checks (at the cutover), and how to publish a release
   again that the bucket deleted after 180 days (added by `M24.4`).
 - "Stopped" is checked by the process being gone, not by the word systemd shows: after `mask --now`
