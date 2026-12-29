@@ -1136,6 +1136,31 @@ still about 28 ms from the database.
 Both gates now pass with two players. No move was lost or doubled, no request failed and no socket dropped. V2 measures
 20 players and more.
 
+**V2 missed its gates, 2026-12-29,** from 05:18 to 06:09 America/Chicago, on `33cd63e`, with the full plan and 100 new
+accounts. The work stops here for the owner. The VM's readings, every 5 seconds, are in
+`infra/gce/measurements/v2-vm.csv`.
+
+| | 20 players, 30 min | 40 players, 15 min | Gate |
+|---|---|---|---|
+| Warm read, p50 / p95 | 278 / **681 ms** | 2,845 / **7,007 ms** | 500 ms |
+| Opponent's update, p50 / p95 | 686 / **1,097 ms** | 5,630 / **13,462 ms** | 1 s |
+| Reconnect and refresh, p95 | 4.0 s | **29.5 s** | 10 s |
+| Wrong games, failed requests, dropped sockets | 0 | 0 | 0 |
+| Updates not heard within 15 s | 0 | **21** | 0 |
+| Lowest available memory | 410 MiB | 387 MiB | 300, then 200 |
+| Highest JVM memory | 240 MiB | 256 MiB | 400 at 20 |
+| CPU in the worst 10 minutes, as the VM counts it | **0.16 vCPU** | | 0.125 at 20 |
+| Steal, worst minute | 2.4% | 1.8% | 10% |
+| Pages swapped in, OOM kills, restarts | 39, 0, 0 | 13, 0, 0 | almost none, 0, 0 |
+
+- **100 players never started.** With about 50 joined, a sign-in timed out and the load tool stopped.
+- **The limit is CPU, not memory.** Google's own meter shows about 0.20 vCPU at 20 players and 0.28 at 40, against
+  0.25 allowed. After about 8 minutes at 40 players, at 05:57, it cut the VM to about 0.14 vCPU, and it stayed there to the
+  end. Requests served fell from about 700 to 340 a minute, and the rest queued.
+- **Steal does not show this:** the guest saw at most 2.4%. Google's `instance/cpu/usage_time` does.
+- **Where the CPU goes:** measured locally at move 80, a game load costs about 6.3 ms of CPU before HTTP and sign-in, and 5.5 of
+  it computes the notation (SAN) of all 80 moves again. At move 4 the notation costs 0.2 ms.
+
 **V0's results,** from 02:50 to 14:20 America/Chicago on 2026-12-28, with no server on the VM. Every memory reading
 is in `infra/gce/measurements/v0-idle-memory.csv`, labelled with its group.
 
