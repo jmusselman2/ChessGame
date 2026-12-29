@@ -1,0 +1,91 @@
+Native Memory Tracking:
+
+(Omitting categories weighting less than 1KB)
+
+Total: reserved=584338KB +1353KB, committed=154962KB +1801KB
+
+malloc=19726KB +1353KB #158219 +1211
+
+mmap: reserved=564612KB, committed=135236KB +448KB
+
+-                 Java Heap (reserved=262144KB, committed=65600KB)
+                            (mmap: reserved=262144KB, committed=65600KB)
+
+-                     Class (reserved=131695KB +3KB, committed=6255KB +3KB)
+                            (classes #9791 +4)
+                            (  instance classes #9082 +1, array classes #709 +3)
+                            (malloc=623KB +3KB #15032 +95)
+                            (mmap: reserved=131072KB, committed=5632KB)
+                            (  Metadata)
+                            (    reserved=65536KB, committed=39680KB +128KB)
+                            (    used=39465KB +110KB)
+                            (    waste=215KB =0.54% +18KB)
+                            (  Class space)
+                            (    reserved=131072KB, committed=5632KB)
+                            (    used=5430KB +2KB)
+                            (    waste=202KB =3.59% -2KB)
+
+-                    Thread (reserved=22607KB, committed=2051KB)
+                            (threads #22)
+                            (stack: reserved=22528KB, committed=1972KB)
+                            (malloc=56KB #134)
+                            (arena=23KB #40)
+
+-                      Code (reserved=69282KB +186KB, committed=11426KB +506KB)
+                            (malloc=3233KB +186KB #17830 +661)
+                            (mmap: reserved=66048KB, committed=8192KB +320KB)
+                            (arena=1KB #1)
+
+-                        GC (reserved=878KB, committed=242KB)
+                            (malloc=22KB #58)
+                            (mmap: reserved=856KB, committed=220KB)
+
+-                  Compiler (reserved=247KB +15KB, committed=247KB +15KB)
+                            (malloc=51KB +15KB #68 +5)
+                            (arena=196KB #6)
+
+-                  Internal (reserved=1339KB +4KB, committed=1339KB +4KB)
+                            (malloc=1303KB +4KB #5027 +185)
+                            (mmap: reserved=36KB, committed=36KB)
+
+-                     Other (reserved=90KB, committed=90KB)
+                            (malloc=90KB #12)
+
+-                    Symbol (reserved=9496KB +1KB, committed=9496KB +1KB)
+                            (malloc=7954KB +1KB #112580 +33)
+                            (arena=1543KB #1)
+
+-    Native Memory Tracking (reserved=2831KB +22KB, committed=2831KB +22KB)
+                            (malloc=50KB #890 +7)
+                            (tracking overhead=2781KB +21KB)
+
+-        Shared class space (reserved=16384KB, committed=13896KB)
+                            (mmap: reserved=16384KB, committed=13896KB)
+
+-               Arena Chunk (reserved=1106KB +1104KB, committed=1106KB +1104KB)
+                            (malloc=1106KB +1104KB)
+
+-                   Tracing (reserved=6KB, committed=6KB)
+                            (malloc=6KB #27)
+
+-                    Module (reserved=77KB, committed=77KB)
+                            (malloc=77KB #2083)
+
+-                 Safepoint (reserved=8KB, committed=8KB)
+                            (mmap: reserved=8KB, committed=8KB)
+
+-           Synchronization (reserved=426KB +19KB, committed=426KB +19KB)
+                            (malloc=426KB +19KB #4181 +183)
+
+-            Serviceability (reserved=17KB, committed=17KB)
+                            (malloc=17KB #19)
+
+-                 Metaspace (reserved=65702KB, committed=39846KB +128KB)
+                            (malloc=166KB #125)
+                            (mmap: reserved=65536KB, committed=39680KB +128KB)
+
+-      String Deduplication (reserved=1KB, committed=1KB)
+                            (malloc=1KB #8)
+
+-           Object Monitors (reserved=1KB, committed=1KB)
+                            (malloc=1KB #4)

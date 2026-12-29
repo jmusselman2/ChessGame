@@ -296,11 +296,33 @@ V0 and V1, and V1's pass rules, are in `M24.9`'s entry in `docs/BACKLOG.md`.
 - **V0, before section 3: done.** It was planned for 24 hours, and the owner ended it early, after 11 hours
   30 minutes. `VM`: `journalctl -u chessgame-memory.service --since -12h -o cat`, and `vmstat 60 5` for CPU
   and steal.
-- **V1, after section 3, 20 minutes.** For native memory, first add `-XX:NativeMemoryTracking=summary` to
-  `JAVA_OPTS` in `/etc/chessgame/chessgame.env` and restart the service. The 20 minutes start once the
-  server is healthy after that restart. Read the same figures as for V0, and `systemd-analyze blame | head`,
-  but memory every minute: the memory log's own timer writes only every 5. The JRE has no `jcmd`, so read
-  the totals from the memory log and `systemctl show chessgame.service -p MemoryCurrent,MemoryPeak`.
+- **V1, after section 3, 20 minutes,** in the stage role, with the memory log's figures and
+  `systemd-analyze blame | head`. The memory log's own timer writes only every 5 minutes, and V1 reads memory
+  every minute. Don't leave an SSH session open meanwhile: it uses memory too. Don't update `main` either: that
+  installs a release and restarts the server. The JRE has no `jcmd`, but Debian's small `jattach` package
+  sends the same commands, so the JVM's native memory can be read without a JDK. It is not part of
+  `bootstrap.sh`: install it for the measurement and remove it afterwards. `VM`:
+  1. Install it, turn on tracking and restart:
+
+     ```bash
+     sudo apt-get update && sudo apt-get install -y --no-install-recommends jattach
+     sudo sed -i '/NativeMemoryTracking/! s/^JAVA_OPTS="/&-XX:NativeMemoryTracking=summary /' /etc/chessgame/chessgame.env
+     sudo systemctl restart chessgame.service
+     ```
+
+  2. Require `/health` to name the release and `/health/database` to answer `ok`. The 20 minutes start here.
+     `pgrep -u chessgame java` must print exactly one PID.
+  3. Ten minutes after the restart: `sudo jattach "$(pgrep -u chessgame java)" jcmd "VM.native_memory baseline"`.
+  4. At the end: `sudo jattach "$(pgrep -u chessgame java)" jcmd "VM.native_memory summary.diff"`. If the server
+     restarted after step 3, the baseline is gone and there is no comparison.
+  5. Put the VM back, and check health again:
+
+     ```bash
+     sudo sed -i 's/-XX:NativeMemoryTracking=summary //' /etc/chessgame/chessgame.env
+     sudo systemctl restart chessgame.service
+     sudo apt-get purge -y jattach
+     ```
+
   If only the memory trend fails, extend V1 once, to 40 minutes in total. If it still fails, or anything
   else does, stop before V2 and give the owner the output.
 - **V2, load.** From the laptop, never the VM: `node scripts/load/load.mjs run --out <file>`

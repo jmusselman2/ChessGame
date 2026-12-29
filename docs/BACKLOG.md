@@ -943,7 +943,8 @@ to the owner with its measurements.
 - **The load tool** is `scripts/load/` (`docs/DEVELOPMENT.md`, *Load tool*). Against the local server and its
   disposable database, 100 players passed every gate. With the server killed during a run of 20 players, it
   reported the dropped sockets and failed requests, every player came back, and no move was lost or doubled.
-- **The stage accounts** are created: 100, one every 150 seconds.
+- **The stage accounts** were created: 100, one every 150 seconds. Their git-ignored file was later lost from the
+  laptop, so 100 new ones are being created the same way from 2026-12-29 02:12 America/Chicago. V2 waits for them.
 - **V3's two broken releases** are in the bucket, uploaded by the owner, and their checksums match the
   originals. No channel names them, so nothing installs them yet. The owner deletes them after `M24.9`.
 - **V3's health-only release** was in the design but not in the runbook, which now has it. Built that way and
@@ -1026,6 +1027,33 @@ successful one is `0d033f1`, then `main`'s newest commit. Its run started at 01:
   and an undo no longer deadlock, and it checks a move's legality faster.
 - **Earlier readings:** the memory readings above that were taken with the server running are of `60592bd`.
 - **Later measurements must name the commit they ran on,** as `/health` gives it.
+
+**Decided by the owner, 2026-12-28:** `networkd-dispatcher` stays on. Turning it off had been suggested to free about
+23 MiB before V1.
+
+**Approved by the owner, 2026-12-29:** for V1, installing Debian's `jattach` package on the VM, turning on Java's
+native memory tracking, and the restarts this needs; then putting the VM back. If V1 passes, `M24.9` goes on.
+
+**V1 passed, 2026-12-29,** from 02:10:39 to 02:30:39 America/Chicago, on `0d033f1`, with tracking on and no SSH
+session open after the first minute. Every reading is in `infra/gce/measurements/v1-idle-memory.csv`, and the native
+memory comparison is in `v1-native-memory.txt` beside it.
+
+| Rule | Measured |
+|---|---|
+| Ready within 60 s of starting | 13 s, with no migration to run |
+| Health right at the start and the end | `/health` named `0d033f1` and `/health/database` answered `ok`, both times |
+| No unplanned restart, out-of-memory kill or failed unit | None. The same process ran throughout |
+| Available memory never below 440 MiB | Lowest 454 MiB, highest 490, over 21 readings |
+| Last 5 minutes at most 15 MiB below the 5 before | 486.8 MiB after 482.8: 4 MiB higher |
+| Almost no swap-in | None |
+
+- **Resident memory:** the JVM's rose from 170 to 174 MiB, and Caddy's was 28 to 29.
+- **The JVM's native memory** at the end: 151 MiB committed. The heap has 64 MiB of it, metaspace and class space 44,
+  the shared class archive 14, code 11, symbols 9, and tracking itself 3.
+- **Its change** from the baseline, taken 10 minutes after the restart, to the end: 1.8 MiB more. 1.1 MiB of that is
+  arena chunks, which the JVM reuses, and 0.5 MiB is compiled code. The heap's committed size did not change.
+- **Put back afterwards:** `JAVA_OPTS` as it was, `jattach` purged, and the server ready 10 s after that restart and
+  healthy. `bootstrap.sh` does not install `jattach`.
 
 **V0's results,** from 02:50 to 14:20 America/Chicago on 2026-12-28, with no server on the VM. Every memory reading
 is in `infra/gce/measurements/v0-idle-memory.csv`, labelled with its group.
