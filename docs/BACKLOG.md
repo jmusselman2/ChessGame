@@ -1119,6 +1119,20 @@ changes are on stage and the two-player test has been repeated there. The owner 
 - **Tests:** the new ones hold these counts, and cover simultaneous commands, loads during moves, failed saves and every
   command's answer against a fresh load.
 
+**On stage, 2026-12-29:** the owner put `33cd63e` on `main`, and stage and the Render beta run it. The two-player test was
+repeated at 04:12 America/Chicago under the same conditions as before: new players starting at move 1, a move
+every 2 seconds for 2 minutes, a server restarted about 1 minute 45 seconds before, and Caddy reloaded during play. The VM is
+still about 28 ms from the database.
+
+| Median / 95th percentile | `0d033f1` | `33cd63e` | `33cd63e`, warmed up | Gate, p95 |
+|---|---|---|---|---|
+| Move to the opponent's update | 1,524 / 2,108 ms | 538 / 678 ms | 495 / 644 ms | 1,000 ms |
+| Read of a game | 345 / 577 ms | 191 / 336 ms | 171 / 321 ms | 500 ms |
+| The move's own answer | 1,266 / 1,873 ms | 374 / 420 ms | 355 / 392 ms | none |
+
+Both gates now pass with two players. No move was lost or doubled, no request failed and no socket dropped. V2 measures
+20 players and more.
+
 **V0's results,** from 02:50 to 14:20 America/Chicago on 2026-12-28, with no server on the VM. Every memory reading
 is in `infra/gce/measurements/v0-idle-memory.csv`, labelled with its group.
 
