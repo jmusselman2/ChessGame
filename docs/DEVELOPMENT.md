@@ -1115,6 +1115,10 @@ Triggers:
 - pushes to `claude-autopilot`
 - pull requests targeting `main`
 
+None of these starts a run when every changed file is Markdown (`paths-ignore`, `D094`).
+GitHub judges a push by everything in it, and a pull request by its whole diff, so any
+other changed file still starts a run.
+
 Actions used (kept current to avoid GitHub runner deprecation warnings):
 
 - `actions/checkout@v7`
@@ -1164,16 +1168,17 @@ on `claude-autopilot` commit `0ef3228d5e509faa2fb9be4df3efcd125d283042` — GitH
 [33022371135](https://github.com/jmusselman2/ChessGame/actions/runs/33022371135),
 job `Build and Test`, conclusion `success` (2026-08-26) — and has gated every
 task since. Do not read that run as the current state: the authoritative answer
-is the latest required run for the commit at the tip of `claude-autopilot`, which
-`gh run list` will show.
+is the run for the latest push to `claude-autopilot` that changed more than Markdown,
+which `gh run list` will show.
 
 ### Remote CI Gate (autonomous workflow)
 
 In the continuous autonomous workflow (`docs/AUTONOMOUS-DEVELOPMENT.md`), a task
 may be marked `DONE` once local `./gradlew build` passes, but the workflow may
 **not** start the next task until the pushed `claude-autopilot` commit has passed
-its required GitHub Actions run. A commit that changes Markdown files only does not
-wait for its run. Claude pushes `claude-autopilot` only; the owner brings `main` and
+its required GitHub Actions run. A push that changes Markdown files only starts no `CI`
+run, so there is nothing to wait for; an earlier code commit still needs its own green
+run. Claude pushes `claude-autopilot` only; the owner brings `main` and
 `codex-autopilot` up to date by hand (`D094`).
 
 Monitor the run with the GitHub CLI, and confirm it is the run for the commit
@@ -1186,7 +1191,7 @@ you just pushed:
 
 - Match the run's head SHA to `git rev-parse HEAD`. Do not accept the latest
   unrelated run, a run for an older commit, or an in-progress run as passing the
-  gate.
+  gate. If a Markdown-only push followed the code, match the code commit's SHA instead.
 - If `gh` is not installed, `gh auth status` fails, or the repo is not
   reachable, that is a **missing external prerequisite**: stop per the Stop
   Conditions in `docs/AUTONOMOUS-DEVELOPMENT.md`. Do not silently skip the

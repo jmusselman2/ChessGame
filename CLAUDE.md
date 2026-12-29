@@ -293,9 +293,10 @@ normal task loop is exactly:
 Key clarifications:
 
 - **Documentation-only commits do not wait for CI** (`D094`). When every
-  changed path is a `*.md` file, push `claude-autopilot` and carry on. The run
-  still happens; a red one is handled when seen. An earlier commit that changed
-  anything else still needs its own green run before the next task starts.
+  changed path is a `*.md` file, push `claude-autopilot` and carry on: `ci.yml`
+  does not run for a push that changes only Markdown. An earlier commit that changed
+  anything else still needs its own green run before the next task starts, even with
+  a documentation-only commit after it.
 - **`DONE` vs. advancing are different gates.** A task may be marked `DONE` once
   its required **local** verification succeeds (implementation + acceptance
   criteria + `./gradlew build`). The workflow may **not** advance to the next

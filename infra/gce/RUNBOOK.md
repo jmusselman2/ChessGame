@@ -245,8 +245,9 @@ offer while the release it names is missing, and says so. To get one back:
    `release <commit> was added` in the step *Add the release*. The run may still end red after that, for
    example because stage has had a newer schema. The release is back all the same.
 2. **Before the cutover only,** because the VM still serves stage and may now be offered the old
-   release: run it again for `main`'s newest commit, channel `stage`, and require the health gate. After
-   the cutover no VM serves stage, so nothing else changes.
+   release: run it again for `main`'s newest commit with a passed CI run (a Markdown-only one has none,
+   `D094`), channel `stage`, and require the health gate. After the cutover no VM serves stage, so
+   nothing else changes.
 3. Run again what was refused.
 
 **A failed deploy.** `journalctl -u chessgame-release.service -n 20 -o cat` says what is running and

@@ -1,13 +1,18 @@
 name: CI
 
+# Skipped when every changed file is Markdown, which nothing here reads (D094). GitHub judges a
+# push by everything in it, and a pull request by its whole diff, so any other file still
+# starts a run.
 on:
   push:
     branches:
       - main
       - claude-autopilot
+    paths-ignore: ['**/*.md']
   pull_request:
     branches:
       - main
+    paths-ignore: ['**/*.md']
 
 jobs:
   build:

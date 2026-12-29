@@ -121,8 +121,9 @@ Otherwise, select a `TODO`:
   pushed `claude-autopilot` commit has passed its **required GitHub Actions
   run**. A green remote CI run is the branch-level progression gate; `DONE` is
   the task-level implementation gate. A task can legitimately be `DONE` while
-  the branch is still waiting on CI. A commit that changes Markdown files only
-  does not wait for its run (`D094`).
+  the branch is still waiting on CI. A push that changes Markdown files only
+  starts no `CI` run, so it waits for nothing, but an earlier code commit still
+  needs its own green run (`D094`).
 - For a task whose acceptance criteria require GitHub Actions itself to run
   successfully (for example `M1.7`), do **not** mark it `DONE` until that CI run
   has actually succeeded — the successful run is part of that task's acceptance

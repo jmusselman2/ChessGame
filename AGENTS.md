@@ -229,9 +229,10 @@ Endpoints: `/health`, `/me`, `/username`, `/users`, `/friends`, `/profiles/{user
 - CI (`.github/workflows/ci.yml`) runs
   `./gradlew :server:test build --continue -x :chess-app:lintVitalAnalyzeRelease` (`build`,
   with the server tests started first and an unused lint analysis left out) with a
-  PostgreSQL service, its disk safety turned off, on pushes to `main` and `claude-autopilot`, and on pull requests to `main`. It does
-  not run on `codex-autopilot`. `infra-check.yml` runs `infra/gce/check.sh` on the same
-  branches when `infra/`, a migration or a workflow changes.
+  PostgreSQL service, its disk safety turned off, on pushes to `main` and
+  `claude-autopilot`, and on pull requests to `main`. It does not run on `codex-autopilot`,
+  nor when every changed file is Markdown (`D094`). `infra-check.yml` runs
+  `infra/gce/check.sh` on the same branches when `infra/`, a migration or a workflow changes.
   `release-gce.yml` publishes releases for the VM, and does nothing until the owner sets
   `GCE_RELEASES_ENABLED`.
 

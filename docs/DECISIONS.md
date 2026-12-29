@@ -6898,6 +6898,10 @@ keeps it to a handful of files, each about one stretch of the project.
 **Amended by `D117`, from its cutover:** updating `main` then produces a stage release, and
 production changes only through an approved run (`D120`). Who updates `main` does not change.
 
+**Amended 2026-12-29:** a push or pull request that changes Markdown files only no longer
+starts a `CI` run, on `main` too (see *Amendment — 2026-12-29* below). It replaces "does not
+wait for its run" under *Kept from before*, because there is no run.
+
 ### Decision
 
 - **Claude commits and pushes to `claude-autopilot` only.** It does not push, merge,
@@ -6938,6 +6942,32 @@ The owner wants to choose when work reaches `main` and the beta.
   `codex-autopilot`.
 - `main` and `codex-autopilot` can lag `claude-autopilot` by any number of commits.
   The evaluator still fetches before it starts (`docs/INDEPENDENT-EVALUATION.md`).
+
+### Amendment — 2026-12-29: no `CI` run for Markdown-only changes
+
+The project owner decided this, for `claude-autopilot` and `main` alike.
+
+- **`ci.yml` ignores `**/*.md`** on both its triggers. A push, or a pull request to `main`,
+  whose every changed file is Markdown starts no `CI` run. If anything else changed, it runs.
+- **GitHub judges a push as a whole.** Code and documentation commits pushed together get one
+  run, for the last commit, and it covers them all. A pull request is judged by its whole
+  diff, so one that contains code still runs after a Markdown-only push.
+- **An earlier code commit still needs its own green run,** or the run of the push that
+  included it, before the next task starts. A Markdown-only commit after it neither replaces
+  that run nor excuses it.
+- **The other workflows are unchanged.** `infra-check.yml` still runs when Markdown under
+  `infra/` changes, because one of its tests reads `infra/gce/RUNBOOK.md`.
+
+**Why:** the build reads no Markdown, so such a run only repeats the previous commit's result.
+`D079` had considered `paths-ignore` and not chosen it; the owner has now chosen it.
+
+**Accepted trade-off,** once releases to the VM are enabled (`D117`, `D120`): a release needs a
+passed `CI` run for that exact commit on `main`.
+
+- A Markdown-only commit pushed to `main` by itself has no run, so it cannot be released to stage.
+- If one lands while a code commit's run is still going, that code is not released
+  automatically, because an automatic run publishes only `main`'s newest commit. Once its run
+  is green, it can still be released by hand.
 
 ---
 
