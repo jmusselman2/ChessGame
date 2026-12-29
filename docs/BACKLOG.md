@@ -1093,6 +1093,13 @@ restarted about two minutes before, missed two of V2's latency gates:
   database counted 1,830 inserts for 60 moves, which is 1 + 2 + ... + 60. V2's games are 84 moves long.
 - **A fix changes the server's code,** which this milestone does not cover without the owner's approval.
 
+**Approved by the owner, 2026-12-29:** server code changes for the slow moves and slow game loads found above, in two
+commits: one writes only the history that changed, the other removes repeated reads. The targets, in round trips on a
+warm connection, are at most 14 for a move up to and including its commit, the same for move 1 and move 80, and at
+most 6 for a game load. The locks and their order, the version check, the single transaction, the sign-in and
+access answers and the connection pool stay as they are, with no migration, API change or app change. V2 waits until the
+changes are on stage and the two-player test has been repeated there. The owner updates `main`.
+
 **V0's results,** from 02:50 to 14:20 America/Chicago on 2026-12-28, with no server on the VM. Every memory reading
 is in `infra/gce/measurements/v0-idle-memory.csv`, labelled with its group.
 

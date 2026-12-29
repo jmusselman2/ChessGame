@@ -15,8 +15,10 @@ import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.SortOrder
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.core.greater
 import org.jetbrains.exposed.v1.core.vendors.ForUpdateOption
 import org.jetbrains.exposed.v1.jdbc.Database
+import org.jetbrains.exposed.v1.jdbc.batchInsert
 import org.jetbrains.exposed.v1.jdbc.deleteWhere
 import org.jetbrains.exposed.v1.jdbc.insert
 import org.jetbrains.exposed.v1.jdbc.select
@@ -153,7 +155,7 @@ class GameRepository(
                 }
             }
 
-            writeHistory(id, game)
+            insertHistory(id, game.history, firstPly = 1)
             id
         }
 
@@ -342,15 +344,17 @@ class GameRepository(
         }
 
     /**
-     * Replaces the stored game and its history with [game], moving the version on by one.
+     * Turns [stored] into [game], moving the version on by one.
      *
-     * [expectedVersion] must be the version the caller read; anything else means another
-     * command got there first and this one is stale. The whole write — game row, move
-     * history, audit event — is one transaction.
+     * [stored] is the game as the command read it, under the row's lock ([loadForUpdate]). If the
+     * row no longer has its version, another command got there first and this one is stale. The
+     * whole write — game row, move history, audit event — is one transaction.
      *
-     * The guarded `update ... where version = expectedVersion` is what actually settles a
-     * race, not the read above it: two commands can both read the same version, and only
-     * the one whose update matches a row may go on to rewrite the history (`D021`).
+     * The guarded `update ... where version = stored.version` is what actually settles a
+     * race, not the read before it: two commands can both read the same version, and only
+     * the one whose update matches a row may go on to change the history (`D021`).
+     *
+     * Only the moves that differ between the two histories are written ([changeHistory]).
      *
      * A write that ends the game also finalizes it, in the same transaction: the result,
      * the termination reason, `ended_at`, and one `GameEnded` audit event are committed
@@ -364,7 +368,7 @@ class GameRepository(
      * [undo] replaces the game's undo request and last answer (`D091`). Its default, nothing
      * pending and no answer, is what every command but the undo-request ones writes, which is
      * how any other accepted change clears them in its own transaction. [change] is recorded
-     * as the game's [LastChange], applied to [expectedVersion]; without one, none is kept.
+     * as the game's [LastChange], applied to [stored]'s version; without one, none is kept.
      * [crossing] marks the audit event as completing a request and an undo that crossed, and
      * [auditDetail] adds fields of the command's own to its audit event's payload.
      *
@@ -381,8 +385,7 @@ class GameRepository(
      * version, and an ordinary move lifts a decline's block on new offers.
      */
     fun save(
-        id: Uuid,
-        expectedVersion: Long,
+        stored: StoredGame,
         game: ChessGame,
         auditEvent: String? = null,
         actor: Uuid? = null,
@@ -394,6 +397,8 @@ class GameRepository(
         draw: DrawRecord? = null,
     ): Long =
         transaction(database) {
+            val id = stored.id
+            val expectedVersion = stored.version
             val current =
                 GamesTable
                     .selectAll()
@@ -455,8 +460,7 @@ class GameRepository(
                 throw StaleGameVersionException(id, expectedVersion, currentVersion(id))
             }
 
-            MovesTable.deleteWhere { MovesTable.gameId eq id }
-            writeHistory(id, game)
+            changeHistory(id, from = stored.game.history, to = game.history)
 
             val seriesId = current[GamesTable.seriesId]
 
@@ -573,22 +577,46 @@ class GameRepository(
         private const val COHERENT_READ_ATTEMPTS: Int = 3
     }
 
-    private fun writeHistory(
+    /**
+     * Makes the rows of [gameId] say [to] where they say [from], writing only the difference: new
+     * moves are inserted, undone ones deleted, and a row that stays is not touched, so it keeps its
+     * id and the time it was played at. Requests, claims and resignations change no move and write
+     * nothing here.
+     *
+     * Every command plays moves after the stored history or takes them off its end. Anything else
+     * was not made from the stored game, so it fails, and the transaction with it.
+     */
+    private fun changeHistory(
         gameId: Uuid,
-        game: ChessGame,
+        from: List<MoveRecord>,
+        to: List<MoveRecord>,
     ) {
-        game.history.forEachIndexed { index, record ->
-            MovesTable.insert { row ->
-                row[MovesTable.id] = Uuid.random()
-                row[MovesTable.gameId] = gameId
-                row[MovesTable.ply] = index + 1
-                row[MovesTable.side] = record.positionBefore.sideToMove.name
-                row[MovesTable.fromSquare] = record.move.from.name
-                row[MovesTable.toSquare] = record.move.to.name
-                row[MovesTable.promotion] = record.move.promotion?.name
-                row[MovesTable.positionBefore] = GameStateDocument.of(record.positionBefore)
-                row[MovesTable.createdAt] = Instant.now().atOffset(java.time.ZoneOffset.UTC)
-            }
+        val kept = minOf(from.size, to.size)
+        check(from.subList(0, kept) == to.subList(0, kept)) { "The new history of game $gameId does not follow from its stored one" }
+
+        if (to.size < from.size) MovesTable.deleteWhere { (MovesTable.gameId eq gameId) and (MovesTable.ply greater kept) }
+        if (to.size > from.size) insertHistory(gameId, to.subList(kept, to.size), firstPly = kept + 1)
+    }
+
+    /** Inserts [records] as the plies from [firstPly] on, in one batch rather than a round trip each. */
+    private fun insertHistory(
+        gameId: Uuid,
+        records: List<MoveRecord>,
+        firstPly: Int,
+    ) {
+        if (records.isEmpty()) return
+        val now = Instant.now().atOffset(java.time.ZoneOffset.UTC)
+
+        MovesTable.batchInsert(records.withIndex(), shouldReturnGeneratedValues = false) { (index, record) ->
+            this[MovesTable.id] = Uuid.random()
+            this[MovesTable.gameId] = gameId
+            this[MovesTable.ply] = firstPly + index
+            this[MovesTable.side] = record.positionBefore.sideToMove.name
+            this[MovesTable.fromSquare] = record.move.from.name
+            this[MovesTable.toSquare] = record.move.to.name
+            this[MovesTable.promotion] = record.move.promotion?.name
+            this[MovesTable.positionBefore] = GameStateDocument.of(record.positionBefore)
+            this[MovesTable.createdAt] = now
         }
     }
 

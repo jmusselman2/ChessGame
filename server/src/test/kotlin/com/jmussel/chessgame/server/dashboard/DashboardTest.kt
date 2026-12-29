@@ -15,6 +15,7 @@ import com.jmussel.chessgame.server.db.GameRepository
 import com.jmussel.chessgame.server.db.GameSeriesRepository
 import com.jmussel.chessgame.server.db.GameTypes
 import com.jmussel.chessgame.server.db.UserRepository
+import com.jmussel.chessgame.server.db.save
 import com.jmussel.chessgame.server.series.seriesService
 import com.jmussel.chessgame.server.series.startSeries
 import com.jmussel.chessgame.server.testModule

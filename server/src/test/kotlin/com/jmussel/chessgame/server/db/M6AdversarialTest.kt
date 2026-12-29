@@ -90,8 +90,8 @@ class M6AdversarialTest {
             val original = played("e2e4")
             val id = fixture.repository.create(fixture.series, 1, listOf(fixture.white, fixture.black), original)
 
-            // Fail only after save has updated the game row, deleted the old history, and
-            // reinserted its first ply. This makes atomicity observable at the late edge.
+            // Fail only after save has updated the game row, on the row it adds to the history.
+            // This makes atomicity observable at the late edge.
             fixture.execute(
                 """
                 create function evaluator_reject_second_ply() returns trigger language plpgsql as

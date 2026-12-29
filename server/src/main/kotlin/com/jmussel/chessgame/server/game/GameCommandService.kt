@@ -171,8 +171,7 @@ class GameCommandService(
 
                 try {
                     games.save(
-                        id = gameId,
-                        expectedVersion = expectedVersion,
+                        stored = stored,
                         game = played,
                         auditEvent = MOVE_MADE,
                         actor = userId,
@@ -215,8 +214,7 @@ class GameCommandService(
 
                 try {
                     games.save(
-                        id = gameId,
-                        expectedVersion = expectedVersion,
+                        stored = stored,
                         game = claimed,
                         auditEvent = DRAW_CLAIMED,
                         actor = userId,
@@ -257,8 +255,7 @@ class GameCommandService(
 
                 try {
                     games.save(
-                        id = gameId,
-                        expectedVersion = expectedVersion,
+                        stored = stored,
                         game = resigned,
                         auditEvent = PLAYER_RESIGNED,
                         actor = userId,
@@ -316,8 +313,7 @@ class GameCommandService(
 
                 try {
                     games.save(
-                        id = gameId,
-                        expectedVersion = expectedVersion,
+                        stored = stored,
                         game = undone,
                         auditEvent = MOVE_UNDONE,
                         actor = userId,
@@ -366,8 +362,7 @@ class GameCommandService(
 
                 try {
                     games.save(
-                        id = gameId,
-                        expectedVersion = expectedVersion,
+                        stored = stored,
                         game = stored.game,
                         auditEvent = UNDO_REQUESTED,
                         actor = userId,
@@ -412,8 +407,7 @@ class GameCommandService(
 
             try {
                 games.save(
-                    id = stored.id,
-                    expectedVersion = stored.version,
+                    stored = stored,
                     game = stored.game,
                     auditEvent = UNDO_DECLINED,
                     actor = userId,
@@ -473,8 +467,7 @@ class GameCommandService(
 
         try {
             games.save(
-                id = stored.id,
-                expectedVersion = stored.version,
+                stored = stored,
                 game = undone,
                 auditEvent = UNDO_ACCEPTED,
                 actor = userId,
@@ -506,8 +499,7 @@ class GameCommandService(
 
         try {
             games.save(
-                id = stored.id,
-                expectedVersion = stored.version,
+                stored = stored,
                 // Joined to the reply the opponent undid, so the crossing leaves the same two-ply
                 // operation as an accepted request (`D092`).
                 game = ChessRules.undoLastMoveJoiningNext(stored.game),
@@ -614,8 +606,7 @@ class GameCommandService(
 
                 try {
                     games.save(
-                        id = gameId,
-                        expectedVersion = expectedVersion,
+                        stored = stored,
                         game = ChessRules.redo(stored.game),
                         auditEvent = MOVE_REDONE,
                         actor = userId,
@@ -684,8 +675,7 @@ class GameCommandService(
 
                 try {
                     games.save(
-                        id = gameId,
-                        expectedVersion = stored.version,
+                        stored = stored,
                         game = ChessRules.agreeDraw(stored.game),
                         auditEvent = DRAW_ACCEPTED,
                         actor = userId,
@@ -744,8 +734,7 @@ class GameCommandService(
     ): CommandResult {
         try {
             games.save(
-                id = stored.id,
-                expectedVersion = stored.version,
+                stored = stored,
                 game = stored.game,
                 auditEvent = auditEvent,
                 actor = userId,

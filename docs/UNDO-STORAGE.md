@@ -131,6 +131,10 @@ accepted there — 1.8 MB per game is nothing, and `D044` says not to generalise
 chess before there is a second ruleset to compare. It is the mechanism, not the
 magnitude, that does not survive.
 
+*Since changed in chess, 2026-12-29 (`M24.9`):* `save` is handed the stored game as well, and writes only
+the rows that differ: a move inserts one, an undo deletes its own. The amplification measured here is
+gone. One database round trip per row, not the bytes, is what made it matter.
+
 ## Deck-builder, modelled
 
 ### Representative retained-snapshot size

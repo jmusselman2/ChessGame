@@ -192,8 +192,7 @@ class SeriesService(
         val side = if (leaver == game.whiteUserId) Side.WHITE else Side.BLACK
 
         games.save(
-            id = game.id,
-            expectedVersion = game.version,
+            stored = game,
             game = ChessRules.resign(game.game, side),
             auditEvent = GameCommandService.PLAYER_RESIGNED,
             actor = leaver,
