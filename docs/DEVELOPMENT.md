@@ -90,7 +90,7 @@ module it runs:
   `check`),
 - `chess-core` unit tests,
 - `server` unit tests and the server distribution (`distZip`/`distTar`),
-- Android debug + release unit tests,
+- Android debug unit tests (the Android plugin turns release unit tests off by default),
 - Android lint,
 - the Android debug and release APKs.
 
@@ -432,7 +432,7 @@ Status: VERIFIED (2026-08-25)
 
 Produces the debug APK without running lint or release tasks.
 
-### Android Build (debug + release + lint + tests)
+### Android Build (debug + release APKs, lint, debug unit tests)
 
 Windows:
 
@@ -1097,7 +1097,7 @@ The workflow then runs a single aggregate step:
 early and overlaps the rest. `--continue` reports every failing task instead of stopping
 at the first. `build` covers ktlintCheck,
 `chess-core` and `chess-ai` tests, `server` tests + distribution,
-Android debug/release unit tests, Android lint, and the Android APKs. If a
+Android debug unit tests, Android lint, and the Android APKs. If a
 future need arises to split CI into parallel jobs, keep `./gradlew build` as the
 union of what those jobs run.
 
