@@ -11,11 +11,13 @@ import com.jmussel.chessgame.core.chess.Square
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import org.jetbrains.exposed.v1.core.JoinType
 import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.SortOrder
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.greater
+import org.jetbrains.exposed.v1.core.inList
 import org.jetbrains.exposed.v1.core.vendors.ForUpdateOption
 import org.jetbrains.exposed.v1.jdbc.Database
 import org.jetbrains.exposed.v1.jdbc.batchInsert
@@ -27,6 +29,8 @@ import org.jetbrains.exposed.v1.jdbc.transactions.transaction
 import org.jetbrains.exposed.v1.jdbc.update
 import java.time.Instant
 import java.time.OffsetDateTime
+import java.time.ZoneOffset
+import java.time.temporal.ChronoUnit
 import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
 
@@ -74,6 +78,22 @@ data class StoredGame(
     /** The other player in this game. */
     fun opponentOf(userId: Uuid): Uuid = if (userId == whiteUserId) blackUserId else whiteUserId
 }
+
+/**
+ * What a player is shown beside a game: who plays it, and whether its series goes on. Read afresh for
+ * every answer, never kept.
+ */
+data class GameSurroundings(
+    /** The people in the game. */
+    val players: List<StoredUser>,
+    val seriesActive: Boolean,
+)
+
+/** A game and its [surroundings], read together. */
+data class GameInSurroundings(
+    val game: StoredGame,
+    val surroundings: GameSurroundings,
+)
 
 /** One recorded audit event (`ARCHITECTURE.md` §9). */
 data class StoredGameEvent(
@@ -123,7 +143,7 @@ class GameRepository(
     ): Uuid =
         transaction(database) {
             val id = Uuid.random()
-            val now = Instant.now().atOffset(java.time.ZoneOffset.UTC)
+            val now = Instant.now().atOffset(ZoneOffset.UTC)
 
             GamesTable.insert { row ->
                 row[GamesTable.id] = id
@@ -181,28 +201,56 @@ class GameRepository(
      * must never answer with.
      *
      * So the read checks itself instead of taking a lock. Every accepted mutation
-     * increments the version (`D021`), and versions only ever go up, so re-reading the
-     * version after the history settles it: unchanged means nothing committed between the
-     * two statements and the pair belongs together; changed means a [save] landed in
-     * between, and the read is simply taken again — against the state that save left, so a
-     * refresh returns the newer coherent state rather than the older one.
+     * increments the version (`D021`), and versions only ever go up. The statement that reads
+     * the history reads the version again with it, in one snapshot: the same version as the row
+     * means the pair belongs together, and another means a [save] landed in between, so the read
+     * is simply taken again — against the state that save left, so a refresh returns the newer
+     * coherent state rather than the older one.
      *
-     * Only a read that loses that race [COHERENT_READ_ATTEMPTS] times in a row falls back
-     * to [loadForUpdate], which cannot be torn because a save has to wait for it. That
+     * Only a read that loses that race [COHERENT_READ_ATTEMPTS] times in a row locks the row and
+     * reads under the lock, which cannot be torn because a save has to wait for it. That
      * needs a commit inside every attempt, so ordinary display reads take no lock at all
      * and the fallback is what makes the loop terminate rather than something it is
      * expected to reach.
      */
-    fun load(id: Uuid): StoredGame? {
+    fun load(id: Uuid): StoredGame? = loadInSurroundings(id)?.game
+
+    /** [load], with who plays the game and whether its series goes on, in the same round trips. */
+    fun loadInSurroundings(id: Uuid): GameInSurroundings? {
         repeat(COHERENT_READ_ATTEMPTS) {
-            when (val attempt = readIfCoherent(id)) {
-                is ReadAttempt.Settled -> return attempt.game
+            when (val attempt = transaction(database) { readIfCoherent(id) }) {
+                is ReadAttempt.Settled -> return attempt.found
                 ReadAttempt.Torn -> Unit
             }
         }
 
-        return loadForUpdate(id)
+        return transaction(database) {
+            loadForUpdate(id)?.let {
+                val attempt = readIfCoherent(id)
+                check(attempt is ReadAttempt.Settled) { "Game $id changed while its row was locked" }
+                attempt.found
+            }
+        }
     }
+
+    /**
+     * Who plays [game] and whether its series goes on, now. For an answer to a command, which has the
+     * game already: the opponent and the series are still read when the answer is made.
+     */
+    fun surroundingsOf(game: StoredGame): GameSurroundings =
+        transaction(database) {
+            val rows =
+                GameSeriesTable
+                    .join(UsersTable, JoinType.INNER, additionalConstraint = { UsersTable.id inList game.participants.userIds })
+                    .select(UsersTable.columns + GameSeriesTable.status)
+                    .where { GameSeriesTable.id eq game.seriesId }
+                    .toList()
+
+            GameSurroundings(
+                players = rows.map(::toStoredUser),
+                seriesActive = rows.firstOrNull()?.get(GameSeriesTable.status) == ACTIVE_SERIES,
+            )
+        }
 
     /**
      * The game with [id], with its row locked until the surrounding transaction ends.
@@ -227,21 +275,7 @@ class GameRepository(
                 .where { GamesTable.id eq id }
                 .forUpdate(ForUpdateOption.ForUpdate)
                 .singleOrNull()
-                ?.let(::storedGameOf)
-        }
-
-    /**
-     * The series [id] belongs to, or `null` when there is no such game. A game never changes
-     * series, so this needs no lock: it is how a command finds the series row to lock before the
-     * game's (`D095`).
-     */
-    fun seriesIdOf(id: Uuid): Uuid? =
-        transaction(database) {
-            GamesTable
-                .select(GamesTable.seriesId)
-                .where { GamesTable.id eq id }
-                .singleOrNull()
-                ?.get(GamesTable.seriesId)
+                ?.let { row -> storedGameOf(row, participantsOfGames(listOf(id))[id].orEmpty(), readHistory(id)) }
         }
 
     /**
@@ -258,7 +292,7 @@ class GameRepository(
     private sealed interface ReadAttempt {
         /** The row and its history belong to the same committed state — including "no game". */
         data class Settled(
-            val game: StoredGame?,
+            val found: GameInSurroundings?,
         ) : ReadAttempt
 
         /** A save committed while the two were being read, so they may not belong together. */
@@ -266,43 +300,69 @@ class GameRepository(
     }
 
     /**
-     * One unlocked read, reported as [ReadAttempt.Torn] when it cannot vouch for itself.
+     * One unlocked read in two statements, reported as [ReadAttempt.Torn] when it cannot vouch for
+     * itself. Must be called inside a transaction.
      *
-     * The version is re-read *after* the history, which is the whole check: it is the same
-     * counter the guarded write moves ([save]), so a value that has not changed since the
-     * row was read means no accepted mutation committed in between.
+     * The first reads the row with everything written beside it that cannot tear: the seats, which
+     * never change, and the players and the series, which the version says nothing about. The
+     * second reads the history together with the version it belongs to. That is the whole check: it
+     * is the same counter the guarded write moves ([save]).
      */
-    private fun readIfCoherent(id: Uuid): ReadAttempt =
-        transaction(database) {
-            val row =
-                GamesTable
-                    .selectAll()
-                    .where { GamesTable.id eq id }
-                    .singleOrNull()
-                    ?: return@transaction ReadAttempt.Settled(null)
+    private fun readIfCoherent(id: Uuid): ReadAttempt {
+        val seats =
+            GamesTable
+                .join(GameSeriesTable, JoinType.INNER, onColumn = GamesTable.seriesId, otherColumn = GameSeriesTable.id)
+                .join(GameParticipantsTable, JoinType.LEFT, onColumn = GamesTable.id, otherColumn = GameParticipantsTable.gameId)
+                .join(UsersTable, JoinType.LEFT, onColumn = GameParticipantsTable.userId, otherColumn = UsersTable.id)
+                .select(GamesTable.columns + GameSeriesTable.status + GameParticipantsTable.columns + UsersTable.columns)
+                .where { GamesTable.id eq id }
+                .orderBy(GameParticipantsTable.seatIndex to SortOrder.ASC)
+                .toList()
+        val row = seats.firstOrNull() ?: return ReadAttempt.Settled(null)
 
-            val game = storedGameOf(row)
+        val moves =
+            MovesTable
+                .join(GamesTable, JoinType.RIGHT, onColumn = MovesTable.gameId, otherColumn = GamesTable.id)
+                .select(MovesTable.columns + GamesTable.version)
+                .where { GamesTable.id eq id }
+                .orderBy(MovesTable.ply to SortOrder.ASC)
+                .toList()
+        if (moves.firstOrNull()?.get(GamesTable.version) != row[GamesTable.version]) return ReadAttempt.Torn
 
-            if (currentVersion(id) != game.version) ReadAttempt.Torn else ReadAttempt.Settled(game)
-        }
+        return ReadAttempt.Settled(
+            GameInSurroundings(
+                game =
+                    storedGameOf(
+                        row,
+                        participants = seats.filter { it.getOrNull(GameParticipantsTable.gameId) != null }.map(::toParticipant),
+                        // A game with no moves still has its one row, with no move in it.
+                        history = moves.filter { it.getOrNull(MovesTable.id) != null }.map(::toMoveRecord),
+                    ),
+                surroundings =
+                    GameSurroundings(
+                        players = seats.filter { it.getOrNull(UsersTable.id) != null }.map(::toStoredUser),
+                        seriesActive = row[GameSeriesTable.status] == ACTIVE_SERIES,
+                    ),
+            ),
+        )
+    }
 
-    /**
-     * The row, and the seats and history stored beside it, as one game.
-     *
-     * The seats are written once, with the row, and never change, so reading them cannot tear
-     * the way the history can.
-     */
-    private fun storedGameOf(row: ResultRow): StoredGame =
+    /** The row, and the seats and history stored beside it, as one game. */
+    private fun storedGameOf(
+        row: ResultRow,
+        participants: List<Participant>,
+        history: List<MoveRecord>,
+    ): StoredGame =
         StoredGame(
             id = row[GamesTable.id],
             seriesId = row[GamesTable.seriesId],
             sequenceNumber = row[GamesTable.sequenceNumber],
-            participants = participantsOfGames(listOf(row[GamesTable.id]))[row[GamesTable.id]].orEmpty(),
+            participants = participants,
             version = row[GamesTable.version],
             game =
                 ChessGame(
                     state = row[GamesTable.state].toGameState(),
-                    history = readHistory(row[GamesTable.id]),
+                    history = history,
                     redoPath = row[GamesTable.redoPath].map(UndoneOperationDocument::toUndoneOperation),
                 ),
             endedAt = row[GamesTable.endedAt],
@@ -344,7 +404,8 @@ class GameRepository(
         }
 
     /**
-     * Turns [stored] into [game], moving the version on by one.
+     * Turns [stored] into [game], moving the version on by one, and returns it as it is now stored:
+     * what a fresh [load] would return, without reading it back.
      *
      * [stored] is the game as the command read it, under the row's lock ([loadForUpdate]). If the
      * row no longer has its version, another command got there first and this one is stale. The
@@ -395,39 +456,35 @@ class GameRepository(
         crossing: Boolean = false,
         auditDetail: JsonObject? = null,
         draw: DrawRecord? = null,
-    ): Long =
+    ): StoredGame =
         transaction(database) {
             val id = stored.id
-            val expectedVersion = stored.version
-            val current =
-                GamesTable
-                    .selectAll()
-                    .where { GamesTable.id eq id }
-                    .singleOrNull()
-                    ?: throw NoSuchElementException("No game $id")
-
-            val actualVersion = current[GamesTable.version]
-            if (actualVersion != expectedVersion) {
-                throw StaleGameVersionException(id, expectedVersion, actualVersion)
-            }
-
-            val nextVersion = expectedVersion + 1
-            val now = Instant.now().atOffset(java.time.ZoneOffset.UTC)
-            val lastChange = change?.let { LastChange(it, requireNotNull(actor) { "A change has an actor" }, expectedVersion, undoneMove) }
+            val nextVersion = stored.version + 1
+            val now = storedNow()
+            val lastChange = change?.let { LastChange(it, requireNotNull(actor) { "A change has an actor" }, stored.version, undoneMove) }
             require(undo.pendingFrom == null || !game.isOver) { "A finished game has no undo request pending" }
             require(game.redoPath.isEmpty() || !game.isOver) { "A finished game offers no Redo" }
             require(draw?.offeredBy == null || !game.isOver) { "A finished game has no draw offer pending" }
             val requestOnly = draw != null
-            val written =
-                draw ?: DrawRecord(blocked = current[GamesTable.drawOfferBlocked] && change != ChangeKind.MOVE)
 
             // A game that was already finished keeps the moment it ended; this write is
             // what ends it only if it found the game still running.
-            val previouslyEndedAt = current[GamesTable.endedAt]
-            val finalizing = game.isOver && previouslyEndedAt == null
+            val finalizing = game.isOver && stored.endedAt == null
+
+            val saved =
+                stored.copy(
+                    version = nextVersion,
+                    game = game,
+                    endedAt = if (game.isOver) stored.endedAt ?: now else null,
+                    undo = undo,
+                    lastChange = lastChange,
+                    hasStarted = stored.hasStarted || change == ChangeKind.MOVE,
+                    draw = draw ?: DrawRecord(blocked = stored.draw.blocked && change != ChangeKind.MOVE),
+                    playVersion = if (requestOnly) stored.playVersion else nextVersion,
+                )
 
             val updated =
-                GamesTable.update({ (GamesTable.id eq id) and (GamesTable.version eq expectedVersion) }) { row ->
+                GamesTable.update({ (GamesTable.id eq id) and (GamesTable.version eq stored.version) }) { row ->
                     row[GamesTable.status] = statusOf(game)
                     row[GamesTable.version] = nextVersion
                     row[GamesTable.sideToMove] = game.sideToMove.name
@@ -435,7 +492,7 @@ class GameRepository(
                     row[GamesTable.result] = game.result?.outcome?.name
                     row[GamesTable.terminationReason] = game.result?.reason?.name
                     row[GamesTable.updatedAt] = now
-                    row[GamesTable.endedAt] = if (game.isOver) previouslyEndedAt ?: now else null
+                    row[GamesTable.endedAt] = saved.endedAt
                     row[GamesTable.undoRequestedBy] = undo.pendingFrom
                     row[GamesTable.undoAnswer] = undo.answer?.kind?.name
                     row[GamesTable.undoAnswerRequester] = undo.answer?.requester
@@ -446,28 +503,26 @@ class GameRepository(
                     row[GamesTable.lastChangeVersion] = lastChange?.appliedTo
                     row[GamesTable.lastChangeMove] = lastChange?.undoneMove?.let(::storedMove)
                     row[GamesTable.redoPath] = game.redoPath.map(UndoneOperationDocument::of)
-                    row[GamesTable.hasStarted] = current[GamesTable.hasStarted] || change == ChangeKind.MOVE
-                    row[GamesTable.drawOfferedBy] = written.offeredBy
-                    row[GamesTable.drawOfferedVersion] = written.offeredAt
+                    row[GamesTable.hasStarted] = saved.hasStarted
+                    row[GamesTable.drawOfferedBy] = saved.draw.offeredBy
+                    row[GamesTable.drawOfferedVersion] = saved.draw.offeredAt
                     row[GamesTable.undoRequestedVersion] = undo.pendingSince
-                    row[GamesTable.drawOfferBlocked] = written.blocked
-                    row[GamesTable.playVersion] = if (requestOnly) current[GamesTable.playVersion] else nextVersion
+                    row[GamesTable.drawOfferBlocked] = saved.draw.blocked
+                    row[GamesTable.playVersion] = saved.playVersion
                 }
 
             if (updated == 0) {
                 // Another command committed between the read and the update, so this one
                 // never held the version it claimed and must not touch the history.
-                throw StaleGameVersionException(id, expectedVersion, currentVersion(id))
+                throw StaleGameVersionException(id, stored.version, currentVersion(id))
             }
 
             changeHistory(id, from = stored.game.history, to = game.history)
 
-            val seriesId = current[GamesTable.seriesId]
-
             auditEvent?.let { type ->
                 recordEvent(
                     id,
-                    seriesId,
+                    stored.seriesId,
                     actor,
                     type,
                     now,
@@ -482,7 +537,7 @@ class GameRepository(
             if (finalizing) {
                 recordEvent(
                     gameId = id,
-                    seriesId = seriesId,
+                    seriesId = stored.seriesId,
                     actor = actor,
                     type = GAME_ENDED,
                     at = now,
@@ -495,7 +550,7 @@ class GameRepository(
                 )
             }
 
-            nextVersion
+            saved
         }
 
     /** Every game of [seriesId], in the order they were played. */
@@ -605,7 +660,7 @@ class GameRepository(
         firstPly: Int,
     ) {
         if (records.isEmpty()) return
-        val now = Instant.now().atOffset(java.time.ZoneOffset.UTC)
+        val now = storedNow()
 
         MovesTable.batchInsert(records.withIndex(), shouldReturnGeneratedValues = false) { (index, record) ->
             this[MovesTable.id] = Uuid.random()
@@ -625,17 +680,21 @@ class GameRepository(
             .selectAll()
             .where { MovesTable.gameId eq gameId }
             .orderBy(MovesTable.ply to SortOrder.ASC)
-            .map { row ->
-                MoveRecord(
-                    move =
-                        Move(
-                            from = Square.parse(row[MovesTable.fromSquare]),
-                            to = Square.parse(row[MovesTable.toSquare]),
-                            promotion = row[MovesTable.promotion]?.let { PieceType.valueOf(it) },
-                        ),
-                    positionBefore = row[MovesTable.positionBefore].toGameState(),
-                )
-            }
+            .map(::toMoveRecord)
+
+    private fun toMoveRecord(row: ResultRow): MoveRecord =
+        MoveRecord(
+            move =
+                Move(
+                    from = Square.parse(row[MovesTable.fromSquare]),
+                    to = Square.parse(row[MovesTable.toSquare]),
+                    promotion = row[MovesTable.promotion]?.let { PieceType.valueOf(it) },
+                ),
+            positionBefore = row[MovesTable.positionBefore].toGameState(),
+        )
+
+    /** Now, to the microsecond PostgreSQL keeps, so a time just written equals the same time read. */
+    private fun storedNow(): OffsetDateTime = Instant.now().truncatedTo(ChronoUnit.MICROS).atOffset(ZoneOffset.UTC)
 
     /** Reads the side stored against a ply, for tests and debugging. */
     fun storedSideAt(

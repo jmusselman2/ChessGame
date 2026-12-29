@@ -4,6 +4,7 @@ package com.jmussel.chessgame.server.db
 
 import com.jmussel.chessgame.server.user.Username
 import org.jetbrains.exposed.v1.core.JoinType
+import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.SortOrder
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
@@ -89,7 +90,7 @@ class UserRepository(
                 .selectAll()
                 .where { UsersTable.usernameNormalized eq username.lowercase() }
                 .singleOrNull()
-                ?.let(::toUser)
+                ?.let(::toStoredUser)
         }
 
     /**
@@ -115,7 +116,7 @@ class UserRepository(
                     if (within == null) named else named and (UsersTable.id inList within)
                 }.orderBy(UsersTable.lastSeenAt to SortOrder.DESC_NULLS_LAST, UsersTable.createdAt to SortOrder.DESC)
                 .limit(limit)
-                .map(::toUser)
+                .map(::toStoredUser)
         }
     }
 
@@ -164,7 +165,7 @@ class UserRepository(
                 .where { UsersTable.id eq userId }
                 .forUpdate()
                 .singleOrNull()
-                ?.let(::toUser)
+                ?.let(::toStoredUser)
                 ?: return ClaimUsernameResult.NoSuchUser
 
         caller.username?.let { existing ->
@@ -180,7 +181,7 @@ class UserRepository(
                 .selectAll()
                 .where { UsersTable.usernameNormalized eq username.normalized }
                 .singleOrNull()
-                ?.let(::toUser)
+                ?.let(::toStoredUser)
 
         if (holder == null) {
             UsersTable.update({ UsersTable.id eq userId }) { row ->
@@ -256,7 +257,7 @@ class UserRepository(
             .selectAll()
             .where { UsersTable.id eq id }
             .singleOrNull()
-            ?.let(::toUser)
+            ?.let(::toStoredUser)
 
     private fun findBySubject(authSubject: String): StoredUser? =
         UserAuthSubjectsTable
@@ -264,7 +265,7 @@ class UserRepository(
             .select(UsersTable.columns)
             .where { UserAuthSubjectsTable.authSubject eq authSubject }
             .singleOrNull()
-            ?.let(::toUser)
+            ?.let(::toStoredUser)
 
     /**
      * A new nameless user with [authSubject] mapped to it, or `null` after rolling both back
@@ -294,17 +295,18 @@ class UserRepository(
 
         return StoredUser(id = id, username = null, lastSeenAt = null)
     }
-
-    private fun toUser(row: org.jetbrains.exposed.v1.core.ResultRow): StoredUser =
-        StoredUser(
-            id = row[UsersTable.id],
-            username = row[UsersTable.username],
-            lastSeenAt = row[UsersTable.lastSeenAt]?.toInstant(),
-            lastLoginAt = row[UsersTable.lastLoginAt]?.toInstant(),
-            lastActionAt = row[UsersTable.lastActionAt]?.toInstant(),
-            createdAt = row[UsersTable.createdAt].toInstant(),
-        )
 }
+
+/** One `users` row as a [StoredUser]. */
+internal fun toStoredUser(row: ResultRow): StoredUser =
+    StoredUser(
+        id = row[UsersTable.id],
+        username = row[UsersTable.username],
+        lastSeenAt = row[UsersTable.lastSeenAt]?.toInstant(),
+        lastLoginAt = row[UsersTable.lastLoginAt]?.toInstant(),
+        lastActionAt = row[UsersTable.lastActionAt]?.toInstant(),
+        createdAt = row[UsersTable.createdAt].toInstant(),
+    )
 
 /** What happened to a username claim. */
 sealed interface ClaimUsernameResult {

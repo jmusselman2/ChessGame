@@ -262,7 +262,8 @@ Local games do not wait for any of this: the startup screen offers them througho
    last saw.
 3. `GameRoutes` → `GameCommandService.makeMove`, in one transaction: load the
    game, check participant, turn and version, check `ChessRules.isLegal`, apply,
-   `GameRepository.save` with the expected version, write the audit event.
+   `GameRepository.save` the difference from the game it loaded, with the audit event. `save`
+   returns the game as stored, which is the answer: nothing is read back.
 4. Rejections are typed `CommandResult`s: `StaleVersion`, `NotYourTurn`,
    `GameOver`, `NothingToUndo` → 409; `IllegalMove`, `NoSuchClaim` → 422.
    Not a participant → 403.
@@ -465,10 +466,13 @@ commit.
 - **Realtime is in-memory in one process.** A second server instance would miss
   announcements for sockets connected to the other.
 - **Optimistic concurrency:** every accepted mutation bumps `version`, and a save
-  with a stale `expectedVersion` is refused. A new command must go through
-  `GameRepository.save` with the version, not around it, and pass its `ChangeKind`:
+  over a stale version is refused. A new command must go through
+  `GameRepository.save` with the game it read under the lock, not around it, and pass its `ChangeKind`:
   `save` with no `undo` argument clears a pending undo request, which is right for
   every command except the undo-request ones (`D091`).
+- **Every statement is a round trip to another region,** about 28 ms from the stage VM. A move makes 13
+  and a game load 5, whatever the game's length, and `DatabaseTripsTest` counts them on the wire. Don't add one
+  to those paths without a reason, and never one per move of a game (`M24.9`).
 - **Identity is claim-by-username** with no verification (`D082`). Don't build
   anything that treats a username as proof of who is asking.
 

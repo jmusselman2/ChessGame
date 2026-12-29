@@ -277,13 +277,17 @@ fun participantsOfGames(gameIds: Collection<Uuid>): Map<Uuid, List<Participant>>
         .where { GameParticipantsTable.gameId inList gameIds }
         .orderBy(GameParticipantsTable.seatIndex to SortOrder.ASC)
         .groupBy({ it[GameParticipantsTable.gameId] }) { row ->
-            participantOf(
-                kind = row[GameParticipantsTable.kind],
-                userId = row[GameParticipantsTable.userId],
-                nonUserId = row[GameParticipantsTable.nonUserParticipantId],
-            )
+            toParticipant(row)
         }
 }
+
+/** One `game_participants` row as a [Participant]. */
+internal fun toParticipant(row: ResultRow): Participant =
+    participantOf(
+        kind = row[GameParticipantsTable.kind],
+        userId = row[GameParticipantsTable.userId],
+        nonUserId = row[GameParticipantsTable.nonUserParticipantId],
+    )
 
 /** A stored seat as a [Participant]; the schema guarantees exactly the right reference is set. */
 private fun participantOf(

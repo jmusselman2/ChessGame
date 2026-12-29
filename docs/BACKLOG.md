@@ -1100,6 +1100,25 @@ most 6 for a game load. The locks and their order, the version check, the single
 access answers and the connection pool stay as they are, with no migration, API change or app change. V2 waits until the
 changes are on stage and the two-player test has been repeated there. The owner updates `main`.
 
+**Done locally, 2026-12-29:** both changes, counted on the wire against a disposable PostgreSQL 18, commits included:
+
+| Round trips, warm connection | Before | After | Target |
+|---|---|---|---|
+| Move 1, up to its commit (in all) | 19 (23) | 11 (13) | 14 |
+| Move 10 | 28 (32) | 11 (13) | 14 |
+| Move 80 | 98 (102) | 11 (13) | 14 |
+| Game load, at any length | 11 | 5 | 6 |
+
+- **History:** a move inserts one row, an undo deletes its own rows in one statement, and a redo inserts its rows in one
+  batch. Rows that stay keep their ids and times.
+- **A command** finds and locks its series in one statement, and answers with the game it wrote.
+- **A load** reads the game, its seats, the players and the series in one statement, and the moves with the version they
+  belong to in another. If the two versions differ, it reads again.
+- **Kept:** the lock order, the version check, the single transaction, and current data for every answer. The two trips
+  after a move's commit read the opponent and the series for the mover's own answer.
+- **Tests:** the new ones hold these counts, and cover simultaneous commands, loads during moves, failed saves and every
+  command's answer against a fresh load.
+
 **V0's results,** from 02:50 to 14:20 America/Chicago on 2026-12-28, with no server on the VM. Every memory reading
 is in `infra/gce/measurements/v0-idle-memory.csv`, labelled with its group.
 

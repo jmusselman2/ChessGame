@@ -8,6 +8,7 @@ import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.SortOrder
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.core.eqSubQuery
 import org.jetbrains.exposed.v1.core.inSubQuery
 import org.jetbrains.exposed.v1.core.vendors.ForUpdateOption
 import org.jetbrains.exposed.v1.jdbc.Database
@@ -258,14 +259,21 @@ class GameSeriesRepository(
                 ?.let(::toSeries)
         }
 
-    /** Whether the series with [id] is still active; `false` when it is closed or does not exist. */
-    fun isActive(id: Uuid): Boolean =
+    /**
+     * Locks the series [gameId] belongs to, as [findForUpdate] does, and says whether there is one.
+     *
+     * One statement, because every command that can end a game starts with it. A game never changes
+     * series, so finding the series and locking it cannot disagree.
+     *
+     * Must be called inside a transaction, and holds the row until it commits.
+     */
+    fun lockSeriesOf(gameId: Uuid): Boolean =
         transaction(database) {
             GameSeriesTable
-                .select(GameSeriesTable.status)
-                .where { GameSeriesTable.id eq id }
-                .singleOrNull()
-                ?.get(GameSeriesTable.status) == ACTIVE_SERIES
+                .select(GameSeriesTable.id)
+                .where { GameSeriesTable.id eqSubQuery GamesTable.select(GamesTable.seriesId).where { GamesTable.id eq gameId } }
+                .forUpdate(ForUpdateOption.PostgreSQL.ForNoKeyUpdate)
+                .singleOrNull() != null
         }
 
     /** The series with [id], active or closed, or `null`. */

@@ -394,6 +394,8 @@ history each time
 which is correct, simple, and cheap for a hundred plies of chess. It is `O(game
 length)` per action. This is a deliberate concrete choice that should be
 revisited, not inherited, for a game with many actions per turn.
+*Since changed, 2026-12-29 (`M24.9`):* `save` writes only the moves that changed, because one
+database round trip per move of the game made each action slower than the last.
 
 **Turn structure.** In chess a turn is a move: `NotYourTurn` is a hard refusal
 against a single scalar `sideToMove`, and playing a move both changes the state

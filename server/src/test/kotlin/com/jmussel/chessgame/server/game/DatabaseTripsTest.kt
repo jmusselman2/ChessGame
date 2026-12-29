@@ -29,6 +29,7 @@ import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
 import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
 
@@ -122,6 +123,70 @@ class DatabaseTripsTest {
             }
         }
 
+    /**
+     * Two to know the caller, then one transaction: lock the series, lock the game, read its seats and
+     * its moves, write the game, the move, the audit event and the player's activity, and commit.
+     */
+    @Test
+    fun aMoveMakesTheSameTripsHoweverLongTheGameIs() {
+        atATable { table ->
+            for (ply in 1..80) {
+                val trips = table.playNext()
+                if (ply in MEASURED_MOVES) {
+                    assertEquals(MOVE_TRIPS_THROUGH_COMMIT, trips.throughTheSave(), "move $ply, up to its commit: ${trips.show()}")
+                    assertEquals(MOVE_TRIPS_THROUGH_COMMIT + ANSWER_TRIPS, trips.size, "move $ply in all: ${trips.show()}")
+                }
+            }
+        }
+    }
+
+    /** Two to know the caller, then the game with everyone in it, its moves, and a commit. */
+    @Test
+    fun aLoadMakesTheSameTripsHoweverLongTheGameIs() {
+        atATable { table ->
+            table.load().let { assertEquals(LOAD_TRIPS, it.size, "before a move: ${it.show()}") }
+            for (ply in 1..80) {
+                table.playNext()
+                if (ply in MEASURED_MOVES) table.load().let { assertEquals(LOAD_TRIPS, it.size, "after move $ply: ${it.show()}") }
+            }
+        }
+    }
+
+    @Test
+    fun undoingAndRedoingMakeNoMoreTripsForTwoMovesThanForOne() {
+        atATable { table ->
+            repeat(4) { table.playNext() }
+            val undo = table.post(table.black, "undo")
+            table.version += 1
+            val redo = table.post(table.black, "redo")
+            table.version += 1
+            table.post(table.white, "undo-request")
+            table.version += 1
+            val undoOfTwo = table.post(table.black, "undo-request/accept")
+            table.version += 1
+            val redoOfTwo = table.post(table.white, "redo")
+
+            assertEquals(2, redoOfTwo.sumOf { it.count("INSERT INTO", "moves") }, "both moves are restored")
+            assertEquals(1, undoOfTwo.sumOf { it.count("DELETE FROM", "moves") }, "both moves go in one delete")
+            listOf(undo, redo, undoOfTwo, redoOfTwo).forEach { trips ->
+                assertEquals(UNDO_TRIPS_THROUGH_COMMIT, trips.throughTheSave(), trips.show())
+                assertEquals(UNDO_TRIPS_THROUGH_COMMIT + ANSWER_TRIPS, trips.size, trips.show())
+            }
+        }
+    }
+
+    /** Leave takes the two rows in this order too, so the two can never wait for each other (`D095`). */
+    @Test
+    fun aMoveLocksItsSeriesBeforeItsGame() {
+        atATable { table ->
+            val statements = table.playNext().flatMap { it.statements }
+            val series = statements.indexOfFirst { "FROM game_series" in it && it.endsWith("FOR NO KEY UPDATE") }
+            val game = statements.indexOfFirst { "FROM games" in it && it.endsWith("FOR UPDATE") }
+
+            assertTrue(series in 0 until game, statements.joinToString("\n"))
+        }
+    }
+
     /** The number of moves already played must not matter: the first, the tenth and the eightieth. */
     @Test
     fun aMoveInsertsOneRowIntoTheHistoryAndDeletesNone() {
@@ -138,6 +203,17 @@ class DatabaseTripsTest {
 
     private companion object {
         val MEASURED_MOVES = listOf(1, 10, 80)
+
+        const val MOVE_TRIPS_THROUGH_COMMIT = 11
+
+        /** An undo or a redo locks its game's row alone. */
+        const val UNDO_TRIPS_THROUGH_COMMIT = 10
+
+        /** After the commit and the announcement: who the opponent is and whether the series goes on. */
+        const val ANSWER_TRIPS = 2
+        const val LOAD_TRIPS = 5
+
+        fun List<RoundTrip>.show(): String = joinToString("") { "\n  " + it.statements.joinToString("; ") { sql -> sql.take(90) } }
 
         /** How many of these trips happen up to and including the commit that saves the game. */
         fun List<RoundTrip>.throughTheSave(): Int {

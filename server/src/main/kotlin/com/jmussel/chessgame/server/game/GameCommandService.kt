@@ -9,6 +9,7 @@ import com.jmussel.chessgame.core.chess.Side
 import com.jmussel.chessgame.server.db.ChangeKind
 import com.jmussel.chessgame.server.db.DrawRecord
 import com.jmussel.chessgame.server.db.GameRepository
+import com.jmussel.chessgame.server.db.GameSurroundings
 import com.jmussel.chessgame.server.db.StaleGameVersionException
 import com.jmussel.chessgame.server.db.StoredGame
 import com.jmussel.chessgame.server.db.UndoAnswer
@@ -27,9 +28,13 @@ import kotlin.uuid.Uuid
 
 /** What the server did with a command, and why if it did nothing. */
 sealed interface CommandResult {
-    /** The command was accepted; [game] is the canonical state it produced. */
+    /**
+     * The command was accepted; [game] is the canonical state it produced. A load also answers with
+     * this, and then has the game's [surroundings], read with it.
+     */
     data class Applied(
         val game: StoredGame,
+        val surroundings: GameSurroundings? = null,
     ) : CommandResult
 
     /** No game with that id. */
@@ -169,20 +174,21 @@ class GameCommandService(
 
                 val played = ChessRules.applyMove(stored.game, move)
 
-                try {
-                    games.save(
-                        stored = stored,
-                        game = played,
-                        auditEvent = MOVE_MADE,
-                        actor = userId,
-                        change = ChangeKind.MOVE,
-                    )
-                } catch (_: StaleGameVersionException) {
-                    // Another command won the race between the read and the write.
-                    return@transaction CommandResult.StaleVersion(reload(gameId, stored))
-                }
+                val saved =
+                    try {
+                        games.save(
+                            stored = stored,
+                            game = played,
+                            auditEvent = MOVE_MADE,
+                            actor = userId,
+                            change = ChangeKind.MOVE,
+                        )
+                    } catch (_: StaleGameVersionException) {
+                        // Another command won the race between the read and the write.
+                        return@transaction CommandResult.StaleVersion(reload(gameId, stored))
+                    }
 
-                applied(userId, gameId, stored)
+                applied(userId, saved)
             } ?: CommandResult.NotAParticipant
         }
 
@@ -212,19 +218,20 @@ class GameCommandService(
 
                 val claimed = ChessRules.claimDraw(stored.game, claim)
 
-                try {
-                    games.save(
-                        stored = stored,
-                        game = claimed,
-                        auditEvent = DRAW_CLAIMED,
-                        actor = userId,
-                        change = ChangeKind.DRAW_CLAIM,
-                    )
-                } catch (_: StaleGameVersionException) {
-                    return@transaction CommandResult.StaleVersion(reload(gameId, stored))
-                }
+                val saved =
+                    try {
+                        games.save(
+                            stored = stored,
+                            game = claimed,
+                            auditEvent = DRAW_CLAIMED,
+                            actor = userId,
+                            change = ChangeKind.DRAW_CLAIM,
+                        )
+                    } catch (_: StaleGameVersionException) {
+                        return@transaction CommandResult.StaleVersion(reload(gameId, stored))
+                    }
 
-                applied(userId, gameId, stored)
+                applied(userId, saved)
             } ?: CommandResult.NotAParticipant
         }
 
@@ -253,19 +260,20 @@ class GameCommandService(
 
                 val resigned = ChessRules.resign(stored.game, side)
 
-                try {
-                    games.save(
-                        stored = stored,
-                        game = resigned,
-                        auditEvent = PLAYER_RESIGNED,
-                        actor = userId,
-                        change = ChangeKind.RESIGNATION,
-                    )
-                } catch (_: StaleGameVersionException) {
-                    return@transaction CommandResult.StaleVersion(reload(gameId, stored))
-                }
+                val saved =
+                    try {
+                        games.save(
+                            stored = stored,
+                            game = resigned,
+                            auditEvent = PLAYER_RESIGNED,
+                            actor = userId,
+                            change = ChangeKind.RESIGNATION,
+                        )
+                    } catch (_: StaleGameVersionException) {
+                        return@transaction CommandResult.StaleVersion(reload(gameId, stored))
+                    }
 
-                applied(userId, gameId, stored)
+                applied(userId, saved)
             } ?: CommandResult.NotAParticipant
         }
 
@@ -311,21 +319,22 @@ class GameCommandService(
 
                 val undone = ChessRules.undo(stored.game, side)
 
-                try {
-                    games.save(
-                        stored = stored,
-                        game = undone,
-                        auditEvent = MOVE_UNDONE,
-                        actor = userId,
-                        change = ChangeKind.UNDO,
-                        undoneMove = stored.game.moves.last(),
-                    )
-                } catch (_: StaleGameVersionException) {
-                    return@transaction CommandResult.StaleVersion(reload(gameId, stored))
-                }
+                val saved =
+                    try {
+                        games.save(
+                            stored = stored,
+                            game = undone,
+                            auditEvent = MOVE_UNDONE,
+                            actor = userId,
+                            change = ChangeKind.UNDO,
+                            undoneMove = stored.game.moves.last(),
+                        )
+                    } catch (_: StaleGameVersionException) {
+                        return@transaction CommandResult.StaleVersion(reload(gameId, stored))
+                    }
 
                 recordAction(userId)
-                CommandResult.Applied(reload(gameId, stored))
+                CommandResult.Applied(saved)
             } ?: CommandResult.NotAParticipant
         }
 
@@ -360,22 +369,23 @@ class GameCommandService(
 
                 if (!mayRequestUndo(stored, side)) return@transaction CommandResult.CannotRequestUndo(stored)
 
-                try {
-                    games.save(
-                        stored = stored,
-                        game = stored.game,
-                        auditEvent = UNDO_REQUESTED,
-                        actor = userId,
-                        change = ChangeKind.UNDO_REQUEST,
-                        undo = UndoRecord(pendingFrom = userId, pendingSince = stored.version + 1),
-                        draw = stored.draw,
-                    )
-                } catch (_: StaleGameVersionException) {
-                    return@transaction CommandResult.StaleVersion(reload(gameId, stored))
-                }
+                val saved =
+                    try {
+                        games.save(
+                            stored = stored,
+                            game = stored.game,
+                            auditEvent = UNDO_REQUESTED,
+                            actor = userId,
+                            change = ChangeKind.UNDO_REQUEST,
+                            undo = UndoRecord(pendingFrom = userId, pendingSince = stored.version + 1),
+                            draw = stored.draw,
+                        )
+                    } catch (_: StaleGameVersionException) {
+                        return@transaction CommandResult.StaleVersion(reload(gameId, stored))
+                    }
 
                 recordAction(userId)
-                CommandResult.Applied(reload(gameId, stored))
+                CommandResult.Applied(saved)
             } ?: CommandResult.NotAParticipant
         }
 
@@ -405,22 +415,23 @@ class GameCommandService(
         answerUndo(userId, gameId, expectedVersion) { stored, _ ->
             val answer = answerOf(stored, stored.opponentOf(userId), UndoAnswerKind.DECLINED)
 
-            try {
-                games.save(
-                    stored = stored,
-                    game = stored.game,
-                    auditEvent = UNDO_DECLINED,
-                    actor = userId,
-                    change = ChangeKind.UNDO_DECLINE,
-                    undo = UndoRecord(answer = answer),
-                    draw = stored.draw,
-                )
-            } catch (_: StaleGameVersionException) {
-                return@answerUndo CommandResult.StaleVersion(reload(stored.id, stored))
-            }
+            val saved =
+                try {
+                    games.save(
+                        stored = stored,
+                        game = stored.game,
+                        auditEvent = UNDO_DECLINED,
+                        actor = userId,
+                        change = ChangeKind.UNDO_DECLINE,
+                        undo = UndoRecord(answer = answer),
+                        draw = stored.draw,
+                    )
+                } catch (_: StaleGameVersionException) {
+                    return@answerUndo CommandResult.StaleVersion(reload(stored.id, stored))
+                }
 
             recordAction(userId)
-            CommandResult.Applied(reload(stored.id, stored))
+            CommandResult.Applied(saved)
         }
 
     /**
@@ -465,22 +476,23 @@ class GameCommandService(
         require(ChessRules.canUndo(stored.game, side)) { "$side has no reply to take back" }
         val undone = ChessRules.undoLastMoves(stored.game, plies = 2)
 
-        try {
-            games.save(
-                stored = stored,
-                game = undone,
-                auditEvent = UNDO_ACCEPTED,
-                actor = userId,
-                change = ChangeKind.UNDO_ACCEPT,
-                undo = UndoRecord(answer = answer),
-                crossing = kind == UndoAnswerKind.CROSSED_REQUEST_FIRST,
-            )
-        } catch (_: StaleGameVersionException) {
-            return CommandResult.StaleVersion(reload(stored.id, stored))
-        }
+        val saved =
+            try {
+                games.save(
+                    stored = stored,
+                    game = undone,
+                    auditEvent = UNDO_ACCEPTED,
+                    actor = userId,
+                    change = ChangeKind.UNDO_ACCEPT,
+                    undo = UndoRecord(answer = answer),
+                    crossing = kind == UndoAnswerKind.CROSSED_REQUEST_FIRST,
+                )
+            } catch (_: StaleGameVersionException) {
+                return CommandResult.StaleVersion(reload(stored.id, stored))
+            }
 
         recordAction(userId)
-        return CommandResult.Applied(reload(stored.id, stored))
+        return CommandResult.Applied(saved)
     }
 
     /** Undoes [userId]'s move once the opponent's undo of the reply has crossed their request. */
@@ -497,24 +509,25 @@ class GameCommandService(
                 replyMove = requireNotNull(stored.lastChange?.undoneMove) { "A crossing undo names its move" },
             )
 
-        try {
-            games.save(
-                stored = stored,
-                // Joined to the reply the opponent undid, so the crossing leaves the same two-ply
-                // operation as an accepted request (`D092`).
-                game = ChessRules.undoLastMoveJoiningNext(stored.game),
-                auditEvent = UNDO_REQUESTED,
-                actor = userId,
-                change = ChangeKind.UNDO_REQUEST,
-                undo = UndoRecord(answer = answer),
-                crossing = true,
-            )
-        } catch (_: StaleGameVersionException) {
-            return CommandResult.StaleVersion(reload(stored.id, stored))
-        }
+        val saved =
+            try {
+                games.save(
+                    stored = stored,
+                    // Joined to the reply the opponent undid, so the crossing leaves the same two-ply
+                    // operation as an accepted request (`D092`).
+                    game = ChessRules.undoLastMoveJoiningNext(stored.game),
+                    auditEvent = UNDO_REQUESTED,
+                    actor = userId,
+                    change = ChangeKind.UNDO_REQUEST,
+                    undo = UndoRecord(answer = answer),
+                    crossing = true,
+                )
+            } catch (_: StaleGameVersionException) {
+                return CommandResult.StaleVersion(reload(stored.id, stored))
+            }
 
         recordAction(userId)
-        return CommandResult.Applied(reload(stored.id, stored))
+        return CommandResult.Applied(saved)
     }
 
     /**
@@ -604,25 +617,26 @@ class GameCommandService(
 
                 val restored = stored.game.redoPath.last()
 
-                try {
-                    games.save(
-                        stored = stored,
-                        game = ChessRules.redo(stored.game),
-                        auditEvent = MOVE_REDONE,
-                        actor = userId,
-                        change = ChangeKind.REDO,
-                        auditDetail =
-                            buildJsonObject {
-                                putJsonArray("moves") { restored.moves.forEach { add(it.toString()) } }
-                                put("plies", restored.records.size)
-                            },
-                    )
-                } catch (_: StaleGameVersionException) {
-                    return@transaction CommandResult.StaleVersion(reload(gameId, stored))
-                }
+                val saved =
+                    try {
+                        games.save(
+                            stored = stored,
+                            game = ChessRules.redo(stored.game),
+                            auditEvent = MOVE_REDONE,
+                            actor = userId,
+                            change = ChangeKind.REDO,
+                            auditDetail =
+                                buildJsonObject {
+                                    putJsonArray("moves") { restored.moves.forEach { add(it.toString()) } }
+                                    put("plies", restored.records.size)
+                                },
+                        )
+                    } catch (_: StaleGameVersionException) {
+                        return@transaction CommandResult.StaleVersion(reload(gameId, stored))
+                    }
 
                 recordAction(userId)
-                CommandResult.Applied(reload(gameId, stored))
+                CommandResult.Applied(saved)
             } ?: CommandResult.NotAParticipant
         }
 
@@ -673,19 +687,20 @@ class GameCommandService(
             sideOf(stored, userId)?.let {
                 answerDrawRefusal(stored, userId, expectedVersion)?.let { return@transaction it }
 
-                try {
-                    games.save(
-                        stored = stored,
-                        game = ChessRules.agreeDraw(stored.game),
-                        auditEvent = DRAW_ACCEPTED,
-                        actor = userId,
-                        change = ChangeKind.DRAW_ACCEPT,
-                    )
-                } catch (_: StaleGameVersionException) {
-                    return@transaction CommandResult.StaleVersion(reload(gameId, stored))
-                }
+                val saved =
+                    try {
+                        games.save(
+                            stored = stored,
+                            game = ChessRules.agreeDraw(stored.game),
+                            auditEvent = DRAW_ACCEPTED,
+                            actor = userId,
+                            change = ChangeKind.DRAW_ACCEPT,
+                        )
+                    } catch (_: StaleGameVersionException) {
+                        return@transaction CommandResult.StaleVersion(reload(gameId, stored))
+                    }
 
-                applied(userId, gameId, stored)
+                applied(userId, saved)
             } ?: CommandResult.NotAParticipant
         }
 
@@ -732,22 +747,23 @@ class GameCommandService(
         change: ChangeKind,
         draw: DrawRecord,
     ): CommandResult {
-        try {
-            games.save(
-                stored = stored,
-                game = stored.game,
-                auditEvent = auditEvent,
-                actor = userId,
-                change = change,
-                undo = stored.undo,
-                draw = draw,
-            )
-        } catch (_: StaleGameVersionException) {
-            return CommandResult.StaleVersion(reload(stored.id, stored))
-        }
+        val saved =
+            try {
+                games.save(
+                    stored = stored,
+                    game = stored.game,
+                    auditEvent = auditEvent,
+                    actor = userId,
+                    change = change,
+                    undo = stored.undo,
+                    draw = draw,
+                )
+            } catch (_: StaleGameVersionException) {
+                return CommandResult.StaleVersion(reload(stored.id, stored))
+            }
 
         recordAction(userId)
-        return CommandResult.Applied(reload(stored.id, stored))
+        return CommandResult.Applied(saved)
     }
 
     /** The canonical game as [userId] may see it, or why they may not. */
@@ -755,10 +771,13 @@ class GameCommandService(
         userId: Uuid,
         gameId: Uuid,
     ): CommandResult {
-        val stored = games.load(gameId) ?: return CommandResult.NoSuchGame
-        sideOf(stored, userId) ?: return CommandResult.NotAParticipant
-        return CommandResult.Applied(stored)
+        val found = games.loadInSurroundings(gameId) ?: return CommandResult.NoSuchGame
+        sideOf(found.game, userId) ?: return CommandResult.NotAParticipant
+        return CommandResult.Applied(found.game, found.surroundings)
     }
+
+    /** Who plays [game] and whether its series goes on, as of now. */
+    fun surroundingsOf(game: StoredGame): GameSurroundings = games.surroundingsOf(game)
 
     /**
      * The accepted command's result, once everything that follows from it has happened.
@@ -775,12 +794,9 @@ class GameCommandService(
      */
     private fun applied(
         userId: Uuid,
-        gameId: Uuid,
-        fallback: StoredGame,
+        saved: StoredGame,
     ): CommandResult {
         recordAction(userId)
-
-        val saved = reload(gameId, fallback)
 
         if (saved.isComplete) series.settleAfter(saved, actor = userId)
 

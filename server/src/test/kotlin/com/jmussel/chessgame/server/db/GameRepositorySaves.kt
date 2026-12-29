@@ -18,4 +18,4 @@ fun GameRepository.save(
     expectedVersion: Long,
     game: ChessGame,
     auditEvent: String? = null,
-): Long = save(assertNotNull(load(id)).copy(version = expectedVersion), game, auditEvent)
+): Long = save(assertNotNull(load(id)).copy(version = expectedVersion), game, auditEvent).version

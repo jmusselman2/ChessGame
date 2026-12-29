@@ -13,12 +13,11 @@ import com.jmussel.chessgame.server.api.RejectionReason
 import com.jmussel.chessgame.server.auth.AuthenticatedUser
 import com.jmussel.chessgame.server.auth.authenticatedUser
 import com.jmussel.chessgame.server.commandLogLine
+import com.jmussel.chessgame.server.db.GameSurroundings
 import com.jmussel.chessgame.server.db.StoredGame
-import com.jmussel.chessgame.server.db.UserRepository
 import com.jmussel.chessgame.server.db.userIds
 import com.jmussel.chessgame.server.realtime.RealtimeHub
 import com.jmussel.chessgame.server.realtime.RealtimeMessage
-import com.jmussel.chessgame.server.series.SeriesService
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.ApplicationCall
 import io.ktor.server.application.log
@@ -95,10 +94,8 @@ data class ClaimDrawRequest(
 fun Route.gameRoutes(
     commands: GameCommandService,
     realtime: RealtimeHub,
-    users: UserRepository,
-    series: SeriesService,
 ) {
-    val views = GameViews(users, series)
+    val views = GameViews(commands)
 
     get("/games/{gameId}") {
         val caller = call.authenticatedUser()
@@ -303,7 +300,7 @@ private suspend fun ApplicationCall.respondTo(
 
     when (result) {
         is CommandResult.Applied ->
-            respond(views.of(result.game, caller))
+            respond(views.of(result.game, caller, result.surroundings))
 
         CommandResult.NoSuchGame ->
             respondText("No such game", status = HttpStatusCode.NotFound)
@@ -512,22 +509,23 @@ private suspend fun ApplicationCall.reject(
 /**
  * The game as [caller] sees it, opponent and all, and whether its series goes on.
  *
- * The opponent and the series' status are read here rather than carried through the command
- * service: a game is answered a handful of times per move, and the alternative is threading
- * two lookups through every command path for one name and one flag.
+ * A load has read those with the game. After a command they are read here, once it is committed and
+ * announced: that costs only the player who sent it, and the alternative is threading them through
+ * every command path for one name and one flag.
  */
 private class GameViews(
-    private val users: UserRepository,
-    private val series: SeriesService,
+    private val commands: GameCommandService,
 ) {
     fun of(
         game: StoredGame,
         caller: AuthenticatedUser,
+        read: GameSurroundings? = null,
     ): GameView {
-        val opponent =
-            requireNotNull(users.find(game.opponentOf(caller.userId))) { "A game always has two players" }
+        val surroundings = read ?: commands.surroundingsOf(game)
+        val opponentId = game.opponentOf(caller.userId)
+        val opponent = requireNotNull(surroundings.players.find { it.id == opponentId }) { "A game always has two players" }
 
-        return GameView.of(game, caller.userId, opponent, seriesActive = series.isActive(game.seriesId))
+        return GameView.of(game, caller.userId, opponent, seriesActive = surroundings.seriesActive)
     }
 }
 

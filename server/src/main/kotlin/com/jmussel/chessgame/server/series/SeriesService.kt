@@ -151,9 +151,9 @@ class SeriesService(
                 }
 
                 game.hasStarted -> {
-                    resignOnLeaving(game, caller)
+                    val resigned = resignOnLeaving(game, caller)
                     recordLeft(seriesId, game.id, caller)
-                    LeaveOutcome.Left(closed, games.load(game.id), endedNow = true)
+                    LeaveOutcome.Left(closed, resigned, endedNow = true)
                 }
 
                 else -> {
@@ -179,8 +179,7 @@ class SeriesService(
      * first would let a leave and a finishing move each hold one lock and wait for the other.
      */
     fun lockGameWithSeries(gameId: Uuid): StoredGame? {
-        val seriesId = games.seriesIdOf(gameId) ?: return null
-        series.findForUpdate(seriesId)
+        if (!series.lockSeriesOf(gameId)) return null
         return games.loadForUpdate(gameId)
     }
 
@@ -188,10 +187,10 @@ class SeriesService(
     private fun resignOnLeaving(
         game: StoredGame,
         leaver: Uuid,
-    ) {
+    ): StoredGame {
         val side = if (leaver == game.whiteUserId) Side.WHITE else Side.BLACK
 
-        games.save(
+        return games.save(
             stored = game,
             game = ChessRules.resign(game.game, side),
             auditEvent = GameCommandService.PLAYER_RESIGNED,
@@ -219,9 +218,6 @@ class SeriesService(
                 },
         )
     }
-
-    /** Whether [seriesId] is still active, for showing a game's player whether more will follow. */
-    fun isActive(seriesId: Uuid): Boolean = series.isActive(seriesId)
 
     /**
      * Settles what a finished game leaves its series: the next game.
