@@ -1055,6 +1055,44 @@ memory comparison is in `v1-native-memory.txt` beside it.
 - **Put back afterwards:** `JAVA_OPTS` as it was, `jattach` purged, and the server ready 10 s after that restart and
   healthy. `bootstrap.sh` does not install `jattach`.
 
+**V3, the parts that need no upload, 2026-12-29,** from 02:33 to 02:57 America/Chicago, on `0d033f1`. All passed.
+
+| Test | Measured | Gate |
+|---|---|---|
+| `kill -9` | Serving again, database included, in 18.3 s | 30 s |
+| Restart | 8.3 s | 60 s |
+| Reboot | Ready 34 s after boot. No failed unit, and `exim4` still off | 3 min |
+| Broken release, same schema | Rolled back by itself in 191 s | 5 min |
+| Broken release, newer schema | Not rolled back. `THE SERVER IS STOPPED`, and still stopped after a reboot | As described |
+| Manual rollback below the mark | Refused, then done in 15 s with `--accept-older-schema`. The mark was set back to the database's 16 | 5 min |
+| Failover stop | No server process after a reboot and after a stage release of `69f99e5`. `chessgame-deploy` by hand was refused too. `0d033f1` was then published again and is running | No server process |
+| Caddy reload during a game | Both sockets stayed open, on the same connections. 59 moves, none lost or doubled | Socket stays open |
+
+- **Release runs:** 52485541937 published `69f99e5`, and was cancelled while it waited for the masked server. 52485901367
+  published `0d033f1` and succeeded.
+- **One false alarm:** the release timer failed once at 02:34:03, because it ran while the server was stopping for the
+  restart test. It cleared at its next run.
+- **Left:** the health-only release, which waits for the owner's upload, and the renewal rehearsal.
+
+**V5's repeats, 2026-12-29,** with the server running: no database password in the journal, `chessgame.service` at 3.7
+`OK`, and only 80 and 443 open of the same 13 ports. The stage secret may be read, production's does not exist, and both
+CAA records are unchanged.
+
+**Found, 2026-12-29: moves are slow, and get slower as a game goes on.** The Caddy test's two players, on a server
+restarted about two minutes before, missed two of V2's latency gates:
+
+| 95th percentile | Measured | Gate |
+|---|---|---|
+| Move to the opponent's update | 2.1 s (median 1.5) | 1 s |
+| Read of a game | 0.58 s (median 0.35) | 0.5 s |
+
+- **Not the VM's size:** it was idle, and answers `/health` in 3 ms.
+- **Distance:** each round trip from the VM to the stage database, in `us-east-2`, takes about 28 ms. The beta's database is
+  in the same region, and Render is in Oregon.
+- **Cause:** `GameRepository.save` deletes all of a game's rows in `moves` and inserts them again, one round trip each. The
+  database counted 1,830 inserts for 60 moves, which is 1 + 2 + ... + 60. V2's games are 84 moves long.
+- **A fix changes the server's code,** which this milestone does not cover without the owner's approval.
+
 **V0's results,** from 02:50 to 14:20 America/Chicago on 2026-12-28, with no server on the VM. Every memory reading
 is in `infra/gce/measurements/v0-idle-memory.csv`, labelled with its group.
 
