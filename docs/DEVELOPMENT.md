@@ -32,7 +32,7 @@ Verified during bootstrap:
 - ktlint Gradle plugin: 14.2.0
 - SQLDelight: 2.4.0 (plugin and runtime); Android driver 2.2.1, the last supporting
   minSdk 22 (see **The local-game database**)
-- PostgreSQL: 18.6 (Docker `postgres:18-alpine`, host port 55432 — see **Local PostgreSQL**)
+- PostgreSQL: 18.6 (Docker `postgres:18-alpine`, host port 55432, or 55433 for tests — see **Local PostgreSQL**)
 
 Use the Gradle wrapper committed to the repository.
 
@@ -94,11 +94,15 @@ module it runs:
 - Android lint,
 - the Android debug and release APKs.
 
-This is what CI runs, with `--continue` added:
+CI runs the same tasks but one, with the server tests started first and `--continue` added:
 
-    ./gradlew build --continue
+    ./gradlew :server:test build --continue -x :chess-app:lintVitalAnalyzeRelease
 
-The flag changes reporting, not the verdict. Without it Gradle stops at the
+`build` already includes `:server:test`; naming it first only changes the order. The task
+left out is an analysis whose result nothing uses (see **CI**). Locally, keep using
+`./gradlew build`.
+
+`--continue` changes reporting, not the verdict. Without it Gradle stops at the
 first failing task, so on a red commit whether `:server:test` or
 `:chess-app:testDebugUnitTest` actually executes depends on scheduling, and
 the same commit can report a different set of failures from one run to the next
@@ -479,10 +483,11 @@ Linux/macOS/CI:
 Status: VERIFIED
 
 Most server tests exercise PostgreSQL transactions and constraints. To run them
-for real locally, start the Compose database, set `TEST_DATABASE_URL`, and force
-the task:
+for real locally, start the fast test database (see **The fast test database**), set
+`TEST_DATABASE_URL`, and force the task:
 
-    $env:TEST_DATABASE_URL = "postgresql://chessgame:chessgame@localhost:55432/chessgame_test"
+    docker compose up -d --wait postgres-test
+    $env:TEST_DATABASE_URL = "postgresql://chessgame:chessgame@127.0.0.1:55433/chessgame_test"
     .\gradlew.bat :server:test --rerun-tasks
 
 Status: VERIFIED (2026-08-28; 366 tests, 0 failed, 0 skipped)
@@ -738,6 +743,7 @@ environment — and its credentials are deliberately non-secret local values.
 | User / password      | `chessgame` / `chessgame` (local throwaway values)                 |
 | Development database | `chessgame_dev`                                                    |
 | Test database        | `chessgame_test`                                                   |
+| Test template        | `chessgame_test_template` (made by the server tests)               |
 
 ### Start
 
@@ -762,7 +768,7 @@ Status: VERIFIED (2026-08-26)
 
 `down -v` removes the data volume. The next `up` re-runs
 `database/init/01-create-test-database.sql`, which recreates `chessgame_test`
-alongside `chessgame_dev`. This is how the test database is reset.
+alongside `chessgame_dev`.
 
 ### Open a psql session
 
@@ -783,6 +789,43 @@ Integration tests read them from the environment (`.env` is git-ignored); the
 committed template holds only these local throwaway values.
 
 How migrations are applied is documented in the next section.
+
+### The fast test database
+
+Status: VERIFIED (2026-12-29)
+
+`postgres-test` is a second service in `compose.yaml`, and the recommended database for
+server tests. It runs with `fsync`, `synchronous_commit` and `full_page_writes` off, so
+PostgreSQL does not wait for the disk each time a test creates or drops a database. A crash
+can lose or corrupt its data, so never keep anything worth having in it.
+
+It is in the `test` Compose profile, so a plain `docker compose up -d` leaves it alone.
+Start it by name, and wait until it is healthy:
+
+    docker compose up -d --wait postgres-test
+
+It listens on `127.0.0.1` only, on port `55433`, and has one database, `chessgame_test`:
+
+    postgresql://chessgame:chessgame@127.0.0.1:55433/chessgame_test
+
+Set `TEST_DATABASE_URL` to that. `.env.example` still names the `postgres` service's test
+database on `55432`, which also works but is slower.
+
+Stop it, keeping the data:
+
+    docker compose stop postgres-test
+
+Remove it and its data. Naming the service leaves `postgres` and its data alone; do not use
+`docker compose down -v` for this, which removes the development database too:
+
+    docker compose rm --stop --force --volumes postgres-test
+
+A second checkout can run its own at the same time. In that checkout's git-ignored `.env`,
+set a different port, and a `COMPOSE_PROJECT_NAME` of its own if it has none:
+
+    CHESSGAME_TEST_DB_PORT=55434
+
+Its `TEST_DATABASE_URL` must then use that port.
 
 Do not put real secrets in this document.
 
@@ -829,8 +872,9 @@ reports, not one a caller passes in.
 
 This matters because `D035` makes the beta share the `ChessGame Dev` Supabase
 project: without the guard, a `TEST_DATABASE_URL` pointing there would drop beta
-data that the Supabase Free plan cannot restore. `DatabaseTestSupport` calls the
-destructive path on every server test run.
+data that the Supabase Free plan cannot restore. Every server test run is destructive:
+`DatabaseTestSupport` calls `Migrations.reset` on its template database and drops the
+test database itself, checking the same guard before each drop.
 
 To destroy a non-loopback database deliberately, set the override to exactly this
 value — no other value is accepted, so nothing already exported can enable it by
@@ -846,17 +890,19 @@ on startup against whatever database it is deployed with.
 
 ### Running against the local database
 
-Start the disposable database (see **Local PostgreSQL**), then run the server
-tests with the test database configured:
+Start the fast test database (see **The fast test database**), then run the server
+tests with it configured:
+
+    docker compose up -d --wait postgres-test
 
 Windows (PowerShell):
 
-    $env:TEST_DATABASE_URL = "postgresql://chessgame:chessgame@localhost:55432/chessgame_test"
+    $env:TEST_DATABASE_URL = "postgresql://chessgame:chessgame@127.0.0.1:55433/chessgame_test"
     .\gradlew.bat :server:test --rerun-tasks
 
 Linux/macOS:
 
-    TEST_DATABASE_URL=postgresql://chessgame:chessgame@localhost:55432/chessgame_test ./gradlew :server:test --rerun-tasks
+    TEST_DATABASE_URL=postgresql://chessgame:chessgame@127.0.0.1:55433/chessgame_test ./gradlew :server:test --rerun-tasks
 
 Status: VERIFIED (2026-08-26)
 
@@ -870,9 +916,20 @@ as passing without touching a database, so `./gradlew build` works on a machine
 with no PostgreSQL. CI sets the variable against its own PostgreSQL service
 container, so they always run there.
 
-How the test database is reset: `Migrations.reset`, or
-`docker compose down -v && docker compose up -d` for a completely fresh container
-(see **Local PostgreSQL**).
+How the test database is reset: the first test in a run that needs a migrated database
+builds a template, named after the test database plus `_template`, with the real
+`Migrations.reset`. Each such test then drops the test database and creates it again as a
+copy of the template, which is much faster than migrating it. The template is rebuilt by
+every run, so it is never out of date. Tests of the migrations themselves still run them
+on an emptied test database.
+
+So the user in `TEST_DATABASE_URL` must be allowed to create and drop databases, and to
+connect to the server's `postgres` database, as the ones in `compose.yaml` and CI are.
+Two runs must not share a test database at the same time. If a run is stopped between the
+drop and the copy, the test database is missing until the next migrated test creates it.
+
+For a completely fresh test database, remove `postgres-test` with its data and start it
+again (see **The fast test database**).
 
 ## Environment Variables
 
@@ -1058,6 +1115,10 @@ Triggers:
 - pushes to `claude-autopilot`
 - pull requests targeting `main`
 
+None of these starts a run when every changed file is Markdown (`paths-ignore`, `D094`).
+GitHub judges a push by everything in it, and a pull request by its whole diff, so any
+other changed file still starts a run.
+
 Actions used (kept current to avoid GitHub runner deprecation warnings):
 
 - `actions/checkout@v7`
@@ -1069,15 +1130,28 @@ The job also starts a disposable `postgres:18-alpine` service container and sets
 run for real in CI instead of returning without exercising PostgreSQL. Its
 credentials are throwaway CI values.
 
-The workflow runs a single aggregate step:
+Before the build, a step turns off `fsync`, `synchronous_commit` and `full_page_writes`
+in that container, prints the three settings, and fails if any is still on. PostgreSQL
+then stops waiting for the disk, at the cost of losing data in a crash. That is safe only
+because CI throws the database away with the job. Locally, only the `postgres-test` service
+does the same (see **The fast test database**).
 
-    ./gradlew build --continue
+The workflow then runs a single aggregate step:
 
-`--continue` reports every failing task instead of stopping at the first. `build` covers ktlintCheck,
+    ./gradlew :server:test build --continue -x :chess-app:lintVitalAnalyzeRelease
+
+`:server:test` is part of `build`. It is named first so that this one long task starts
+early and overlaps the rest. `--continue` reports every failing task instead of stopping
+at the first. `build` covers ktlintCheck,
 `chess-core` and `chess-ai` tests, `server` tests + distribution,
 Android debug/release unit tests, Android lint, and the Android APKs. If a
 future need arises to split CI into parallel jobs, keep `./gradlew build` as the
 union of what those jobs run.
+
+`-x :chess-app:lintVitalAnalyzeRelease` skips an unused analysis. Because `build` runs the
+full `lint` in the same command, the Android plugin skips the lintVital report, which is
+the only thing that reads it. Remove the flag if `lint` ever leaves the command, and after
+every Android plugin upgrade check that `lintVitalReportRelease` is still skipped.
 
 Required policy:
 
@@ -1087,23 +1161,24 @@ Required policy:
 - After changing the workflow file or action versions, confirm the next run on
   `main` or `claude-autopilot` is green.
 
-Status: the workflow is a single `./gradlew build --continue` step plus PostgreSQL, using
-`actions/checkout@v7`, `actions/setup-java@v5`, and
-`gradle/actions/setup-gradle@v6`. It was first proved green on `claude-autopilot`
-commit `0ef3228d5e509faa2fb9be4df3efcd125d283042` — GitHub Actions run
+Status: the workflow is the single Gradle step above plus
+PostgreSQL and the step that prepares it, using `actions/checkout@v7`,
+`actions/setup-java@v5`, and `gradle/actions/setup-gradle@v6`. It was first proved green
+on `claude-autopilot` commit `0ef3228d5e509faa2fb9be4df3efcd125d283042` — GitHub Actions run
 [33022371135](https://github.com/jmusselman2/ChessGame/actions/runs/33022371135),
 job `Build and Test`, conclusion `success` (2026-08-26) — and has gated every
 task since. Do not read that run as the current state: the authoritative answer
-is the latest required run for the commit at the tip of `claude-autopilot`, which
-`gh run list` will show.
+is the run for the latest push to `claude-autopilot` that changed more than Markdown,
+which `gh run list` will show.
 
 ### Remote CI Gate (autonomous workflow)
 
 In the continuous autonomous workflow (`docs/AUTONOMOUS-DEVELOPMENT.md`), a task
 may be marked `DONE` once local `./gradlew build` passes, but the workflow may
 **not** start the next task until the pushed `claude-autopilot` commit has passed
-its required GitHub Actions run. A commit that changes Markdown files only does not
-wait for its run. Claude pushes `claude-autopilot` only; the owner brings `main` and
+its required GitHub Actions run. A push that changes Markdown files only starts no `CI`
+run, so there is nothing to wait for; an earlier code commit still needs its own green
+run. Claude pushes `claude-autopilot` only; the owner brings `main` and
 `codex-autopilot` up to date by hand (`D094`).
 
 Monitor the run with the GitHub CLI, and confirm it is the run for the commit
@@ -1116,7 +1191,7 @@ you just pushed:
 
 - Match the run's head SHA to `git rev-parse HEAD`. Do not accept the latest
   unrelated run, a run for an older commit, or an in-progress run as passing the
-  gate.
+  gate. If a Markdown-only push followed the code, match the code commit's SHA instead.
 - If `gh` is not installed, `gh auth status` fails, or the repo is not
   reachable, that is a **missing external prerequisite**: stop per the Stop
   Conditions in `docs/AUTONOMOUS-DEVELOPMENT.md`. Do not silently skip the
@@ -1183,8 +1258,8 @@ thing protecting beta data.
 Two rules follow, and `M15.5` enforces the first in code:
 
 - **Never point `TEST_DATABASE_URL` at the Supabase database.** The server tests
-  call `Migrations.reset`, which runs a Flyway `clean()` and drops everything in
-  the schema. Supabase Free has no backups or point-in-time recovery.
+  drop and re-create the database it names. Supabase Free has no backups or
+  point-in-time recovery.
 - **Keep the beta `DATABASE_URL` out of your `.env`.** It belongs only in the
   Render environment.
 

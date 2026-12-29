@@ -10,6 +10,7 @@ import com.jmussel.chessgame.server.db.DatabaseTestSupport
 import com.jmussel.chessgame.server.db.Databases
 import com.jmussel.chessgame.server.db.FriendshipRepository
 import com.jmussel.chessgame.server.db.GameRepository
+import com.jmussel.chessgame.server.db.GameSeriesRepository
 import com.jmussel.chessgame.server.db.StoredGame
 import com.jmussel.chessgame.server.db.UserRepository
 import com.jmussel.chessgame.server.series.seriesService
@@ -22,12 +23,14 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.CyclicBarrier
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.test.fail
 import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
 
@@ -214,6 +217,59 @@ class MoveVersusUndoTest {
         }
     }
 
+    /**
+     * An undo does not wait for a command that holds the series row.
+     *
+     * A move locks the series row and then the game's; an undo locks the game row alone, and its
+     * audit event then references the series. If the series lock refused that reference, the two
+     * would wait for each other, and PostgreSQL would cancel one after its deadlock timeout.
+     */
+    @Test
+    fun anUndoDoesNotWaitForATransactionHoldingTheSeriesRow() {
+        withFixture { fixture ->
+            val contest = fixture.startContestedGame()
+            val seriesId = fixture.game(contest.gameId).seriesId
+            val holdsTheSeries = CountDownLatch(1)
+            val mayCommit = CountDownLatch(1)
+            val pool = Executors.newFixedThreadPool(2)
+
+            try {
+                val holder =
+                    pool.submit(
+                        Callable {
+                            transaction(fixture.database) {
+                                assertNotNull(GameSeriesRepository(fixture.database).findForUpdate(seriesId))
+                                holdsTheSeries.countDown()
+                                mayCommit.await(TIMEOUT_SECONDS, TimeUnit.SECONDS)
+                            }
+                        },
+                    )
+                assertTrue(holdsTheSeries.await(TIMEOUT_SECONDS, TimeUnit.SECONDS), "the series row was never locked")
+
+                val undo =
+                    pool.submit(
+                        Callable { fixture.commands.undoMove(contest.white, contest.gameId, contest.version) },
+                    )
+
+                // The series row is still held here, so an answer means the undo did not wait for it.
+                val result =
+                    try {
+                        undo.get(UNDO_SECONDS, TimeUnit.SECONDS)
+                    } catch (_: TimeoutException) {
+                        fail("the undo waited for the series row")
+                    }
+                assertTrue(result is CommandResult.Applied, "the undo was refused: $result")
+
+                mayCommit.countDown()
+                assertTrue(holder.get(TIMEOUT_SECONDS, TimeUnit.SECONDS), "the series row was released early")
+            } finally {
+                mayCommit.countDown()
+                pool.shutdown()
+                pool.awaitTermination(TIMEOUT_SECONDS, TimeUnit.SECONDS)
+            }
+        }
+    }
+
     @Test
     fun exactlyOneOfMoveAndUndoHappens() {
         withFixture { fixture ->
@@ -337,5 +393,8 @@ class MoveVersusUndoTest {
         /** Enough repeats that a race that only sometimes goes wrong would show up. */
         const val ROUNDS = 15
         const val TIMEOUT_SECONDS = 10L
+
+        /** Ample for an undo that waits for nothing, and shorter than the series row is held. */
+        const val UNDO_SECONDS = 5L
     }
 }

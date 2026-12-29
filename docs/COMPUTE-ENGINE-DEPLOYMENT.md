@@ -319,7 +319,8 @@ revoke the stage one, rewrite the role, fetch credentials again. The commands (`
 
 ### 5.2 From commit to VM
 
-1. The owner updates `main` (`D094`) and CI passes.
+1. The owner updates `main` (`D094`) and CI passes. A push that changes Markdown files only has
+   no CI run, so its commit cannot be released, to stage or production.
 2. `release-gce.yml` builds `distTar` and writes a manifest with the commit, the archive's
    SHA-256 and `highestMigration`: the highest `V<n>` in `database/migrations`, compared **as
    a number**, because `V9` sorts after `V10` as text. The archive itself carries the full
@@ -344,7 +345,10 @@ How the workflow is built (`M24.5`):
 
 - **Four jobs.** `gate` decides, `build` runs the repository's build without cloud credentials, and
   `stage` or `production` publishes. An automatic run publishes only `main`'s newest commit, and
-  only to stage, so running an old CI run again cannot move stage backwards.
+  only to stage, so running an old CI run again cannot move stage backwards. If a Markdown-only
+  commit reaches `main` while a code commit's CI is still running, neither is released
+  automatically. The owner accepted that (`D094`): run the workflow by hand for the code commit
+  once its CI is green.
 - **Production is refused unless its GitHub environment has a required reviewer.** GitHub creates a
   missing environment by itself, with no protection.
 - **It calls the storage API, not `gcloud storage cp`,** which needs to list the whole bucket. A

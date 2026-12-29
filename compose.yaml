@@ -32,5 +32,27 @@ services:
       timeout: 5s
       retries: 20
 
+  # A faster database, only for tests. PostgreSQL does not wait for the disk here, so a crash
+  # can lose or corrupt everything in it. Never keep data worth having in it.
+  #
+  # The `test` profile keeps it out of a plain `docker compose up -d`. It has no container
+  # name and no named volume, so another checkout can run its own beside it: that checkout
+  # sets its own Compose project name and CHESSGAME_TEST_DB_PORT.
+  postgres-test:
+    image: postgres:18-alpine
+    profiles: ["test"]
+    command: ["postgres", "-c", "fsync=off", "-c", "synchronous_commit=off", "-c", "full_page_writes=off"]
+    environment:
+      POSTGRES_USER: chessgame
+      POSTGRES_PASSWORD: chessgame
+      POSTGRES_DB: chessgame_test
+    ports:
+      - "127.0.0.1:${CHESSGAME_TEST_DB_PORT:-55433}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U chessgame -d chessgame_test"]
+      interval: 1s
+      timeout: 5s
+      retries: 100
+
 volumes:
   postgres-data:

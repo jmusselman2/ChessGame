@@ -226,9 +226,12 @@ Endpoints: `/health`, `/me`, `/username`, `/users`, `/friends`, `/profiles/{user
   and the owner's commands), `ci/` (packaging and publishing), `may-read.sh` (which secret the VM's
   identity can read), `provision.sh` and `bootstrap.sh` (print a plan unless given `--apply`),
   `test/`.
-- CI (`.github/workflows/ci.yml`) runs `./gradlew build --continue` with a
-  PostgreSQL service on pushes to `main` and `claude-autopilot`, and on pull
-  requests to `main`. It does not run on `codex-autopilot`. `infra-check.yml` runs
+- CI (`.github/workflows/ci.yml`) runs
+  `./gradlew :server:test build --continue -x :chess-app:lintVitalAnalyzeRelease` (`build`,
+  with the server tests started first and an unused lint analysis left out) with a
+  PostgreSQL service, its disk safety turned off, on pushes to `main` and
+  `claude-autopilot`, and on pull requests to `main`. It does not run on `codex-autopilot`,
+  nor when every changed file is Markdown (`D094`). `infra-check.yml` runs
   `infra/gce/check.sh` on the same branches when `infra/`, a migration or a workflow changes.
   `release-gce.yml` publishes releases for the VM, and does nothing until the owner sets
   `GCE_RELEASES_ENABLED`.
@@ -388,7 +391,7 @@ location not found".
 
 ```bash
 ./gradlew build                     # the one full gate: ktlint, all tests, Android lint, APKs, server dist
-./gradlew build --continue          # what CI runs: report every failure, not the first
+./gradlew build --continue          # report every failure, not the first; CI's own command is in docs/DEVELOPMENT.md
 ./gradlew check                     # build without packaging
 ./gradlew ktlintCheck               # formatting; ktlintFormat fixes it (review the diff)
 ./gradlew :chess-core:test          # rules tests — start here for any rules change
@@ -397,9 +400,12 @@ location not found".
 ./gradlew :server:test              # database tests are no-ops without TEST_DATABASE_URL
 
 # server tests against a real database
-docker compose up -d                # PostgreSQL 18 on localhost:55432
-TEST_DATABASE_URL=postgresql://chessgame:chessgame@localhost:55432/chessgame_test \
+docker compose up -d --wait postgres-test   # fast, disk safety off, tests only, 127.0.0.1:55433
+TEST_DATABASE_URL=postgresql://chessgame:chessgame@127.0.0.1:55433/chessgame_test \
   ./gradlew :server:test --rerun-tasks
+docker compose rm --stop --force --volumes postgres-test   # remove it and its data, nothing else
+
+docker compose up -d                # the development database, on localhost:55432
 
 ./gradlew :server:run               # http://localhost:8080/health; needs DATABASE_URL and SUPABASE_URL for the API
 ./gradlew -PserverOnly=true :server:installDist   # what the Docker image runs; no Android SDK
@@ -434,9 +440,11 @@ commit.
 - **Do not turn undo into replay** (`D061`), nor Redo: it restores recorded states.
 - **`ChessGame` equality includes the Redo path.** An undone game is no longer equal to
   the game before the move; compare `state` and `history` when that is what you mean.
-- **Legal moves are regenerated often:** about half a dozen full generations per
-  tap, and `terminalResult` alone does two. That is harmless for people; `M21`'s
-  engine should call `ChessRules` directly and keep any speed-up inside it.
+- **`legalMoves` tries every move each time it is called.** To check one move, or whether
+  there is any, call `isLegal` or `hasNoLegalMoves`: they look at one piece, and stop at the
+  first legal move. Both must agree with the full list, which `LegalityShortcutsTest` checks,
+  so never build `legalMoves` from either. A speed-up here speeds up the server, the app and
+  the computer's search alike, and must not change an answer.
 - **Keep `chess-core` free of** Android, Ktor, serialization and database code.
   Wire mapping belongs in a server DTO, as `GameStateDocument` shows.
 
@@ -445,9 +453,11 @@ commit.
 - **Migrations run on server startup against whatever database it is given**,
   including the beta. Migrations are forward-only and must be safe on live data.
   Never edit an applied `V*` file; add the next one.
-- **`Migrations.reset` drops the schema.** It is guarded to loopback hosts
-  (`DisposableDatabase`), and every server test run calls it. Never point
-  `TEST_DATABASE_URL` at Supabase.
+- **`Migrations.reset` drops the schema, and server tests drop the whole test database.**
+  `DatabaseTestSupport` migrates a `_template` database once per test process with
+  `Migrations.reset`, then replaces the test database with a copy of it for each test. Both
+  are guarded to loopback hosts (`DisposableDatabase`). Never point `TEST_DATABASE_URL` at
+  Supabase.
 - **`/health` returns 200 even in health-only mode.** Read the body: a deploy with
   missing environment variables reports healthy while serving nothing.
 - **Realtime is in-memory in one process.** A second server instance would miss

@@ -186,11 +186,13 @@ selecting the next backlog task (`D026`, `D094`).
 ### Documentation-only commits (`D094`)
 
 A commit whose every changed path is a Markdown file (`*.md`) does not wait for
-its run. Push it and carry on. The run still happens; if it is ever red, treat
-it like any red run once it is seen.
+CI. Push it and carry on: a push that changes only Markdown starts no `CI` run.
+`infra-check.yml` still runs when Markdown under `infra/` changes; if that is ever
+red, treat it like any red run once it is seen.
 The exemption covers that commit only: an earlier commit that changed code,
 build files or the workflow still needs its own green run before the next task
-starts.
+starts, even when a documentation-only commit follows it. If the two are pushed
+together, the one run is for the last commit and covers both.
 
 ### Monitoring the run
 
@@ -206,7 +208,8 @@ starts.
   SHA to `git rev-parse HEAD`. Do not accept the latest unrelated run, a run for
   an earlier commit, or a run still in progress as satisfying the gate.
 - If the expected run has not been created yet, wait briefly and re-list before
-  concluding anything.
+  concluding anything. A push that changed only Markdown never gets a `CI` run. If one
+  follows a code commit, find the code commit's own run instead.
 
 ### When `gh` is not usable
 
