@@ -88,3 +88,9 @@ jobs:
       # the rest rather than be left until the end.
       - name: Build, test, and verify all modules
         run: ./gradlew :server:test build --continue
+
+      # Runs after a failed build too, to show how far the tests got. It fails if a module
+      # has no results at all, so that tests which never ran cannot pass unnoticed.
+      - name: Show test counts
+        if: ${{ !cancelled() }}
+        run: python3 scripts/ci/test_counts.py server chess-core chess-ai chess-app
