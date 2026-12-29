@@ -32,7 +32,7 @@ Verified during bootstrap:
 - ktlint Gradle plugin: 14.2.0
 - SQLDelight: 2.4.0 (plugin and runtime); Android driver 2.2.1, the last supporting
   minSdk 22 (see **The local-game database**)
-- PostgreSQL: 18.6 (Docker `postgres:18-alpine`, host port 55432 — see **Local PostgreSQL**)
+- PostgreSQL: 18.6 (Docker `postgres:18-alpine`, host port 55432, or 55433 for tests — see **Local PostgreSQL**)
 
 Use the Gradle wrapper committed to the repository.
 
@@ -483,10 +483,11 @@ Linux/macOS/CI:
 Status: VERIFIED
 
 Most server tests exercise PostgreSQL transactions and constraints. To run them
-for real locally, start the Compose database, set `TEST_DATABASE_URL`, and force
-the task:
+for real locally, start the fast test database (see **The fast test database**), set
+`TEST_DATABASE_URL`, and force the task:
 
-    $env:TEST_DATABASE_URL = "postgresql://chessgame:chessgame@localhost:55432/chessgame_test"
+    docker compose up -d --wait postgres-test
+    $env:TEST_DATABASE_URL = "postgresql://chessgame:chessgame@127.0.0.1:55433/chessgame_test"
     .\gradlew.bat :server:test --rerun-tasks
 
 Status: VERIFIED (2026-08-28; 366 tests, 0 failed, 0 skipped)
@@ -789,6 +790,43 @@ committed template holds only these local throwaway values.
 
 How migrations are applied is documented in the next section.
 
+### The fast test database
+
+Status: VERIFIED (2026-12-29)
+
+`postgres-test` is a second service in `compose.yaml`, and the recommended database for
+server tests. It runs with `fsync`, `synchronous_commit` and `full_page_writes` off, so
+PostgreSQL does not wait for the disk each time a test creates or drops a database. A crash
+can lose or corrupt its data, so never keep anything worth having in it.
+
+It is in the `test` Compose profile, so a plain `docker compose up -d` leaves it alone.
+Start it by name, and wait until it is healthy:
+
+    docker compose up -d --wait postgres-test
+
+It listens on `127.0.0.1` only, on port `55433`, and has one database, `chessgame_test`:
+
+    postgresql://chessgame:chessgame@127.0.0.1:55433/chessgame_test
+
+Set `TEST_DATABASE_URL` to that. `.env.example` still names the `postgres` service's test
+database on `55432`, which also works but is slower.
+
+Stop it, keeping the data:
+
+    docker compose stop postgres-test
+
+Remove it and its data. Naming the service leaves `postgres` and its data alone; do not use
+`docker compose down -v` for this, which removes the development database too:
+
+    docker compose rm --stop --force --volumes postgres-test
+
+A second checkout can run its own at the same time. In that checkout's git-ignored `.env`,
+set a different port, and a `COMPOSE_PROJECT_NAME` of its own if it has none:
+
+    CHESSGAME_TEST_DB_PORT=55434
+
+Its `TEST_DATABASE_URL` must then use that port.
+
 Do not put real secrets in this document.
 
 ## Database Migrations
@@ -852,17 +890,19 @@ on startup against whatever database it is deployed with.
 
 ### Running against the local database
 
-Start the disposable database (see **Local PostgreSQL**), then run the server
-tests with the test database configured:
+Start the fast test database (see **The fast test database**), then run the server
+tests with it configured:
+
+    docker compose up -d --wait postgres-test
 
 Windows (PowerShell):
 
-    $env:TEST_DATABASE_URL = "postgresql://chessgame:chessgame@localhost:55432/chessgame_test"
+    $env:TEST_DATABASE_URL = "postgresql://chessgame:chessgame@127.0.0.1:55433/chessgame_test"
     .\gradlew.bat :server:test --rerun-tasks
 
 Linux/macOS:
 
-    TEST_DATABASE_URL=postgresql://chessgame:chessgame@localhost:55432/chessgame_test ./gradlew :server:test --rerun-tasks
+    TEST_DATABASE_URL=postgresql://chessgame:chessgame@127.0.0.1:55433/chessgame_test ./gradlew :server:test --rerun-tasks
 
 Status: VERIFIED (2026-08-26)
 
@@ -888,8 +928,8 @@ connect to the server's `postgres` database, as the ones in `compose.yaml` and C
 Two runs must not share a test database at the same time. If a run is stopped between the
 drop and the copy, the test database is missing until the next migrated test creates it.
 
-`docker compose down -v && docker compose up -d` gives a completely fresh container (see
-**Local PostgreSQL**).
+For a completely fresh test database, remove `postgres-test` with its data and start it
+again (see **The fast test database**).
 
 ## Environment Variables
 
@@ -1089,7 +1129,8 @@ credentials are throwaway CI values.
 Before the build, a step turns off `fsync`, `synchronous_commit` and `full_page_writes`
 in that container, prints the three settings, and fails if any is still on. PostgreSQL
 then stops waiting for the disk, at the cost of losing data in a crash. That is safe only
-because CI throws the database away with the job; `compose.yaml` keeps the defaults.
+because CI throws the database away with the job. Locally, only the `postgres-test` service
+does the same (see **The fast test database**).
 
 The workflow then runs a single aggregate step:
 

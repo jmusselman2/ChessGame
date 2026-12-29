@@ -399,9 +399,12 @@ location not found".
 ./gradlew :server:test              # database tests are no-ops without TEST_DATABASE_URL
 
 # server tests against a real database
-docker compose up -d                # PostgreSQL 18 on localhost:55432
-TEST_DATABASE_URL=postgresql://chessgame:chessgame@localhost:55432/chessgame_test \
+docker compose up -d --wait postgres-test   # fast, disk safety off, tests only, 127.0.0.1:55433
+TEST_DATABASE_URL=postgresql://chessgame:chessgame@127.0.0.1:55433/chessgame_test \
   ./gradlew :server:test --rerun-tasks
+docker compose rm --stop --force --volumes postgres-test   # remove it and its data, nothing else
+
+docker compose up -d                # the development database, on localhost:55432
 
 ./gradlew :server:run               # http://localhost:8080/health; needs DATABASE_URL and SUPABASE_URL for the API
 ./gradlew -PserverOnly=true :server:installDist   # what the Docker image runs; no Android SDK
