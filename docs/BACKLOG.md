@@ -1154,12 +1154,99 @@ accounts. The work stops here for the owner. The VM's readings, every 5 seconds,
 | Pages swapped in, OOM kills, restarts | 39, 0, 0 | 13, 0, 0 | almost none, 0, 0 |
 
 - **100 players never started.** With about 50 joined, a sign-in timed out and the load tool stopped.
-- **The limit is CPU, not memory.** Google's own meter shows about 0.20 vCPU at 20 players and 0.28 at 40, against
+- **Corrected the same day** by the baseline below: the slow answers came first from the server's two request threads, not
+  from CPU. The CPU limit is real, but at 40 players it only made them worse, from 05:57.
+- **CPU also runs out, and memory does not.** Google's own meter shows about 0.20 vCPU at 20 players and 0.28 at 40, against
   0.25 allowed. After about 8 minutes at 40 players, at 05:57, it cut the VM to about 0.14 vCPU, and it stayed there to the
   end. Requests served fell from about 700 to 340 a minute, and the rest queued.
 - **Steal does not show this:** the guest saw at most 2.4%. Google's `instance/cpu/usage_time` does.
-- **Where the CPU goes:** measured locally at move 80, a game load costs about 6.3 ms of CPU before HTTP and sign-in, and 5.5 of
-  it computes the notation (SAN) of all 80 moves again. At move 4 the notation costs 0.2 ms.
+- **Where the CPU goes** (the baseline below has the VM's own figures): measured locally at move 80, a
+  game load costs about 6.3 ms of CPU before HTTP and sign-in, and 5.5 of it computes the notation (SAN) of all 80
+  moves again. At move 4 the notation costs 0.2 ms.
+
+**The baseline on `33cd63e`, 2026-12-29.** Before any fix, the owner approved three short tests, using only the stage
+database and the synthetic accounts. That approval did not cover the notation fix, a push, a deployment or a resize.
+The tests ran from 14:51 to 16:12 America/Chicago. No code and no setting of the VM, Supabase or the pool changed, and
+stage was healthy on `33cd63e` afterwards.
+
+**1. Laptop profile,** by Java Flight Recorder, with the VM's Java options and two processors, on Java 24 (the VM has 25).
+Each request's CPU, and each part's share of the samples:
+
+| | Load, move 4 | Load, 40 | Load, 78 | Move, 4 to 10 | Move, 40 to 46 | Move, 78 to 84 |
+|---|---|---|---|---|---|---|
+| CPU per request | 2.0 ms | 4.9 ms | 8.0 ms | 2.4 ms | 6.4 ms | 8.8 ms |
+| Notation (SAN) | 18% | 58% | 73% | 19% | 63% | 71% |
+| Checking the sign-in token | 62% | 25% | 15% | 54% | 19% | 12% |
+| Database code | 14% | 9% | 7% | 14% | 11% | 9% |
+| JSON | 2% | 5% | 4% | 2% | 1% | 6% |
+| Web handling | 4% | 3% | 2% | 11% | 5% | 2% |
+| Other chess rules | 1% | 1% | 1% | 0% | 1% | 0% |
+| Samples | 912 | 1,374 | 1,697 | 63 | 153 | 294 |
+
+- Garbage collection adds 1% to 7% to that CPU, and compilation at most 4%. The move columns have few samples, the first
+  above all.
+- **The top methods** are `Board.squaresOf` and the list copying under `ChessRules.legalMoves` for the notation, and
+  the P-256 arithmetic of the token's signature. `legalMoves` is about 60% of the notation's cost.
+
+**2. Cost ladder on stage,** 5 requests a second for a minute each, one type at a time, then again in reverse order.
+CPU per request, less idle, as the average of both sets, which agree within 1 ms for game loads as the VM counts them:
+
+| | Server | Caddy | Whole VM | Google's meter | p50 / p95 |
+|---|---|---|---|---|---|
+| `/health` | 1.3 ms | 1.1 ms | 3.1 ms | 8.3 ms | 28 / 34 ms |
+| `/health/database` | 2.6 ms | 1.3 ms | 5.9 ms | 13.7 ms | 153 / 165 ms |
+| `/me` | 3.9 ms | 1.3 ms | 7.7 ms | 15.1 ms | 158 / 170 ms |
+| Game at move 4 | 4.4 ms | 1.3 ms | 7.9 ms | 15.7 ms | 135 / 150 ms |
+| Game at move 40 | 9.1 ms | 1.2 ms | 13.3 ms | 20.2 ms | 143 / 155 ms |
+| Game at move 80 | 14.4 ms | 1.2 ms | 18.8 ms | 23.9 ms | 146 / 156 ms |
+
+- **A game load costs** about 15 ms by Google's meter, plus 0.11 ms for each past move. In the server alone it is 3.9 ms
+  plus 0.13 ms.
+- Google's meter reads 5 to 8 ms a request more than the VM does, whatever the request. It also puts 10% to 20% of a
+  minute's use into the next minute, so each run was counted with the minute after it.
+- No run came near 0.25 vCPU, and nothing failed or queued.
+
+**3. 20 players for 5 minutes,** from 15:50. V2's games all stood at about the same move, in a cycle of 7 minutes, so the
+CPU is compared with V2's minutes at about the same moves. V2's own recorder added a little to its figures:
+
+| | Now | V2, 20 players | Gate |
+|---|---|---|---|
+| Warm read, p50 / p95 | 190 / 456 ms | 278 / **681 ms** | 500 ms |
+| Opponent's update, p50 / p95 | 524 / 817 ms | 686 / **1,097 ms** | 1 s |
+| Reconnect and refresh, p95 | 3.7 s | 4.0 s | 10 s |
+| Wrong games, failures, missed updates, drops | 0 | 0 | 0 |
+| CPU, as the VM counts it, first five minutes of a cycle | 0.094 vCPU | 0.124 (second cycle), 0.108 (fourth) | 0.125 |
+| CPU by Google's meter, the same minutes | 0.149 vCPU | 0.189 (second cycle), 0.166 (fourth) | |
+
+- **CPU per request,** 15:51 to 15:54, at move 38 on average: 14.8 ms as the VM counts it (server 10.4, Caddy 1.2), and
+  23 ms by Google's meter, idle included. In the server: requests 9.5 ms, garbage collection 0.6, compilation 0.2.
+- **Database connections in use,** 257 readings a second apart: none in 95, one in 131, two in 31, and never more.
+- **It passed by luck of timing, so it does not replace V2.** Each pair's moves start at a random moment and keep it. In
+  V2, 5 or more requests were in progress 14% of the time in the first cycle and 12% in the fourth; now 3%. With equally many in progress, a load took about
+  as long in V2's last cycle as now.
+
+**The cause of the slow answers: two request threads.** The server waits for the database on Ktor's request threads, and
+Ktor makes as many of them as there are processors, so two on this VM. Only two requests are worked on at a time, however
+idle the CPU and the pool are.
+
+- Two threads did nearly all of the request work, and no more than two of the five connections were ever busy.
+- At 40 players, V2's loads already took 2.0 to 2.7 s (median, at the server) from 05:49, eight minutes before Google cut
+  the CPU at 05:57. Requests had levelled off at about 700 a minute, which is what two threads can carry.
+- On the laptop, with CPU to spare and 14 ms added each way to the database (an extra check, not one of the three tests):
+  with 2 threads, 20 players had a load p95 of 998 ms, and a run of 40 could not start. With 8 threads, it was 440 ms at
+  20 players and 545 ms at 40. That setting also gives Java more compiler threads, so it is strong evidence, not proof.
+- The load tool's first local run, with 100 players, could not show this: the laptop has 12 processors and its database
+  is next door.
+- **Java warming up made it worse** in V2's first 14 minutes: compilation took 0.22 vCPU in the first minute, and mostly
+  under 0.01 after a quarter of an hour. The server's load p95 was 704 ms in the first cycle and 571 in the fourth, still over.
+
+**What notation costs on the VM:** about 3.8 ms of the 14.8 ms per request in the 20-player run, so a quarter as the VM
+counts it, and about a sixth by Google's meter. It combines the VM's cost per past move with the laptop's shares. All
+the cost that grows with the moves is 5 ms, so notation cannot be more than a third.
+
+**After a notation fix,** by estimate: 21 ms per request by Google's meter if only the rival search goes, and 20 if the
+repeated legality checks go too, against a target of about 19. It would hardly change the speed: a load at move 80
+took only 11 ms longer than one at move 4.
 
 **V0's results,** from 02:50 to 14:20 America/Chicago on 2026-12-28, with no server on the VM. Every memory reading
 is in `infra/gce/measurements/v0-idle-memory.csv`, labelled with its group.
