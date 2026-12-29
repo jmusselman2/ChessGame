@@ -435,9 +435,11 @@ commit.
 - **Do not turn undo into replay** (`D061`), nor Redo: it restores recorded states.
 - **`ChessGame` equality includes the Redo path.** An undone game is no longer equal to
   the game before the move; compare `state` and `history` when that is what you mean.
-- **Legal moves are regenerated often:** about half a dozen full generations per
-  tap, and `terminalResult` alone does two. That is harmless for people; `M21`'s
-  engine should call `ChessRules` directly and keep any speed-up inside it.
+- **`legalMoves` tries every move each time it is called.** To check one move, or whether
+  there is any, call `isLegal` or `hasNoLegalMoves`: they look at one piece, and stop at the
+  first legal move. Both must agree with the full list, which `LegalityShortcutsTest` checks,
+  so never build `legalMoves` from either. A speed-up here speeds up the server, the app and
+  the computer's search alike, and must not change an answer.
 - **Keep `chess-core` free of** Android, Ktor, serialization and database code.
   Wire mapping belongs in a server DTO, as `GameStateDocument` shows.
 

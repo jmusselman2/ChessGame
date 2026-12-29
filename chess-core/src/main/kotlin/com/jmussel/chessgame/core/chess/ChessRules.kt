@@ -78,7 +78,7 @@ object ChessRules {
      * before any result exists, so it deliberately does not consult [GameState.isOver]; the
      * game-over guard belongs on the public [legalMoves] / [isLegal] entry points.
      */
-    fun hasNoLegalMoves(state: GameState): Boolean = LegalMoves.forSideToMove(state).isEmpty()
+    fun hasNoLegalMoves(state: GameState): Boolean = !LegalMoves.existsForSideToMove(state)
 
     /** Whether the side to move is checkmated: in check with no legal move. */
     fun isCheckmate(state: GameState): Boolean = isInCheck(state) && hasNoLegalMoves(state)

@@ -102,9 +102,29 @@ object LegalMoves {
         return ordinary.filterNot { leavesOwnKingInCheck(state, it) } + Castling.availableMoves(state)
     }
 
-    /** Whether [move] is legal for the side to move in [state]. */
+    /**
+     * Whether [move] is legal for the side to move in [state]: exactly when [forSideToMove]
+     * lists it, but found by generating only the moving piece's own moves.
+     */
     fun isLegal(
         state: GameState,
         move: Move,
-    ): Boolean = move in forSideToMove(state)
+    ): Boolean {
+        if (state.board.pieceAt(move.from)?.side != state.sideToMove) return false
+        if (move in PseudoLegalMoves.from(state.board, move.from) || EnPassant.isCapture(state, move)) {
+            return !leavesOwnKingInCheck(state, move)
+        }
+        return Castling.isCastlingMove(state.board, move) && move in Castling.availableMoves(state)
+    }
+
+    /**
+     * Whether the side to move in [state] has any legal move: exactly when [forSideToMove] is
+     * not empty, but stopping at the first one found.
+     */
+    internal fun existsForSideToMove(state: GameState): Boolean =
+        state.board.squaresOf(state.sideToMove).any { from ->
+            PseudoLegalMoves.from(state.board, from).any { !leavesOwnKingInCheck(state, it) }
+        } ||
+            EnPassant.availableMoves(state).any { !leavesOwnKingInCheck(state, it) } ||
+            Castling.availableMoves(state).isNotEmpty()
 }
