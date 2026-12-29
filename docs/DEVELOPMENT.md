@@ -94,13 +94,15 @@ module it runs:
 - Android lint,
 - the Android debug and release APKs.
 
-CI runs the same tasks, with the server tests started first and `--continue` added:
+CI runs the same tasks but one, with the server tests started first and `--continue` added:
 
-    ./gradlew :server:test build --continue
+    ./gradlew :server:test build --continue -x :chess-app:lintVitalAnalyzeRelease
 
-`build` already includes `:server:test`; naming it first only changes the order (see **CI**).
+`build` already includes `:server:test`; naming it first only changes the order. The task
+left out is an analysis whose result nothing uses (see **CI**). Locally, keep using
+`./gradlew build`.
 
-The flag changes reporting, not the verdict. Without it Gradle stops at the
+`--continue` changes reporting, not the verdict. Without it Gradle stops at the
 first failing task, so on a red commit whether `:server:test` or
 `:chess-app:testDebugUnitTest` actually executes depends on scheduling, and
 the same commit can report a different set of failures from one run to the next
@@ -1091,7 +1093,7 @@ because CI throws the database away with the job; `compose.yaml` keeps the defau
 
 The workflow then runs a single aggregate step:
 
-    ./gradlew :server:test build --continue
+    ./gradlew :server:test build --continue -x :chess-app:lintVitalAnalyzeRelease
 
 `:server:test` is part of `build`. It is named first so that this one long task starts
 early and overlaps the rest. `--continue` reports every failing task instead of stopping
@@ -1101,6 +1103,11 @@ Android debug/release unit tests, Android lint, and the Android APKs. If a
 future need arises to split CI into parallel jobs, keep `./gradlew build` as the
 union of what those jobs run.
 
+`-x :chess-app:lintVitalAnalyzeRelease` skips an unused analysis. Because `build` runs the
+full `lint` in the same command, the Android plugin skips the lintVital report, which is
+the only thing that reads it. Remove the flag if `lint` ever leaves the command, and after
+every Android plugin upgrade check that `lintVitalReportRelease` is still skipped.
+
 Required policy:
 
 - CI must remain green for verified work.
@@ -1109,7 +1116,7 @@ Required policy:
 - After changing the workflow file or action versions, confirm the next run on
   `main` or `claude-autopilot` is green.
 
-Status: the workflow is a single `./gradlew :server:test build --continue` step plus
+Status: the workflow is the single Gradle step above plus
 PostgreSQL and the step that prepares it, using `actions/checkout@v7`,
 `actions/setup-java@v5`, and `gradle/actions/setup-gradle@v6`. It was first proved green
 on `claude-autopilot` commit `0ef3228d5e509faa2fb9be4df3efcd125d283042` — GitHub Actions run

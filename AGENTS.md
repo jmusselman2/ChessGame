@@ -226,9 +226,10 @@ Endpoints: `/health`, `/me`, `/username`, `/users`, `/friends`, `/profiles/{user
   and the owner's commands), `ci/` (packaging and publishing), `may-read.sh` (which secret the VM's
   identity can read), `provision.sh` and `bootstrap.sh` (print a plan unless given `--apply`),
   `test/`.
-- CI (`.github/workflows/ci.yml`) runs `./gradlew :server:test build --continue` (`build`,
-  with the server tests started first) with a PostgreSQL service, its disk safety turned
-  off, on pushes to `main` and `claude-autopilot`, and on pull requests to `main`. It does
+- CI (`.github/workflows/ci.yml`) runs
+  `./gradlew :server:test build --continue -x :chess-app:lintVitalAnalyzeRelease` (`build`,
+  with the server tests started first and an unused lint analysis left out) with a
+  PostgreSQL service, its disk safety turned off, on pushes to `main` and `claude-autopilot`, and on pull requests to `main`. It does
   not run on `codex-autopilot`. `infra-check.yml` runs `infra/gce/check.sh` on the same
   branches when `infra/`, a migration or a workflow changes.
   `release-gce.yml` publishes releases for the VM, and does nothing until the owner sets
@@ -389,7 +390,7 @@ location not found".
 
 ```bash
 ./gradlew build                     # the one full gate: ktlint, all tests, Android lint, APKs, server dist
-./gradlew build --continue          # report every failure, not the first; CI also names :server:test first
+./gradlew build --continue          # report every failure, not the first; CI's own command is in docs/DEVELOPMENT.md
 ./gradlew check                     # build without packaging
 ./gradlew ktlintCheck               # formatting; ktlintFormat fixes it (review the diff)
 ./gradlew :chess-core:test          # rules tests — start here for any rules change

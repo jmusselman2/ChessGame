@@ -86,5 +86,11 @@ jobs:
       # order. Gradle starts the tasks it is given first as early as it can, and runs
       # others beside them. The server tests are one long task, so they should overlap
       # the rest rather than be left until the end.
+      #
+      # `-x :chess-app:lintVitalAnalyzeRelease` skips an analysis nobody uses. `build` runs
+      # the full `lint`, and with that in the same command the Android plugin skips the
+      # lintVital report, the only thing that reads the analysis. Remove the flag if `lint`
+      # ever leaves this command, and check it again after every Android plugin upgrade: the
+      # lintVital report must still be skipped.
       - name: Build, test, and verify all modules
-        run: ./gradlew :server:test build --continue
+        run: ./gradlew :server:test build --continue -x :chess-app:lintVitalAnalyzeRelease
