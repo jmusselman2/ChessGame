@@ -948,8 +948,8 @@ to the owner with its measurements.
 - **V3's two broken releases** are in the bucket, uploaded by the owner, and their checksums match the
   originals. No channel names them, so nothing installs them yet. The owner deletes them after `M24.9`.
 - **V3's health-only release** was in the design but not in the runbook, which now has it. Built that way and
-  run on the laptop, it answers `200` at `/health`, says `health-only`, and has no `/health/database`. It is not in
-  the bucket: the owner uploads it, as they did the other two.
+  run on the laptop, it answers `200` at `/health`, says `health-only`, and has no `/health/database`. The
+  owner uploaded it on 2026-12-29, and its size and checksums match the original.
 - **V5, the parts that need no server,** checked at 13:46 America/Chicago:
   - From outside, of 13 TCP ports tried, only 80 and 443 are open. The firewall admits SSH only from IAP.
   - The VM's identity may read the stage secret. For production the answer is `no such secret`.
@@ -1072,7 +1072,10 @@ memory comparison is in `v1-native-memory.txt` beside it.
   published `0d033f1` and succeeded.
 - **One false alarm:** the release timer failed once at 02:34:03, because it ran while the server was stopping for the
   restart test. It cleared at its next run.
-- **Left:** the health-only release, which waits for the owner's upload, and the renewal rehearsal.
+- **The health-only release,** later on 2026-12-29 at 04:26, on `33cd63e`: refused with `/health says health-only` although
+  it answers `200`, and rolled back by itself in 18 s (gate: 5 minutes). `33cd63e` is running and healthy, no unit
+  failed, and the schema mark is still 16.
+- **Left:** the renewal rehearsal.
 
 **V5's repeats, 2026-12-29,** with the server running: no database password in the journal, `chessgame.service` at 3.7
 `OK`, and only 80 and 443 open of the same 13 ports. The stage secret may be read, production's does not exist, and both
