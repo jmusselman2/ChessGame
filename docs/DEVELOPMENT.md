@@ -675,7 +675,10 @@ changes. It also runs the load tool's tests.
   `--apply`. A test compares it with `infra/gce/test/provision-plan.expected`. After an intended
   change, write that file again: `infra/gce/provision.sh > infra/gce/test/provision-plan.expected`.
 - **Real values** belong in `infra/gce/config.env`, which git ignores.
-- **`release-gce.yml`** does nothing until the owner sets a repository variable (`M24.5`).
+- **`release-gce.yml`** publishes releases for the VM (`M24.5`). Releases are on: the owner set
+  `GCE_RELEASES_ENABLED` to `true` on 2026-12-28. A push to `main` that passes CI goes to stage by
+  itself, if it is still `main`'s newest commit. Production needs a run started by hand, which the
+  owner approves (`D120`).
 - **Procedures** for the VM are in [`infra/gce/RUNBOOK.md`](../infra/gce/RUNBOOK.md).
 
 ### Load tool (`scripts/load/`)

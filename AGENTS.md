@@ -31,7 +31,7 @@ Four Gradle modules (`settings.gradle.kts`):
   `chess-app/app/src/main/java/com/jmussel/chessgame/`.
 
 Plus `database/migrations/` (Flyway `V1`–`V16`), `Dockerfile` and `render.yaml`
-(the beta deploy), `scripts/` (beta verification, art and sounds, and `scripts/load/`, simulated players for the stage VM), `infra/gce/` (the planned VM's files, `M24`), `evals/` (evaluator reports)
+(the beta deploy), `scripts/` (beta verification, art and sounds, and `scripts/load/`, simulated players for the stage VM), `infra/gce/` (the Compute Engine VM's files, `M24`), `evals/` (evaluator reports)
 and `docs/`.
 
 Pass-and-play is saved in the SQLDelight local-game store (`M21.1`, `M21.2`).
@@ -234,8 +234,9 @@ Endpoints: `/health`, `/me`, `/username`, `/users`, `/friends`, `/profiles/{user
   `claude-autopilot`, and on pull requests to `main`. It does not run on `codex-autopilot`,
   nor when every changed file is Markdown (`D094`). `infra-check.yml` runs
   `infra/gce/check.sh` on the same branches when `infra/`, a migration or a workflow changes.
-  `release-gce.yml` publishes releases for the VM, and does nothing until the owner sets
-  `GCE_RELEASES_ENABLED`.
+  `release-gce.yml` publishes releases for the VM. Releases are on (`GCE_RELEASES_ENABLED` is
+  `true`): a push to `main` that passes CI goes to stage by itself, if it is still `main`'s newest
+  commit. Production needs a run started by hand, which the owner approves (`D120`).
 
 ## Key flows
 

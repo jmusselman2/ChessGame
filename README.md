@@ -32,7 +32,7 @@ The long-term goal is not to remain a chess application. Chess is being used to 
 │   ├── README.md
 │   ├── init/
 │   └── migrations/
-├── infra/gce/              -- files for the planned Compute Engine VM (M24)
+├── infra/gce/              -- files for the Compute Engine VM (M24)
 ├── scripts/                -- beta checks; theme art and sound generators
 ├── evals/                  -- independent milestone evaluation reports
 └── docs/
@@ -110,8 +110,9 @@ the developer. The arc:
 - `M23` — themes, sound and haptics, animations, captured pieces and board
   accessibility.
 - `M24` — active: moving the beta server to one Compute Engine VM. Its files are
-  written and tested (`M24.1`–`M24.7`), and the VM is set up for testing (`M24.8`).
-  Each later task waits for the owner's approval, and Render still serves the beta.
+  written and tested (`M24.1`–`M24.7`), the VM is set up for testing (`M24.8`), and it
+  gets stage releases while it is validated (`M24.9`, in progress). Each later task waits
+  for the owner's approval, and Render still serves the beta.
 
 Implemented foundations include:
 

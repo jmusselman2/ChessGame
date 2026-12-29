@@ -1,7 +1,8 @@
 # Compute Engine Runbook
 
-**Status:** sections 1 and 2 were followed on 2026-12-28 (`M24.8`). The later ones have not been
-tried yet. Render still serves the beta. Every section
+**Status:** sections 1 and 2 were followed on 2026-12-28 (`M24.8`), and so was section 3 (`M24.9`),
+except that CI's run on `main` started the release, not a run by hand. Section 4 is in progress. The
+later ones have not been tried yet. Render still serves the beta. Every section
 needs the owner's approval first (`D117`, rule 8), except checking what is running. The design and
 its reasons are in [`docs/COMPUTE-ENGINE-DEPLOYMENT.md`](../../docs/COMPUTE-ENGINE-DEPLOYMENT.md).
 
@@ -289,14 +290,19 @@ why. If it says `THE SERVER IS STOPPED`, publish a fix. The timer never retries 
 
 Stage only: synthetic accounts, the stage database, and an APK built with
 `-PchessServerUrl=https://api-stage.<domain>`. The gates are in the design's section 9. Record every
-value in the task's note.
+value in the task's note, with the commit that `/health` names. The owner's decisions of 2026-12-28 on
+V0 and V1, and V1's pass rules, are in `M24.9`'s entry in `docs/BACKLOG.md`.
 
-- **V0, before section 3, 24 hours.** `VM`: `journalctl -u chessgame-memory.service --since -24h -o cat`,
-  and `vmstat 60 5` for CPU and steal.
-- **V1, after section 3, 24 hours.** The same, and `systemd-analyze blame | head`. For native memory,
-  add `-XX:NativeMemoryTracking=summary` to `JAVA_OPTS` in `/etc/chessgame/chessgame.env` and restart
-  the service. The JRE has no `jcmd`, so read the totals from the memory log and
-  `systemctl show chessgame.service -p MemoryCurrent,MemoryPeak`.
+- **V0, before section 3: done.** It was planned for 24 hours, and the owner ended it early, after 11 hours
+  30 minutes. `VM`: `journalctl -u chessgame-memory.service --since -12h -o cat`, and `vmstat 60 5` for CPU
+  and steal.
+- **V1, after section 3, 20 minutes.** For native memory, first add `-XX:NativeMemoryTracking=summary` to
+  `JAVA_OPTS` in `/etc/chessgame/chessgame.env` and restart the service. The 20 minutes start once the
+  server is healthy after that restart. Read the same figures as for V0, and `systemd-analyze blame | head`,
+  but memory every minute: the memory log's own timer writes only every 5. The JRE has no `jcmd`, so read
+  the totals from the memory log and `systemctl show chessgame.service -p MemoryCurrent,MemoryPeak`.
+  If only the memory trend fails, extend V1 once, to 40 minutes in total. If it still fails, or anything
+  else does, stop before V2 and give the owner the output.
 - **V2, load.** From the laptop, never the VM: `node scripts/load/load.mjs run --out <file>`
   (`docs/DEVELOPMENT.md`, *Load tool*). Its 100 synthetic accounts take about 4 hours to create, so start
   that earlier. While it runs: `vmstat 5`, and the memory log.

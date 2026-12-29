@@ -1018,6 +1018,15 @@ above and in the design's section 9. This replaces the owner's earlier decision 
   SSH session open. Available memory was 469 MiB before the restart, 453 at its lowest and 460 to 462 once level.
 - **Unchanged:** V2's gates, 300 MiB at 20 players and 200 MiB at 40.
 
+**Noted, 2026-12-29: `main` was rewritten, and stage runs a newer commit.** After the first release, `main`'s
+history was rewritten, so `60592bd` is no longer on `main`. Stage has had newer releases since. The last
+successful one is `0d033f1`, then `main`'s newest commit. Its run started at 01:46 America/Chicago on 2026-12-29.
+
+- **The server's code differs between the two:** `0d033f1` locks the series row with `FOR NO KEY UPDATE`, so a move
+  and an undo no longer deadlock, and it checks a move's legality faster.
+- **Earlier readings:** the memory readings above that were taken with the server running are of `60592bd`.
+- **Later measurements must name the commit they ran on,** as `/health` gives it.
+
 **V0's results,** from 02:50 to 14:20 America/Chicago on 2026-12-28, with no server on the VM. Every memory reading
 is in `infra/gce/measurements/v0-idle-memory.csv`, labelled with its group.
 

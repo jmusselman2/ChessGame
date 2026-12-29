@@ -339,8 +339,9 @@ revoke the stage one, rewrite the role, fetch credentials again. The commands (`
 
 The workflow must act only on a push to `main` in this repository. `workflow_run` also fires
 for a pull request whose source branch is named `main`, forks included, so the job checks the
-event, the repository and that the commit is on `main`. It does nothing until a repository
-variable enables it, so it can reach `main` before anything is provisioned.
+event, the repository and that the commit is on `main`. It does nothing unless the repository
+variable `GCE_RELEASES_ENABLED` is `true`. The owner set it on 2026-12-28 (`M24.9`), so releases
+are on.
 
 How the workflow is built (`M24.5`):
 
@@ -678,8 +679,8 @@ VM.
 
 | Step | What runs | What is recorded |
 |---|---|---|
-| V0 Baseline, 24 h | The bare hardened VM | Memory, CPU and steal, disk |
-| V1 Idle, 24 h | The server with native memory tracking | JVM and Caddy memory, cold start |
+| V0 Baseline, planned for 24 h, ended early by the owner after 11 h 30 min | The bare hardened VM | Memory, CPU and steal, disk |
+| V1 Idle, 20 min, extended once to 40 if only the memory trend fails | The server with native memory tracking | JVM and Caddy memory, cold start |
 | V2 Load | 20 sockets and 10 games at a move every 5 s for 30 minutes, then twice that for 15, then five times for 2 | Latency per route, move-to-opponent time, GC, swap, steal |
 | V3 Recovery | `kill -9`; restart; reboot; a health-only release; a failing release with a newer migration; a manual rollback below the mark; a renewal against the GTS staging directory; a Caddy reload during a game; a real unattended upgrade; the failover stop, then a reboot and a channel change | Time to serve, sockets dropped, no duplicate or lost move |
 | V4 Android | API 22 and the Pixel 7 on the **production** GTS certificate: sign-in, a full game, a 4-hour socket, a network change | Served chain, reconnect time |

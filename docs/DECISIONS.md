@@ -6961,8 +6961,8 @@ The project owner decided this, for `claude-autopilot` and `main` alike.
 **Why:** the build reads no Markdown, so such a run only repeats the previous commit's result.
 `D079` had considered `paths-ignore` and not chosen it; the owner has now chosen it.
 
-**Accepted trade-off,** once releases to the VM are enabled (`D117`, `D120`): a release needs a
-passed `CI` run for that exact commit on `main`.
+**Accepted trade-off,** which applies now, because releases to the VM have been on since 2026-12-28
+(`D117`, `D120`): a release needs a passed `CI` run for that exact commit on `main`.
 
 - A Markdown-only commit pushed to `main` by itself has no run, so it cannot be released to stage.
 - If one lands while a code commit's run is still going, that code is not released
