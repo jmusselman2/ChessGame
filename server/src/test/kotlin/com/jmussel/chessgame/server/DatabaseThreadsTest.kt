@@ -94,7 +94,8 @@ class DatabaseThreadsTest {
 
     /**
      * The opponent hears of a move as soon as it is saved, however long the mover's own answer then
-     * waits for a database thread.
+     * waits for a database thread. It needs one when the server has not seen the players' names since it
+     * started, so nothing may load the game first.
      */
     @Test
     fun aMoveIsAnnouncedBeforeItsAnswerIsRead() =
@@ -105,8 +106,8 @@ class DatabaseThreadsTest {
                     application { testModule(tokens.verifier(), Databases.connect(dataSource), onDatabaseThread = DatabaseThreads(held)) }
                     val series = startSeries()
                     val gameId = assertNotNull(series.currentGameId)
-                    val (white, black) = sides(gameId)
-                    val socket = connect(black)
+                    val white = subjectOfWhite(dataSource, gameId)
+                    val socket = connect(if (white == JORDAN) ALEX else JORDAN)
 
                     coroutineScope {
                         // The sign-in and the move run; the read of the opponent and the series is held.
@@ -204,6 +205,24 @@ class DatabaseThreadsTest {
     /** White, then Black. Colours are random (`D014`). */
     private suspend fun ApplicationTestBuilder.sides(gameId: String): Pair<String, String> =
         if (view(gameId).yourSide == "WHITE") JORDAN to ALEX else ALEX to JORDAN
+
+    /** Who plays White, read past the server, which so learns no names from it. */
+    private fun subjectOfWhite(
+        dataSource: DataSource,
+        gameId: String,
+    ): String =
+        dataSource.connection.use { connection ->
+            connection.createStatement().use { statement ->
+                statement
+                    .executeQuery(
+                        "select auth_subject from user_auth_subjects join game_participants using (user_id) " +
+                            "where game_id = '$gameId' and seat_index = 0",
+                    ).use { rows ->
+                        check(rows.next())
+                        rows.getString(1)
+                    }
+            }
+        }
 
     private suspend fun ApplicationTestBuilder.play(
         gameId: String,

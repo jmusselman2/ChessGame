@@ -68,6 +68,7 @@ class DatabaseTripsTest {
             token: String,
             command: String,
             body: String = """{"expectedVersion":$version}""",
+            status: HttpStatusCode = HttpStatusCode.OK,
         ): List<RoundTrip> =
             wire.roundTripsOf {
                 runBlocking {
@@ -77,7 +78,7 @@ class DatabaseTripsTest {
                             contentType(ContentType.Application.Json)
                             setBody(body)
                         }
-                    assertEquals(HttpStatusCode.OK, response.status, response.bodyAsText())
+                    assertEquals(status, response.status, response.bodyAsText())
                 }
             }
 
@@ -90,42 +91,46 @@ class DatabaseTripsTest {
             }
     }
 
-    private fun atATable(block: suspend (Table) -> Unit) =
-        DatabaseTestSupport.withMigratedDatabase {
-            DatabaseWire(assertNotNull(DatabaseTestSupport.config)).use { wire ->
-                val dataSource = wire.config.dataSource()
-                try {
-                    val database = Databases.connect(dataSource)
-                    val users = UserRepository(database)
-                    val (first, second) =
-                        listOf("One", "Two").map { name ->
-                            val id = users.resolveBySubject("auth-$name").id
-                            users.claimUsername(id, Username.of("Player$name"))
-                            id
-                        }
-                    FriendshipRepository(database).add(first, second)
-                    val gameId = assertNotNull(seriesService(database).startSeries(first, second).currentGameId)
-                    val firstIsWhite = assertNotNull(GameRepository(database).load(gameId)).whiteUserId == first
-                    val (white, black) = if (firstIsWhite) "One" to "Two" else "Two" to "One"
-
-                    testApplication {
-                        application { testModule(tokens.verifier(), database) }
-                        val table = Table(this, wire, gameId, tokens.tokenFor("auth-$white"), tokens.tokenFor("auth-$black"))
-                        // Each player's first request also records that they were seen (`D010`).
-                        listOf(table.white, table.black).forEach { token ->
-                            client.get("/games/$gameId") { header("Authorization", "Bearer $token") }
-                        }
-                        block(table)
+    /** Unless [opened], nobody has loaded the game yet, so the server has not seen the players' names. */
+    private fun atATable(
+        opened: Boolean = true,
+        block: suspend (Table) -> Unit,
+    ) = DatabaseTestSupport.withMigratedDatabase {
+        DatabaseWire(assertNotNull(DatabaseTestSupport.config)).use { wire ->
+            val dataSource = wire.config.dataSource()
+            try {
+                val database = Databases.connect(dataSource)
+                val users = UserRepository(database)
+                val (first, second) =
+                    listOf("One", "Two").map { name ->
+                        val id = users.resolveBySubject("auth-$name").id
+                        users.claimUsername(id, Username.of("Player$name"))
+                        id
                     }
-                } finally {
-                    (dataSource as AutoCloseable).close()
+                FriendshipRepository(database).add(first, second)
+                val gameId = assertNotNull(seriesService(database).startSeries(first, second).currentGameId)
+                val firstIsWhite = assertNotNull(GameRepository(database).load(gameId)).whiteUserId == first
+                val (white, black) = if (firstIsWhite) "One" to "Two" else "Two" to "One"
+
+                testApplication {
+                    application { testModule(tokens.verifier(), database) }
+                    val table = Table(this, wire, gameId, tokens.tokenFor("auth-$white"), tokens.tokenFor("auth-$black"))
+                    // Each player's first request also records that they were seen (`D010`).
+                    listOf(table.white, table.black).forEach { token ->
+                        client.get(if (opened) "/games/$gameId" else "/me") { header("Authorization", "Bearer $token") }
+                    }
+                    block(table)
                 }
+            } finally {
+                (dataSource as AutoCloseable).close()
             }
         }
+    }
 
     /**
      * Two to know the caller, then one transaction: lock the series, lock the game, read its seats and
-     * its moves, write the game, the move, the audit event and the player's activity, and commit.
+     * its moves, write the game, the move, the audit event and the player's activity, and commit. The
+     * answer reads nothing more.
      */
     @Test
     fun aMoveMakesTheSameTripsHoweverLongTheGameIs() {
@@ -134,7 +139,7 @@ class DatabaseTripsTest {
                 val trips = table.playNext()
                 if (ply in MEASURED_MOVES) {
                     assertEquals(MOVE_TRIPS_THROUGH_COMMIT, trips.throughTheSave(), "move $ply, up to its commit: ${trips.show()}")
-                    assertEquals(MOVE_TRIPS_THROUGH_COMMIT + ANSWER_TRIPS, trips.size, "move $ply in all: ${trips.show()}")
+                    assertEquals(MOVE_TRIPS_THROUGH_COMMIT, trips.size, "move $ply in all: ${trips.show()}")
                 }
             }
         }
@@ -170,7 +175,21 @@ class DatabaseTripsTest {
             assertEquals(1, undoOfTwo.sumOf { it.count("DELETE FROM", "moves") }, "both moves go in one delete")
             listOf(undo, redo, undoOfTwo, redoOfTwo).forEach { trips ->
                 assertEquals(UNDO_TRIPS_THROUGH_COMMIT, trips.throughTheSave(), trips.show())
-                assertEquals(UNDO_TRIPS_THROUGH_COMMIT + ANSWER_TRIPS, trips.size, trips.show())
+                assertEquals(UNDO_TRIPS_THROUGH_COMMIT, trips.size, trips.show())
+            }
+        }
+    }
+
+    /** What nobody can know without reading: a name not seen since the server started, and a refusal's series. */
+    @Test
+    fun anAnswerReadsTheNamesOnceAndARefusalReadsTheSeriesEveryTime() {
+        atATable(opened = false) { table ->
+            assertEquals(MOVE_TRIPS_THROUGH_COMMIT + SURROUNDINGS_TRIPS, table.playNext().size, "names not known yet")
+            assertEquals(MOVE_TRIPS_THROUGH_COMMIT, table.playNext().size, "names known")
+
+            repeat(2) {
+                val refused = table.post(table.white, "moves", """{"expectedVersion":0,"from":"e2","to":"e4"}""", HttpStatusCode.Conflict)
+                assertEquals(REFUSED_MOVE_TRIPS + SURROUNDINGS_TRIPS, refused.size, refused.show())
             }
         }
     }
@@ -209,8 +228,11 @@ class DatabaseTripsTest {
         /** An undo or a redo locks its game's row alone. */
         const val UNDO_TRIPS_THROUGH_COMMIT = 10
 
-        /** After the commit and the announcement: who the opponent is and whether the series goes on. */
-        const val ANSWER_TRIPS = 2
+        /** Two to know the caller, both locks, the seats and the moves, and a commit with nothing written. */
+        const val REFUSED_MOVE_TRIPS = 7
+
+        /** After the commit and the announcement: who the players are and whether the series goes on. */
+        const val SURROUNDINGS_TRIPS = 2
         const val LOAD_TRIPS = 5
 
         fun List<RoundTrip>.show(): String = joinToString("") { "\n  " + it.statements.joinToString("; ") { sql -> sql.take(90) } }

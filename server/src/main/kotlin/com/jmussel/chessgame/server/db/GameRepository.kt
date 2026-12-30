@@ -79,12 +79,9 @@ data class StoredGame(
     fun opponentOf(userId: Uuid): Uuid = if (userId == whiteUserId) blackUserId else whiteUserId
 }
 
-/**
- * What a player is shown beside a game: who plays it, and whether its series goes on. Read afresh for
- * every answer, never kept.
- */
+/** What a player is shown beside a game: who plays it, and whether its series goes on. */
 data class GameSurroundings(
-    /** The people in the game. */
+    /** The people in the game. Only who they are and what they are called is always filled in. */
     val players: List<StoredUser>,
     val seriesActive: Boolean,
 )
@@ -93,6 +90,12 @@ data class GameSurroundings(
 data class GameInSurroundings(
     val game: StoredGame,
     val surroundings: GameSurroundings,
+)
+
+/** A game locked for a command, and whether its series goes on. */
+data class LockedGame(
+    val game: StoredGame,
+    val seriesActive: Boolean,
 )
 
 /** One recorded audit event (`ARCHITECTURE.md` §9). */
@@ -233,10 +236,7 @@ class GameRepository(
         }
     }
 
-    /**
-     * Who plays [game] and whether its series goes on, now. For an answer to a command, which has the
-     * game already: the opponent and the series are still read when the answer is made.
-     */
+    /** Who plays [game] and whether its series goes on, now, for an answer that has the game already. */
     fun surroundingsOf(game: StoredGame): GameSurroundings =
         transaction(database) {
             val rows =
@@ -276,6 +276,32 @@ class GameRepository(
                 .forUpdate(ForUpdateOption.ForUpdate)
                 .singleOrNull()
                 ?.let { row -> storedGameOf(row, participantsOfGames(listOf(id))[id].orEmpty(), readHistory(id)) }
+        }
+
+    /**
+     * [loadForUpdate], and whether the game's series goes on, in the same statement. It locks the
+     * game's row and not the series', for a command that cannot end the game.
+     *
+     * The status can be trusted **for a game that is still running, and only then**. While this
+     * waits for the row, a Leave may commit, and PostgreSQL then reads the row again but not the
+     * series, whose old status would still say active. That Leave also finished or deleted the game
+     * (`D095`), so the command is refused, and a refusal reads the series again ([surroundingsOf]).
+     * Once this holds the row, no Leave can finish until the command has.
+     */
+    fun loadForUpdateInSeries(id: Uuid): LockedGame? =
+        transaction(database) {
+            GamesTable
+                .join(GameSeriesTable, JoinType.INNER, onColumn = GamesTable.seriesId, otherColumn = GameSeriesTable.id)
+                .select(GamesTable.columns + GameSeriesTable.status)
+                .where { GamesTable.id eq id }
+                .forUpdate(ForUpdateOption.PostgreSQL.ForUpdate(null, GamesTable))
+                .singleOrNull()
+                ?.let { row ->
+                    LockedGame(
+                        game = storedGameOf(row, participantsOfGames(listOf(id))[id].orEmpty(), readHistory(id)),
+                        seriesActive = row[GameSeriesTable.status] == ACTIVE_SERIES,
+                    )
+                }
         }
 
     /**

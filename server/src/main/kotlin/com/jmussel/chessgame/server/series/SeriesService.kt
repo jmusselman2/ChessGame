@@ -5,11 +5,13 @@ package com.jmussel.chessgame.server.series
 import com.jmussel.chessgame.core.chess.ChessGame
 import com.jmussel.chessgame.core.chess.ChessRules
 import com.jmussel.chessgame.core.chess.Side
+import com.jmussel.chessgame.server.db.ACTIVE_SERIES
 import com.jmussel.chessgame.server.db.CLOSED_SERIES
 import com.jmussel.chessgame.server.db.ChangeKind
 import com.jmussel.chessgame.server.db.GameRepository
 import com.jmussel.chessgame.server.db.GameSeriesRepository
 import com.jmussel.chessgame.server.db.GameTypes
+import com.jmussel.chessgame.server.db.LockedGame
 import com.jmussel.chessgame.server.db.Participant
 import com.jmussel.chessgame.server.db.StoredGame
 import com.jmussel.chessgame.server.db.StoredSeries
@@ -178,9 +180,9 @@ class SeriesService(
      * [settleAfter], which a finishing command calls, needs the series row too. Taking the game
      * first would let a leave and a finishing move each hold one lock and wait for the other.
      */
-    fun lockGameWithSeries(gameId: Uuid): StoredGame? {
-        if (!series.lockSeriesOf(gameId)) return null
-        return games.loadForUpdate(gameId)
+    fun lockGameWithSeries(gameId: Uuid): LockedGame? {
+        val status = series.lockSeriesOf(gameId) ?: return null
+        return games.loadForUpdate(gameId)?.let { LockedGame(it, seriesActive = status == ACTIVE_SERIES) }
     }
 
     /** Ends [game] as [leaver]'s resignation, recorded as a resignation is (`D018`, `D095`). */

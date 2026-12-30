@@ -1552,6 +1552,12 @@ only). It covers no migration, new dependency or cost, larger VM, JVM setting, h
 2. **A pool of 6 connections, not 5.** The database threads follow it. This replaces the rule above that the pool stays at 5.
    Supabase's session pooler allows 15 connections on this plan, and two servers that overlap while Render replaces one
    need 12 at most.
+3. **An accepted command's answer reads nothing after its commit.** The statement that locks the series returns its status
+   too, a command that locks only the game reads the status with that lock, and usernames are remembered in memory, 5,000 at
+   most. A move makes 11 trips to the database instead of 13, and an undo or a redo 10 instead of 12. The first answer about
+   a player whose name the server has not seen since it started still makes 2 more. A refused command reads the series again,
+   as before. The locks and their order are the same. `LeaveRacesCommandsTest` runs a Leave against a move, an undo and an
+   undo request in both orders.
 
 **Left in `M24.9`:** V3's renewal rehearsal, V4 on the two devices, V6's cost after 3 to 7 days, V7's rebuild, V8, and then the
 design's estimates and its section 7. Each needs the owner, a device or time.

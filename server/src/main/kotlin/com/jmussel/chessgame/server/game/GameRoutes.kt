@@ -511,9 +511,9 @@ private suspend fun ApplicationCall.reject(
 /**
  * The game as [caller] sees it, opponent and all, and whether its series goes on.
  *
- * A load has read those with the game. After a command they are read here, once it is committed and
- * announced: that costs only the player who sent it, and the alternative is threading them through
- * every command path for one name and one flag.
+ * A load has read those with the game, and an accepted command knows them from its locks and the
+ * remembered usernames. They are read here for a refusal, whose answer has to be current, and when a
+ * name is not known yet: once the command is committed and announced, so only its sender waits.
  */
 private class GameViews(
     private val commands: GameCommandService,

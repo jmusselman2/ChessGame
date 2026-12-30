@@ -260,20 +260,22 @@ class GameSeriesRepository(
         }
 
     /**
-     * Locks the series [gameId] belongs to, as [findForUpdate] does, and says whether there is one.
+     * Locks the series [gameId] belongs to, as [findForUpdate] does, and returns its status, or
+     * `null` when there is no such game. Nobody can change the status until the lock is released.
      *
      * One statement, because every command that can end a game starts with it. A game never changes
      * series, so finding the series and locking it cannot disagree.
      *
      * Must be called inside a transaction, and holds the row until it commits.
      */
-    fun lockSeriesOf(gameId: Uuid): Boolean =
+    fun lockSeriesOf(gameId: Uuid): String? =
         transaction(database) {
             GameSeriesTable
-                .select(GameSeriesTable.id)
+                .select(GameSeriesTable.status)
                 .where { GameSeriesTable.id eqSubQuery GamesTable.select(GamesTable.seriesId).where { GamesTable.id eq gameId } }
                 .forUpdate(ForUpdateOption.PostgreSQL.ForNoKeyUpdate)
-                .singleOrNull() != null
+                .singleOrNull()
+                ?.get(GameSeriesTable.status)
         }
 
     /** The series with [id], active or closed, or `null`. */

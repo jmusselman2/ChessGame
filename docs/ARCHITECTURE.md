@@ -1677,6 +1677,11 @@ goes through `DatabaseThreads`, which has as many threads as the pool has connec
   answer stay outside, and an accepted command is announced before anything more is read for its answer.
 - `/health` uses no database thread, so it answers while every connection is busy.
 
+An accepted command's answer needs no read after its commit (`M24.9`). The command knows from its own locks whether
+the series goes on, and the server remembers usernames in memory, up to a limit. That is safe because a username
+never changes once taken; if that ever changes (`F13`, `D098`), the change has to clear the remembered name. A refused
+command changed nothing and may have waited for one that did, so its answer reads the series again.
+
 ### Logging failures
 
 A failure the server recovers from still leaves a trace (`M19.12`). The level is

@@ -263,7 +263,8 @@ Local games do not wait for any of this: the startup screen offers them througho
 3. `GameRoutes` → `GameCommandService.makeMove`, in one transaction: load the
    game, check participant, turn and version, check `ChessRules.isLegal`, apply,
    `GameRepository.save` the difference from the game it loaded, with the audit event. `save`
-   returns the game as stored, which is the answer: nothing is read back.
+   returns the game as stored, which is the answer: nothing is read back. Whether the series goes on comes from
+   the locks the command held, and the players' names from memory (`GameCommandService.known`); a refusal reads both.
 4. Rejections are typed `CommandResult`s: `StaleVersion`, `NotYourTurn`,
    `GameOver`, `NothingToUndo` → 409; `IllegalMove`, `NoSuchClaim` → 422.
    Not a participant → 403.
@@ -476,7 +477,7 @@ commit.
   `GameRepository.save` with the game it read under the lock, not around it, and pass its `ChangeKind`:
   `save` with no `undo` argument clears a pending undo request, which is right for
   every command except the undo-request ones (`D091`).
-- **Every statement is a round trip to another region,** about 28 ms from the stage VM. A move makes 13
+- **Every statement is a round trip to another region,** about 28 ms from the stage VM. A move makes 11
   and a game load 5, whatever the game's length, and `DatabaseTripsTest` counts them on the wire. Don't add one
   to those paths without a reason, and never one per move of a game (`M24.9`), nor one per person in a list
   (`PeopleListTripsTest`).
