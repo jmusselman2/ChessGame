@@ -1404,9 +1404,93 @@ before and after the change, each against its own local server and disposable da
 
   Doubling also doubles the idle part, so the figures for 40 are high if anything. Older APKs keep loading twice.
 
-**Next, each step on stage with the owner's approval:** get the server fixes onto stage; repeat the 20-player run with the
-load tool as it was before this change (`scripts/load/` at `fede782`), to measure the server fixes on their own; then V2 in
-full with the updated tool.
+**Approved by the owner, 2026-12-29: measuring the server fixes on stage,** after the owner put `28c9611` on `main`: watching
+CI and the release, then the cost ladder and one 20-player run, with only the stage database and the synthetic accounts. It
+covers the read-only recorder on the VM and its SSH session. It covers no push, code change, manual release, V2, larger VM or
+change of a setting.
+
+**The server fixes on stage, 2026-12-29 and 30.** Both work, and 20 players pass every gate but CPU: 0.145 vCPU by Google's
+meter over the worst 10 minutes, against 0.125.
+
+- **The release:** `main`'s CI passed on `28c9611`, and its release reached stage by itself at 23:22 America/Chicago, with no
+  rollback. `9d88c1f` (threads) and `def5c8c` (notation) are the only server changes since `33cd63e`. `fede782` and `28c9611`
+  change the app, the load tool and documents.
+- **The method** is the baseline's, with the load tool as it was at `fede782`. The release had restarted the server, so it was
+  first warmed up for 12 minutes with 8,251 loads and 740 moves. Every reading is in `infra/gce/measurements/cost-ladder.csv` and
+  `players-20.csv`, with the baseline's beside it.
+
+**Cost ladder, before and after.** CPU per request, less idle, as the average of both sets:
+
+| | Google's meter | Whole VM | Server | p50 | p95 |
+|---|---|---|---|---|---|
+| `/health` | 8.3 to 8.1 ms (-2%) | 3.1 to 2.6 | 1.3 to 1.0 | 28 to 28 ms | 34 to 38 ms |
+| `/health/database` | 13.7 to 14.1 ms (+3%) | 5.9 to 6.2 | 2.6 to 3.4 | 153 to 153 ms | 165 to 163 ms |
+| `/me` | 15.1 to 16.5 ms (+9%) | 7.7 to 9.5 | 3.9 to 5.6 | 158 to 160 ms | 170 to 172 ms |
+| Game at move 4 | 15.7 to 15.2 ms (-3%) | 7.8 to 8.7 | 4.4 to 4.4 | 135 to 142 ms | 150 to 158 ms |
+| Game at move 40 | 20.2 to 17.2 ms (-15%) | 13.2 to 9.9 | 9.1 to 5.7 | 143 to 144 ms | 155 to 166 ms |
+| Game at move 80 | 23.9 to 18.6 ms (-22%) | 18.7 to 10.3 | 14.4 to 6.2 | 146 to 141 ms | 156 to 160 ms |
+
+- **Each past move** now costs the server 0.02 ms, down from 0.13, and 0.045 ms by Google's meter, down from 0.11.
+- **Internet scanners** sent 277 requests at 23:57 and 23:58, 143 of them in the minute counted with the first set's move 80.
+  Without them, by estimate, move 80 is about 17.4 ms by Google's meter, and a past move about 0.03.
+- **Too small to tell from noise:** Google's changes for `/health`, `/health/database`, `/me` and move 4, whose two sets differ by
+  up to 4 ms, and p95 changes of 11 ms or less.
+- **Java was still compiling,** which the baseline's server, up for ten hours and through V2, hardly was. It explains 1.3 of
+  `/me`'s extra 1.7 ms in the server, and 0.6 of the extra 0.9 of `/health/database`.
+
+**20 players for 15 minutes,** from 00:32, with 1,777 moves. The matched minutes are the ten (00:34 to 00:38 and 00:41 to
+00:45) whose games stood at move 39 on average, against 34 in the baseline's five minutes and 38 in the four its CPU per request
+was counted over:
+
+| | V2, 30 min | Baseline, 5 min | Now, 15 min | Change from the baseline | Gate |
+|---|---|---|---|---|---|
+| Load, p50 / p95 | 278 / 681 ms | 190 / 456 ms | 163 / 207 ms | -14% / -55% | p95 500 ms |
+| Move to opponent, p50 / p95 | 686 / 1,097 ms | 524 / 817 ms | 452 / 527 ms | -14% / -35% | p95 1 s |
+| The move's own answer, p50 / p95 | | 328 / 587 ms | 334 / 379 ms | +2% / -35% | |
+| Reconnect and refresh, p95 | 4.0 s | 3.7 s | 3.5 s | -6% | 10 s |
+| Wrong games, failures, missed updates, drops | 0 | 0 | 0 | | 0 |
+| CPU by Google's meter, worst 10 minutes | 0.223 vCPU | | **0.145** | | 0.125 |
+| CPU by Google's meter, matched minutes | 0.166 to 0.189 | 0.149 vCPU | 0.137 | -8% | |
+| CPU as the VM counts it, matched minutes | 0.108 to 0.124 | 0.094 vCPU | 0.081 | -14% | |
+| CPU per request, Google / VM | | 23 / 14.8 ms | 21.4 / 12.6 ms | -8% / -15% | about 19 by Google's |
+| Lowest available memory | 410 MiB | 349 MiB | 372 MiB | | 300 MiB |
+| Java's resident memory, most | 240 MiB | not recorded | 238 MiB | | |
+| Threads of the server | | 22 to 25 | 28 to 30 | +5 | |
+| Steal | | 0.002 vCPU | 0.002 | | 10% |
+
+- **Nothing restarted,** no unit failed and no process was killed for memory. 14 pages were swapped in, and Google did not
+  throttle. Two updates took 3.4 s, each at the moment the tool had disconnected that player's phone.
+- **Database connections in use:** by the database's own count, up to four, in 255 readings (none in 104, one in 91, two in 49,
+  three in 10, four in 1), where the baseline never had more than two. Counted on the VM twice a second, all five at times.
+- **It is not luck of timing this time.** With five requests in progress as it starts, a load took 141 / 171 ms at the server,
+  where it took 243 / 466 in the baseline. It hardly depends on the others any more.
+- **V2 and the baseline differ in more than the code:** V2 began on a server restarted 50 minutes before and hardly used
+  since, the baseline ran for only 5 minutes, and the recorder now takes 0.002 vCPU where the baseline's took about 0.001.
+
+**Which commit did what.** Both were released together, so only what one of them cannot do can be told apart.
+
+- **`9d88c1f`, the threads:** the speed when requests overlap, and more than two connections in use. Its cost shows on `/me` and
+  `/health/database`, which have no notation: 0.3 to 0.4 ms more in the server a request, compiling left out, and about five
+  threads.
+- **`def5c8c`, the notation:** all of the smaller cost per past move, since the threads do not depend on a game's length. One
+  request at a time, it does not make a load clearly faster.
+- **Not separable:** the CPU at 20 players, where the notation's saving includes the threads' small cost.
+
+**Against the estimates** (0.127 vCPU, and 19.7 and 11.5 ms a request): the matched minutes came out 8% to 10% higher by both
+counts. Compiling (0.7 ms) and the heavier recorder (0.2 ms) explain nearly all of the VM's difference and about half of
+Google's. The last five matched minutes, with less compiling, read 0.133 vCPU, still over 0.125.
+
+**New estimates, by Google's meter,** which replace the ones above. A request costs about 19 ms on top of an idle 0.013, and the
+app's change (`D121`) saves two loads of about 17 ms a second at 20 players:
+
+| | Server fixes only | With the app's change | Limit |
+|---|---|---|---|
+| 20 players, measured, then by estimate | 0.137, worst 10 minutes 0.145 | about 0.10, worst about 0.11 | 0.125 |
+| 40 players, by estimate | 0.25 to 0.26 | about 0.19 | 0.25 before Google throttles |
+
+**Stopped, 2026-12-30:** V2 in full needs the owner's approval, with the updated load tool, which counts the app's change. The
+server should be warm for it: even after the warm-up, this run's first minute took 0.186 vCPU while Java compiled. Its last
+phase, 100 players, is still expected to miss the speed limits, because the pool stays at 5.
 
 **V0's results,** from 02:50 to 14:20 America/Chicago on 2026-12-28, with no server on the VM. Every memory reading
 is in `infra/gce/measurements/v0-idle-memory.csv`, labelled with its group.
