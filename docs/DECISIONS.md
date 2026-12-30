@@ -9132,3 +9132,4 @@ A finished game is always read because its series can end without a new version 
 - If the player leaves the game while a message is held, the message is dropped. The dashboard is read
   on the way back to it, and the game when it is opened again.
 - Older apps keep reading twice.
+- `scripts/load/players.mjs` follows the same rules, so its load is that of this app.

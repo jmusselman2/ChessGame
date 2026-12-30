@@ -1,5 +1,6 @@
 // Simulated players, who do what the app does (M24.9): one socket each, a game reloaded over HTTPS
-// after every push (`D022`), and a command never sent again blindly (`D037`).
+// after a push (`D022`) unless the screen has its version or is about to (`D121`), and a command never
+// sent again blindly (`D037`).
 import http from 'node:http';
 import https from 'node:https';
 
@@ -9,6 +10,11 @@ const REQUEST_LIMIT_MS = 15_000;
 const UPDATE_LIMIT_MS = 15_000;
 const DASHBOARD_EVERY_MS = 60_000;
 const TOKEN_SECONDS = 300;
+
+/** How long a push waits for the answer to a command before the game is read anyway (`HeldGameUpdate`). */
+const ANSWER_LIMIT_MS = 1500;
+/** What a push without a version stands for: more than any answer or read can bring. */
+const NO_VERSION = Infinity;
 
 const SCRIPT = gameScript();
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -20,7 +26,18 @@ export class Player {
 
   #loading = null;
 
-  #loadAgain = false;
+  /** The version a push asked for during a reload, or `null`. */
+  #wanted = null;
+
+  /** The game whose command waits for its answer, the highest version pushed meanwhile, and its limit. */
+  #waiting = null;
+
+  #held = null;
+
+  #limit = null;
+
+  /** Whether the last reload failed, or a command's answer was lost. */
+  #inDoubt = false;
 
   #expectClose = false;
 
@@ -98,35 +115,95 @@ export class Player {
     if (claimed.status !== 200) throw new Error(`${this.name} cannot claim its name: ${claimed.status}`);
   }
 
-  /** Reloads the game on screen. Calls that arrive during a reload share one more after it. */
-  reload() {
+  /**
+   * Reloads the game on screen. Calls that arrive during a reload share one more after it, unless it
+   * brings the [version] they are about.
+   */
+  reload(version = NO_VERSION) {
     if (this.#loading) {
-      this.#loadAgain = true;
+      this.#wanted = Math.max(this.#wanted ?? version, version);
       return this.#loading;
     }
     this.#loading = (async () => {
       do {
-        this.#loadAgain = false;
+        this.#wanted = null;
         const id = this.game?.gameId;
         if (!id) return;
         const answer = await this.request('GET', `/games/${id}`, { label: 'GET /games/{id}' });
+        this.#inDoubt = answer.status !== 200;
         if (answer.status === 200) this.take(answer.body);
-      } while (this.#loadAgain && !this.stopped);
+      } while (this.#wanted !== null && !this.#shows(this.game.gameId, this.#wanted) && !this.stopped);
     })().finally(() => {
       this.#loading = null;
     });
     return this.#loading;
   }
 
+  /** What a push leads to, by the app's rules (`D121`, `ChessAppViewModel.onGameOnScreenUpdated`). */
+  updated({ gameId, version }) {
+    const announced = version ?? NO_VERSION;
+    if (gameId !== this.game?.gameId) this.dashboard();
+    else if (this.game.result || this.#inDoubt) this.reload();
+    else if (this.#waiting === gameId) this.#hold(announced);
+    else if (!this.#shows(gameId, announced)) this.reload(announced);
+  }
+
+  #shows(gameId, version) {
+    return this.game?.gameId === gameId && this.game.version >= version;
+  }
+
+  /** The limit runs from the first push held, not from the last. */
+  #hold(version) {
+    this.#held = Math.max(this.#held ?? version, version);
+    this.#limit ??= setTimeout(() => {
+      this.load.metrics.count('answer limits reached');
+      this.#readHeld(this.#waiting, this.#release());
+    }, ANSWER_LIMIT_MS);
+  }
+
+  #release() {
+    clearTimeout(this.#limit);
+    this.#limit = null;
+    const held = this.#held;
+    this.#held = null;
+    return held;
+  }
+
+  #readHeld(gameId, version) {
+    if (this.game?.gameId === gameId && !this.#shows(gameId, version)) this.reload(version);
+  }
+
+  /** Sends one command about the game on screen, and shows what it answers. Pushes about it wait. */
+  async command(name, body) {
+    const { gameId, version } = this.game;
+    this.#waiting = gameId;
+    const answer = await this.request('POST', `/games/${gameId}/${name}`, {
+      label: `POST /games/{id}/${name}`,
+      body: { expectedVersion: version, ...body },
+    });
+    if (answer.status === 200) this.take(answer.body);
+    else if (answer.status === 0) this.#inDoubt = true;
+
+    const held = this.#release();
+    this.#waiting = null;
+    if (held === null || this.stopped) return answer;
+    if (answer.status === 200) this.#readHeld(gameId, held);
+    else if (this.game.gameId === gameId) this.reload(held);
+    return answer;
+  }
+
   /** Opens the game in [view]. */
   show(view) {
+    this.#inDoubt = false;
     this.game = view;
     this.#shown();
   }
 
   /** Brings the game on screen up to [view], unless it is an older one or another game's. */
   take(view) {
-    if (this.game?.gameId !== view.gameId || this.game.version > view.version) return;
+    if (this.game?.gameId !== view.gameId) return;
+    this.#inDoubt = false;
+    if (this.game.version > view.version) return;
     this.game = view;
     this.#shown();
   }
@@ -174,8 +251,7 @@ export class Player {
           this.connected = true;
           resolve();
         } else if (message.type === 'game-updated') {
-          if (message.gameId === this.game?.gameId) this.reload();
-          else this.dashboard();
+          this.updated(message);
         }
       });
       socket.addEventListener('close', () => {
@@ -229,6 +305,7 @@ export class Player {
 
   stop() {
     this.stopped = true;
+    this.#release();
     this.socket?.close();
     this.agent.destroy();
   }
@@ -277,10 +354,7 @@ export class Pair {
     const [first] = this.players;
     const over = first.game.gameId;
     const loser = this.players.find((player) => player.game.yourSide === player.game.sideToMove);
-    await loser.request('POST', `/games/${over}/resignation`, {
-      label: 'POST /games/{id}/resignation',
-      body: { expectedVersion: loser.game.version },
-    });
+    await loser.command('resignation');
     for (let failures = 1; !this.stopped; failures += 1) {
       const answer = await first.dashboard();
       const entry = answer.status === 200 ? answer.body.find(({ opponent }) => opponent.username === this.players[1].name) : null;
@@ -301,12 +375,8 @@ export class Pair {
     const wasLive = opponent.connected;
     const seen = opponent.sees(gameId, version + 1);
     const started = performance.now();
-    const answer = await mover.request('POST', `/games/${gameId}/moves`, {
-      label: 'POST /games/{id}/moves',
-      body: { expectedVersion: version, ...SCRIPT[ply] },
-    });
+    const answer = await mover.command('moves', SCRIPT[ply]);
     if (answer.status === 200) {
-      mover.take(answer.body);
       this.load.metrics.count('moves');
     } else {
       // The answer may be lost and the move still made: look, and never send it again blindly.

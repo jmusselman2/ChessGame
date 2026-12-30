@@ -1377,6 +1377,37 @@ its version. `HeldGameUpdate` holds it, and `ChessAppViewModel.onGameOnScreenUpd
 - **Existing tests changed, as approved:** two move the virtual clock past the 1.5 seconds, one fake server counts the end of a
   game as a version, as the real one does, and one reads again on `connected`, because a message no longer would.
 
+**Done locally, 2026-12-29: the load tool follows the same rules.** `scripts/load/players.mjs` has 34 tests with `lib.mjs`'s.
+Fifteen results failed on the old behaviour, and nine deliberate breakages were each caught. `load.mjs` then ran on the laptop
+before and after the change, each against its own local server and disposable database, with 14 ms added each way:
+
+| Players, and a move every | Moves | Game loads, before | Moves | Game loads, after |
+|---|---|---|---|---|
+| 20, 5 s | 60 | 120 | 60 | 60 |
+| 40, 5 s | 119 | 238 | 123 | 119 |
+| 20, 1 s | 318 | 630 | 407 | 407 |
+
+- **An ordinary move with both players watching** costs one POST and one GET, where it cost one POST and two GETs. A load or
+  two on the edge of a run is counted without its move, or the other way round.
+- **Nothing was missed or wrong** in any run, the ones with a socket dropped every 2 seconds and the overloaded one included.
+- **The 1.5-second limit was never reached** in 1,100 moves. One of those runs was a deliberate overload, 40 players with a move
+  every second, where a move's own answer took 2.0 s (p95). The gap between the message and the answer is what counts, and it
+  stays short. Reaching the limit is therefore shown by the tests only.
+- **CPU by Google's meter, by estimate:** a load costs about 16 ms after both server fixes, so 20 players save about 0.03 vCPU
+  and 40 about 0.06.
+
+| | Server fixes only | With this change | Limit |
+|---|---|---|---|
+| 20 players, from the baseline run | 0.127 vCPU | 0.095 | 0.125 |
+| 20 players, from V2's higher readings | 0.14 to 0.16 | 0.11 to 0.13 | 0.125 |
+| 40 players, twice the figures above | 0.25 to 0.32 | 0.19 to 0.26 | 0.25 before Google throttles |
+
+  Doubling also doubles the idle part, so the figures for 40 are high if anything. Older APKs keep loading twice.
+
+**Next, each step on stage with the owner's approval:** get the server fixes onto stage; repeat the 20-player run with the
+load tool as it was before this change (`scripts/load/` at `fede782`), to measure the server fixes on their own; then V2 in
+full with the updated tool.
+
 **V0's results,** from 02:50 to 14:20 America/Chicago on 2026-12-28, with no server on the VM. Every memory reading
 is in `infra/gce/measurements/v0-idle-memory.csv`, labelled with its group.
 
