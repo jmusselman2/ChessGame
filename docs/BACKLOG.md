@@ -1492,6 +1492,43 @@ app's change (`D121`) saves two loads of about 17 ms a second at 20 players:
 server should be warm for it: even after the warm-up, this run's first minute took 0.186 vCPU while Java compiled. Its last
 phase, 100 players, is still expected to miss the speed limits, because the pool stays at 5.
 
+**Approved by the owner, 2026-12-30: V2 in full on stage,** with the updated load tool (20 players for 30 minutes, 40 for 15,
+100 for 2). The 100-player phase is information only: missing its limits does not fail V2. This clears the stop above.
+
+**V2 passed, 2026-12-30,** from 01:03 to 01:52 America/Chicago, on `28c9611`. Every gate passed at 20 and 40 players. 100
+players missed two speed limits, and that phase does not count. The readings, minute by minute, are in
+`infra/gce/measurements/v2-28c9611.csv`.
+
+| | 20 players, 30 min | 40 players, 15 min | Gate | 100 players, 2 min (information) |
+|---|---|---|---|---|
+| Load, p50 / p95 | 151 / 200 ms | 143 / 191 ms | p95 500 ms | 314 / 595 ms |
+| Move to opponent, p50 / p95 | 453 / 528 ms | 428 / 489 ms | p95 1 s | 701 / 1,230 ms |
+| Reconnect and refresh, p95 | 3.5 s | 3.5 s | 10 s | 3.9 s |
+| Wrong games, failures, missed updates, drops | 0 | 0 | 0 | 0 |
+| CPU by Google's meter, worst 10 minutes | 0.108 vCPU | 0.178 | 0.125 at 20 | 0.29 on average |
+| CPU as the VM counts it, worst 10 minutes | 0.064 vCPU | 0.107 | shown beside it | 0.21 on average |
+| Lowest available memory | 359 MiB | 357 MiB | 300, then 200 | 337 MiB |
+| Java's resident memory, most | 244 MiB | 246 MiB | 400 at 20 | 250 MiB |
+| Steal, worst minute | 0.3% | 0.9% | 10% | 0.3% |
+| Pages swapped in, OOM kills, restarts | 5, 0, 0 | 0, 0, 0 | almost none, 0, 0 | 0, 0, 0 |
+| Moves | 3,555 | 3,560 | | 1,195 |
+
+- **Against the first V2,** on `33cd63e`: at 20 players the load p95 fell from 681 to 200 ms and the opponent's from 1,097 to 528.
+  At 40 they fell from 7.0 s to 0.19 and from 13.5 s to 0.49. Google's worst 10 minutes at 20 fell from 0.223 to 0.108 vCPU.
+- **The app's change (`D121`)** brought the requests at 20 players from 6.5 a second to 4.5. In the run before, without it, the
+  worst 10 minutes were 0.145 vCPU, so the CPU gate passes because of it. Older APKs still load twice.
+- **40 players leave room:** 0.17 to 0.19 vCPU in a full minute, where Google throttles at 0.25 in the long run. It did not
+  throttle, at 100 players either, but those lasted only 2 minutes and used about 0.31.
+- **At 100 players the pool is the limit,** as expected: all five connections were in use 60% of the time. A load that found five
+  or fewer requests in progress took 112 ms (p50, at the server), and one that found more took 328.
+- **It was far better than the laptop had suggested** (3.7 s for a load, 7.3 s for the opponent). All 100 players joined, which the first
+  V2 did not manage.
+- **Conditions:** the server had been up for 100 minutes and through the runs above, so Java was mostly done compiling. All
+  accounts had fresh tokens, as in the first V2. The recorder, removed since, took 0.002 vCPU.
+
+**Left in `M24.9`:** V3's renewal rehearsal, V4 on the two devices, V6's cost after 3 to 7 days, V7's rebuild, V8, and then the
+design's estimates and its section 7. Each needs the owner, a device or time.
+
 **V0's results,** from 02:50 to 14:20 America/Chicago on 2026-12-28, with no server on the VM. Every memory reading
 is in `infra/gce/measurements/v0-idle-memory.csv`, labelled with its group.
 
