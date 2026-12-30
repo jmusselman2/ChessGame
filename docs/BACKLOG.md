@@ -1541,7 +1541,7 @@ without a restart. This replaces V1's note above that it was purged and that `bo
   on production still need the owner's approval first.
 
 **Approved by the owner, 2026-12-30: eight server optimizations,** built, released and tested one after the other, in the
-order below. The approval covers a push of `claude-autopilot` and a fast-forward of `main` after each, applying the logging
+order below. In the owner's own numbering they are items 1, 5, 3, 2, 4, 6, 7 and 8. The approval covers a push of `claude-autopilot` and a fast-forward of `main` after each, applying the logging
 change to the stage VM, the stage tests with synthetic accounts, and signing one APK (instead of `D040`'s rule, for this work
 only). It covers no migration, new dependency or cost, larger VM, JVM setting, heap dump, production, DNS or Supabase setting.
 
@@ -1598,6 +1598,71 @@ lost or doubled move, a failed request or a dropped socket:
 | Connections in use, mean | 0.9 | 0.9 | 1.8 | 1.2 |
 
 The laptop has CPU to spare and a different processor, so only stage can say what the VM saves.
+
+**Released, 2026-12-30.** Each had its own green CI run on `claude-autopilot` and on `main` and its own stage release, with no
+rollback: `4c20913`, `69b3108`, `6c0a50c`, `6f07403`, `516fa4c`, `ae799e9`, `634a589` and `4e480ab`, in the order above. After
+each, stage and the Render beta were healthy on that commit, no unit had failed, and two synthetic players made about 20 moves.
+
+**The logging change on the VM,** at 07:54 America/Chicago, while two synthetic players played: `bootstrap.sh`'s steps by hand,
+with the old Caddyfile kept aside until all was checked. Caddy reloaded in the same process, both sockets stayed open, and none
+of 48 moves was lost. Caddy's lines are about 250 bytes each instead of 800. The five files
+that `rsyslog` wrote before, 75 MB, were deleted from `/var/log` later that day with the owner's approval. Of their 166,235 lines,
+all but 12 startup messages from Google's VM agent had matched the journal.
+
+**All eight on stage, 2026-12-30,** on `4e480ab`, by the method of the run on `28c9611` above: the same load tool with the new
+rules, a 12-minute warm-up, fresh tokens and the recorder. From 08:58 to 09:46 America/Chicago, and 80 players from 09:52.
+**Every gate passed.** The readings, minute by minute, are in `infra/gce/measurements/v2-4e480ab.csv`.
+
+| p50 / p95 | 20 players, 30 min: `28c9611` | `4e480ab` | 40 players, 15 min: `28c9611` | `4e480ab` | Gate |
+|---|---|---|---|---|---|
+| Move to opponent | 453 / 528 ms | 173 / **214** | 428 / 489 ms | 165 / **201** | p95 1 s |
+| The move's own answer | 343 / 393 ms | 173 / 214 | 320 / 366 ms | 165 / 202 | none |
+| Game load | 151 / 200 ms | 102 / **206** | 143 / 191 ms | 93 / **194** | p95 500 ms |
+| Dashboard | 190 / 236 ms | 138 / 191 | 181 / 228 ms | 135 / 185 | none |
+| Reconnect and refresh, p95 | 3.5 s | **3.3 s** | 3.5 s | **3.4 s** | 10 s |
+| Wrong games, failures, missed updates, drops | 0 | **0** | 0 | **0** | 0 |
+| CPU by Google's meter, worst 10 minutes | 0.108 vCPU | **0.050** | 0.178 | 0.078 | 0.125 at 20 |
+| CPU as the VM counts it, worst 10 minutes | 0.064 vCPU | 0.034 | 0.107 | 0.056 | shown beside it |
+| Requests a second | 4.4 | 2.5 | 8.9 | 4.9 | |
+| Garbage collection | 0.0006 vCPU | 0.0004 | 0.0013 | 0.0011 | |
+| Connections in use, mean | 0.9 | 0.3 | 1.7 | 0.6 | |
+| Lowest available memory | 359 MiB | **385** | 357 MiB | **382** | 300, then 200 |
+| Java's resident memory, most | 244 MiB | **236** | 246 MiB | 236 | 400 at 20 |
+| Steal, worst minute | 0.3% | **0.2%** | 0.9% | **0.2%** | 10% |
+| Pages swapped in, OOM kills, restarts | 5, 0, 0 | **22, 0, 0** | 0, 0, 0 | **115, 0, 0** | almost none, 0, 0 |
+
+For information only:
+
+| p50 / p95 | 80 players, 15 min | 100 players, 2 min: `28c9611` | `4e480ab` |
+|---|---|---|---|
+| Move to opponent | 168 / 211 ms | 701 / 1,230 ms | 164 / 187 |
+| Game load | 98 / 204 ms | 314 / 595 ms | 94 / 184 |
+| CPU by Google's meter | 0.124 vCPU, worst 10 minutes | 0.31, full minute | 0.14, full minute |
+| Connections in use, mean | 1.3 | 4.1 | 1.7 |
+| Lowest available memory | 361 MiB | 337 MiB | 383 |
+
+- **A move reaches the opponent in 40% of the time,** and the mover's own answer in half. The two now take the same time,
+  because the opponent no longer reads the game.
+- **The CPU gate passes with room:** less than half of the limit, where the last run used 86% of it.
+- **80 players use less than expected:** the estimate was 0.19 vCPU and 2 to 3 connections. Google throttles at 0.25 in the
+  long run.
+- **At 100 players the pool is no longer the limit.** All six connections were seen in use once in two minutes, where all five
+  had been in use 60% of the time.
+- **No gain in a slow game load.** Its p95 is the same, 206 ms against 200. There are far fewer loads, 157 instead of 3,731, and
+  most now follow a reconnect, so the two runs do not measure quite the same thing. The median fell by a third.
+- **A little more swap-in,** 2.6 MB at most in a minute and only as new players joined, with 390 MiB available.
+- **One hiccup:** at 09:11:30, five moves took 0.7 to 1.1 s at the same moment. Neither the server nor the VM logged anything.
+- **Which change did what** was not measured apart, except for the lists: `/friends` with 10 friends went from 595 / 606 ms to
+  124 / 132. In the short checks, about 20 moves each on a server that had just started, a move reached the opponent in 965, 663,
+  692, 605, 623, 545, 507 and 249 ms (p95), release by release.
+- **Short checks before it:** two players for 2 minutes, a move every 2 seconds, 191 / 233 ms, where `33cd63e` took 495 / 644
+  when warm. 20 players for 5 minutes, 175 / 208 ms.
+- **Afterwards:** the recorder is removed. The server is the same process as at 08:28, with no warning in its log, no unit has
+  failed, and today's logs hold no database password and no token.
+
+**The signed APK, 2026-12-30:** `0.1.25-m24.9`, version code 106, built from `4e480ab` for the beta server with the owner's beta
+key. `scripts/verify-beta-apk.sh` passed, its certificate is that of `0.1.3-beta` and `0.1.4-beta`, it forbids cleartext, and on
+an emulator it signed in and opened the dashboard. It has not been installed on a phone or sent to anyone.
 
 **Left in `M24.9`:** V3's renewal rehearsal, V4 on the two devices, V6's cost after 3 to 7 days, V7's rebuild, V8, and then the
 design's estimates and its section 7. Each needs the owner, a device or time.

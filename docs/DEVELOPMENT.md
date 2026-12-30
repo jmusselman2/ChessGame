@@ -1616,8 +1616,9 @@ lower one and refuses the reverse — so the numbers above are an example that m
 be raised, not copied. The latest beta is `0.1.4-beta`, `versionCode` 5, built
 2026-10-03 from the code at `d0a68a6` (`M21.1`–`M21.18`) and installed over
 `0.1.3-beta` on the Pixel 7 and the Fire HD 8. It is signed with the same key as
-`0.1.3-beta`. Anything you send next must exceed `versionCode` 5 or it will not
-install over it.
+`0.1.3-beta`. The newest signed build is `0.1.25-m24.9`, `versionCode` 106, built
+2026-12-30 from `4e480ab` with the same key (`M24.9`). Anything you send next must
+exceed `versionCode` 106 or it will not install over it.
 
 **Verify before sending it.**
 

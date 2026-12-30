@@ -336,9 +336,9 @@ logger -t check "still kept" && journalctl -t check -n 1 -o cat
 
 *Expect:* `masked`, `inactive` twice, and `still kept`.
 
-**The files that `rsyslog` wrote before stay** in `/var/log` (`syslog`, `auth.log`, `cron.log`, `kern.log`, `mail.log` and
-`user.log`, and older ones ending in a number), and nothing deletes them any more. They hold Caddy's longer lines from
-before. Delete them once the owner has approved it. A VM rebuilt with `bootstrap.sh` has hardly any.
+**The files that `rsyslog` wrote before are gone:** `syslog`, `auth.log`, `cron.log`, `kern.log` and `user.log` in `/var/log`
+were deleted on 2026-12-30 with the owner's approval, and there were no others. A VM rebuilt with `bootstrap.sh` may have small
+ones from before `rsyslog` was turned off. Nothing rotates or deletes those, and deleting them needs the owner's approval.
 
 To follow one player, take the ID from the server's line, or the address from Caddy's:
 
