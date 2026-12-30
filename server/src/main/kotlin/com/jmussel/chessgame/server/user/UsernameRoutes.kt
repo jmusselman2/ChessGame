@@ -4,6 +4,7 @@ package com.jmussel.chessgame.server.user
 
 import com.jmussel.chessgame.server.auth.authenticatedUser
 import com.jmussel.chessgame.server.db.ClaimUsernameResult
+import com.jmussel.chessgame.server.db.DatabaseThreads
 import com.jmussel.chessgame.server.db.UserRepository
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.request.receiveText
@@ -28,7 +29,10 @@ import kotlin.uuid.ExperimentalUuidApi
  * Routes must sit behind authentication: the claim is always for the calling installation,
  * never for a user id the client names.
  */
-fun Route.usernameRoutes(users: UserRepository) {
+fun Route.usernameRoutes(
+    users: UserRepository,
+    onDatabaseThread: DatabaseThreads,
+) {
     post("/username") {
         val user = call.authenticatedUser()
         val requested = call.receiveText().trim()
@@ -45,8 +49,10 @@ fun Route.usernameRoutes(users: UserRepository) {
         // The caller's nameless user is gone only if another claim from this installation
         // attached it to someone meanwhile, so the claim is repeated as whoever it is now.
         val result =
-            users.claimUsername(user.userId, username).takeUnless { it == ClaimUsernameResult.NoSuchUser }
-                ?: users.claimUsername(users.resolveBySubject(user.subject).id, username)
+            onDatabaseThread {
+                users.claimUsername(user.userId, username).takeUnless { it == ClaimUsernameResult.NoSuchUser }
+                    ?: users.claimUsername(users.resolveBySubject(user.subject).id, username)
+            }
 
         when (result) {
             is ClaimUsernameResult.Claimed ->

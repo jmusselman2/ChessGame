@@ -1248,6 +1248,40 @@ the cost that grows with the moves is 5 ms, so notation cannot be more than a th
 repeated legality checks go too, against a target of about 19. It would hardly change the speed: a load at move 80
 took only 11 ms longer than one at move 4.
 
+**Approved by the owner, 2026-12-29:** writing and testing two server fixes on `claude-autopilot`, as two separate
+commits. The first takes the waits for the database off Ktor's request threads. The second makes the notation cheaper
+with identical text. The pool of 5, the connection check, the locks and their order, the version check, the single
+transactions, the status codes and `DatabaseTripsTest`'s counts stay as they are, with no cache of users, series or
+games, no migration, no API or app change and no new dependency. The approval does not cover a push, a deployment, any
+work on stage or the VM, V2, or a larger VM.
+
+**Done locally, 2026-12-29: database waits off the request threads.** Every database call now runs through
+`DatabaseThreads`: at most as many at once as the pool has connections, each holding one connection however its
+transactions nest. A request over that number waits without holding a thread. Token checks, announcements, building
+answers and `/health` stay on the request threads (`docs/ARCHITECTURE.md`, section 30).
+
+Old against new on the laptop, both running at once, each with 2 processors, the VM's Java options and 14 ms added each
+way to the database. Times are p50 / p95 over 35 seconds:
+
+| | `33cd63e`, 20 players | New, 20 players | New, 40 players |
+|---|---|---|---|
+| Game load | 500 / 1,105 ms | 172 / 217 ms | 187 / 268 ms |
+| The move's own answer | 687 / 1,308 ms | 436 / 471 ms | 422 / 493 ms |
+| Move to the opponent's update | 1,107 / 1,827 ms | 544 / 609 ms | 560 / 654 ms |
+| Java's native memory, committed | 176.9 MiB | 178.0 MiB | 183.2 MiB |
+| of that, heap | 64.1 MiB | 64.4 MiB | 64.4 MiB |
+| Threads | 23 | 28 | 28 |
+| Working set | 180.5 MiB | 181.2 MiB | 204.2 MiB |
+
+- **At 40 players the old build could not start them all** in the 40 seconds allowed, so it has no figures there.
+- **Memory on the VM, by estimate:** five more threads and about 1 MiB. V2's lowest available memory was 410 MiB at 20
+  players and 387 at 40, against limits of 300 and 200, so the change should not matter to either. The server now does
+  more at once at 40 players than it did in V2, so only V2 can confirm the second.
+- **Tests:** on the real Netty server, `/health` and another game's load answer while a move waits for a locked game, no
+  thread ever waits for the pool, and a move is announced even if its player's connection is reset meanwhile. Every
+  route Ktor lists is exercised, and none takes a connection on another thread. Each of these was seen to fail: on
+  the old behaviour, or with the new code broken on purpose.
+
 **V0's results,** from 02:50 to 14:20 America/Chicago on 2026-12-28, with no server on the VM. Every memory reading
 is in `infra/gce/measurements/v0-idle-memory.csv`, labelled with its group.
 

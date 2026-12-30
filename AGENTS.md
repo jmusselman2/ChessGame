@@ -90,7 +90,7 @@ Under `server/src/main/kotlin/com/jmussel/chessgame/server/`:
 - `api/ApiTypes.kt` — the wire DTOs, including the per-viewer `GameViewDto`.
 - `db/` — Exposed repositories. `Tables.kt` mirrors the migrations, which are the
   real schema. `GameStateDocument` is the `jsonb` shape a `GameState` is stored
-  in.
+  in. `DatabaseThreads` is where routes and the sign-in run every database call (`M24.9`).
 
 Endpoints: `/health`, `/me`, `/username`, `/users`, `/friends`, `/profiles/{userId}`, `/groups`,
 `/series`, `/series/{id}/leave`, `/games/{id}` and its
@@ -473,6 +473,10 @@ commit.
 - **Every statement is a round trip to another region,** about 28 ms from the stage VM. A move makes 13
   and a game load 5, whatever the game's length, and `DatabaseTripsTest` counts them on the wire. Don't add one
   to those paths without a reason, and never one per move of a game (`M24.9`).
+- **Database calls in a route go inside `onDatabaseThread { }`** (`DatabaseThreads`, `M24.9`), and nothing else
+  does. Outside it they hold one of Ktor's request threads, of which the VM has two, while they wait.
+  Announce a change outside the block and before any further read. `DatabaseThreadsTest` fails for a call made
+  elsewhere, and for a new route until it is added to the test.
 - **Identity is claim-by-username** with no verification (`D082`). Don't build
   anything that treats a username as proof of who is asking.
 

@@ -3,6 +3,7 @@
 package com.jmussel.chessgame.server.user
 
 import com.jmussel.chessgame.server.auth.authenticatedUser
+import com.jmussel.chessgame.server.db.DatabaseThreads
 import com.jmussel.chessgame.server.db.FriendshipRepository
 import com.jmussel.chessgame.server.db.StoredUser
 import com.jmussel.chessgame.server.db.UserRepository
@@ -44,13 +45,18 @@ data class ListedUser(
 fun Route.allUsersRoutes(
     users: UserRepository,
     friendships: FriendshipRepository,
+    onDatabaseThread: DatabaseThreads,
 ) {
     get("/users") {
         val caller = call.authenticatedUser()
-        val friends = friendships.friendsOf(caller.userId).toSet()
 
-        val others = users.namedUsers(within = null, excluded = friends + caller.userId, limit = ALL_USERS_CAP)
-        val friendRows = users.namedUsers(within = friends, excluded = emptySet(), limit = ALL_USERS_CAP - others.size)
+        val (others, friendRows) =
+            onDatabaseThread {
+                val friends = friendships.friendsOf(caller.userId).toSet()
+                val others = users.namedUsers(within = null, excluded = friends + caller.userId, limit = ALL_USERS_CAP)
+
+                others to users.namedUsers(within = friends, excluded = emptySet(), limit = ALL_USERS_CAP - others.size)
+            }
 
         call.respond(others.map { it.listed(friend = false) } + friendRows.map { it.listed(friend = true) })
     }

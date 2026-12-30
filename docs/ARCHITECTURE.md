@@ -1659,6 +1659,19 @@ No generic rules interface is introduced to make this look polymorphic (`D044`).
   snapshot storage, append/truncate, pruning and transactions (`D061`), without
   knowing what a shuffle means.
 
+### Waiting for the database
+
+A request never waits for the database on one of Ktor's request threads (`M24.9`). There are only as many of
+those as processors, two on the VM, and JDBC holds its thread until the answer comes. Every database call
+goes through `DatabaseThreads`, which has as many threads as the pool has connections:
+
+- A block given to it cannot suspend, so a transaction stays on its thread. Nested transactions share their
+  connection, so a database thread never waits for the pool.
+- A request over that number waits suspended, holding no thread, and is not refused.
+- Only database calls go inside. Checking the token, announcing an update, and building and sending the
+  answer stay outside, and an accepted command is announced before anything more is read for its answer.
+- `/health` uses no database thread, so it answers while every connection is busy.
+
 ### Logging failures
 
 A failure the server recovers from still leaves a trace (`M19.12`). The level is

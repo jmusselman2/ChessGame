@@ -9,6 +9,7 @@ import com.jmussel.chessgame.server.auth.authenticatedUser
 import com.jmussel.chessgame.server.db.AddFriendResult
 import com.jmussel.chessgame.server.db.ChessRecord
 import com.jmussel.chessgame.server.db.DashboardQueries
+import com.jmussel.chessgame.server.db.DatabaseThreads
 import com.jmussel.chessgame.server.db.FriendshipRepository
 import com.jmussel.chessgame.server.db.RemoveFriendResult
 import com.jmussel.chessgame.server.db.UserRepository
@@ -39,17 +40,21 @@ fun Route.friendRoutes(
     users: UserRepository,
     friendships: FriendshipRepository,
     dashboard: DashboardQueries,
+    onDatabaseThread: DatabaseThreads,
 ) {
     get("/friends") {
         val caller = call.authenticatedUser()
 
+        // Each friend with the caller's lifetime chess record against them, counted by the server
+        // from stored results in one pass over the caller's games (`D096`).
+        val (stored, records) =
+            onDatabaseThread {
+                friendships.friendsOf(caller.userId).mapNotNull(users::find) to dashboard.chessRecordsFor(caller.userId)
+            }
         // A friend who has not claimed a username cannot be listed, because there is
         // nothing to show. Adding requires a name on both sides (`D045`), so this drops
         // nothing an add made — only a row written before that was decided.
-        val friends = friendships.friendsOf(caller.userId).mapNotNull { users.find(it)?.toSummaryOrNull() }
-        // Each with the caller's lifetime chess record against them, counted by the server from
-        // stored results in one pass over the caller's games (`D096`).
-        val records = dashboard.chessRecordsFor(caller.userId)
+        val friends = stored.mapNotNull { it.toSummaryOrNull() }
 
         call.respond(
             friends.map { friend ->
@@ -68,7 +73,7 @@ fun Route.friendRoutes(
         // A caller who has not claimed a username yet cannot be a friend to anyone: the
         // friendship would exist in the database while being invisible from the other
         // side, whose list can only show people who have a name (`D045`).
-        if (users.find(caller.userId)?.username == null) {
+        if (onDatabaseThread { users.find(caller.userId) }?.username == null) {
             call.respondText("Claim a username before adding friends", status = HttpStatusCode.Forbidden)
             return@post
         }
@@ -80,13 +85,13 @@ fun Route.friendRoutes(
             return@post
         }
 
-        val friend = users.findByUsername(requested)
+        val friend = onDatabaseThread { users.findByUsername(requested) }
         if (friend?.username == null) {
             call.respondText("No such user", status = HttpStatusCode.NotFound)
             return@post
         }
 
-        when (friendships.add(caller.userId, friend.id)) {
+        when (onDatabaseThread { friendships.add(caller.userId, friend.id) }) {
             is AddFriendResult.Added ->
                 call.respondText(friend.username, status = HttpStatusCode.OK)
 
@@ -107,13 +112,13 @@ fun Route.friendRoutes(
             return@delete
         }
 
-        val friend = users.findByUsername(requested)
+        val friend = onDatabaseThread { users.findByUsername(requested) }
         if (friend?.username == null) {
             call.respondText("No such user", status = HttpStatusCode.NotFound)
             return@delete
         }
 
-        when (friendships.remove(caller.userId, friend.id)) {
+        when (onDatabaseThread { friendships.remove(caller.userId, friend.id) }) {
             // Removing a friend changes the friends list and nothing else (`D053`), so there
             // is nothing more to say about games.
             RemoveFriendResult.Removed ->

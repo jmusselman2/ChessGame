@@ -11,6 +11,7 @@ import com.jmussel.chessgame.server.db.DashboardQueries
 import com.jmussel.chessgame.server.db.DatabaseConfig
 import com.jmussel.chessgame.server.db.DatabaseHealth
 import com.jmussel.chessgame.server.db.DatabaseHealthResult
+import com.jmussel.chessgame.server.db.DatabaseThreads
 import com.jmussel.chessgame.server.db.Databases
 import com.jmussel.chessgame.server.db.FriendshipRepository
 import com.jmussel.chessgame.server.db.GameRepository
@@ -117,6 +118,7 @@ fun main() {
                 history = HistoryQueries(database),
                 commands = GameCommandService(database, games, series, users),
                 databaseHealth = DatabaseHealth(database),
+                onDatabaseThread = DatabaseThreads(databaseConfig),
             )
         }
     }.start(wait = true)
@@ -138,40 +140,44 @@ fun Application.module(
     history: HistoryQueries,
     commands: GameCommandService,
     databaseHealth: DatabaseHealth,
+    onDatabaseThread: DatabaseThreads,
     realtime: RealtimeHub = RealtimeHub(),
     lastSeen: LastSeenTracker = LastSeenTracker(users),
 ) {
     installRequestLogging()
     install(ContentNegotiation) { json() }
     installRealtimeWebSockets()
-    installSupabaseAuthentication(verifier, users, lastSeen)
+    installSupabaseAuthentication(verifier, users, onDatabaseThread, lastSeen)
 
     routing {
         healthRoute()
-        databaseHealthRoute(databaseHealth)
+        databaseHealthRoute(databaseHealth, onDatabaseThread)
 
         authenticate(SUPABASE_AUTH) {
-            identityRoutes(users)
-            usernameRoutes(users)
-            userLookupRoutes(users)
-            allUsersRoutes(users, friendships)
-            friendRoutes(users, friendships, dashboard)
-            groupRoutes(users, groups)
-            profileRoutes(users, friendships, groups, dashboard)
-            seriesRoutes(users, series, realtime)
-            dashboardRoutes(dashboard)
-            historyRoutes(history)
-            gameRoutes(commands, realtime)
+            identityRoutes(users, onDatabaseThread)
+            usernameRoutes(users, onDatabaseThread)
+            userLookupRoutes(users, onDatabaseThread)
+            allUsersRoutes(users, friendships, onDatabaseThread)
+            friendRoutes(users, friendships, dashboard, onDatabaseThread)
+            groupRoutes(users, groups, onDatabaseThread)
+            profileRoutes(users, friendships, groups, dashboard, onDatabaseThread)
+            seriesRoutes(users, series, realtime, onDatabaseThread)
+            dashboardRoutes(dashboard, onDatabaseThread)
+            historyRoutes(history, onDatabaseThread)
+            gameRoutes(commands, realtime, onDatabaseThread)
             realtimeRoutes(realtime)
         }
     }
 }
 
-private fun Route.databaseHealthRoute(databaseHealth: DatabaseHealth) {
+private fun Route.databaseHealthRoute(
+    databaseHealth: DatabaseHealth,
+    onDatabaseThread: DatabaseThreads,
+) {
     get("/health/database") {
         call.response.header(HttpHeaders.CacheControl, "no-store")
 
-        when (databaseHealth.check()) {
+        when (onDatabaseThread { databaseHealth.check() }) {
             DatabaseHealthResult.Healthy ->
                 call.respondText(
                     text = """{"status":"ok"}""",

@@ -13,6 +13,7 @@ import com.jmussel.chessgame.server.api.RejectionReason
 import com.jmussel.chessgame.server.auth.AuthenticatedUser
 import com.jmussel.chessgame.server.auth.authenticatedUser
 import com.jmussel.chessgame.server.commandLogLine
+import com.jmussel.chessgame.server.db.DatabaseThreads
 import com.jmussel.chessgame.server.db.GameSurroundings
 import com.jmussel.chessgame.server.db.StoredGame
 import com.jmussel.chessgame.server.db.userIds
@@ -94,14 +95,15 @@ data class ClaimDrawRequest(
 fun Route.gameRoutes(
     commands: GameCommandService,
     realtime: RealtimeHub,
+    onDatabaseThread: DatabaseThreads,
 ) {
-    val views = GameViews(commands)
+    val views = GameViews(commands, onDatabaseThread)
 
     get("/games/{gameId}") {
         val caller = call.authenticatedUser()
         val gameId = call.gameId() ?: return@get
 
-        call.respondTo(commands.load(caller.userId, gameId), caller, views)
+        call.respondTo(onDatabaseThread { commands.load(caller.userId, gameId) }, caller, views)
     }
 
     // A finished game, ply by ply (`D100`, `M22.10`): participants only, and never a game still
@@ -111,7 +113,7 @@ fun Route.gameRoutes(
         val caller = call.authenticatedUser()
         val gameId = call.gameId() ?: return@get
 
-        when (val result = commands.load(caller.userId, gameId)) {
+        when (val result = onDatabaseThread { commands.load(caller.userId, gameId) }) {
             CommandResult.NoSuchGame -> call.respondText("No such game", status = HttpStatusCode.NotFound)
             CommandResult.NotAParticipant -> call.respondText("You are not playing this game", status = HttpStatusCode.Forbidden)
             is CommandResult.Applied ->
@@ -141,7 +143,7 @@ fun Route.gameRoutes(
         }
 
         call.respondTo(
-            commands.makeMove(caller.userId, gameId, request.expectedVersion, move).also { realtime.announce(it) },
+            onDatabaseThread { commands.makeMove(caller.userId, gameId, request.expectedVersion, move) }.also { realtime.announce(it) },
             caller,
             views,
         )
@@ -154,7 +156,7 @@ fun Route.gameRoutes(
         val request = call.receive<UndoMoveRequest>()
 
         call.respondTo(
-            commands.undoMove(caller.userId, gameId, request.expectedVersion).also { realtime.announce(it) },
+            onDatabaseThread { commands.undoMove(caller.userId, gameId, request.expectedVersion) }.also { realtime.announce(it) },
             caller,
             views,
         )
@@ -167,7 +169,7 @@ fun Route.gameRoutes(
         val request = call.receive<RedoRequest>()
 
         call.respondTo(
-            commands.redo(caller.userId, gameId, request.expectedVersion).also { realtime.announce(it) },
+            onDatabaseThread { commands.redo(caller.userId, gameId, request.expectedVersion) }.also { realtime.announce(it) },
             caller,
             views,
         )
@@ -180,7 +182,7 @@ fun Route.gameRoutes(
         val request = call.receive<UndoRequestCommand>()
 
         call.respondTo(
-            commands.requestUndo(caller.userId, gameId, request.expectedVersion).also { realtime.announce(it) },
+            onDatabaseThread { commands.requestUndo(caller.userId, gameId, request.expectedVersion) }.also { realtime.announce(it) },
             caller,
             views,
         )
@@ -193,7 +195,7 @@ fun Route.gameRoutes(
         val request = call.receive<UndoRequestCommand>()
 
         call.respondTo(
-            commands.acceptUndo(caller.userId, gameId, request.expectedVersion).also { realtime.announce(it) },
+            onDatabaseThread { commands.acceptUndo(caller.userId, gameId, request.expectedVersion) }.also { realtime.announce(it) },
             caller,
             views,
         )
@@ -206,7 +208,7 @@ fun Route.gameRoutes(
         val request = call.receive<UndoRequestCommand>()
 
         call.respondTo(
-            commands.declineUndo(caller.userId, gameId, request.expectedVersion).also { realtime.announce(it) },
+            onDatabaseThread { commands.declineUndo(caller.userId, gameId, request.expectedVersion) }.also { realtime.announce(it) },
             caller,
             views,
         )
@@ -219,7 +221,7 @@ fun Route.gameRoutes(
         val request = call.receive<DrawOfferCommand>()
 
         call.respondTo(
-            commands.offerDraw(caller.userId, gameId, request.expectedVersion).also { realtime.announce(it) },
+            onDatabaseThread { commands.offerDraw(caller.userId, gameId, request.expectedVersion) }.also { realtime.announce(it) },
             caller,
             views,
         )
@@ -232,7 +234,7 @@ fun Route.gameRoutes(
         val request = call.receive<DrawOfferCommand>()
 
         call.respondTo(
-            commands.acceptDraw(caller.userId, gameId, request.expectedVersion).also { realtime.announce(it) },
+            onDatabaseThread { commands.acceptDraw(caller.userId, gameId, request.expectedVersion) }.also { realtime.announce(it) },
             caller,
             views,
         )
@@ -245,7 +247,7 @@ fun Route.gameRoutes(
         val request = call.receive<DrawOfferCommand>()
 
         call.respondTo(
-            commands.declineDraw(caller.userId, gameId, request.expectedVersion).also { realtime.announce(it) },
+            onDatabaseThread { commands.declineDraw(caller.userId, gameId, request.expectedVersion) }.also { realtime.announce(it) },
             caller,
             views,
         )
@@ -258,7 +260,7 @@ fun Route.gameRoutes(
         val request = call.receive<ResignRequest>()
 
         call.respondTo(
-            commands.resign(caller.userId, gameId, request.expectedVersion).also { realtime.announce(it) },
+            onDatabaseThread { commands.resign(caller.userId, gameId, request.expectedVersion) }.also { realtime.announce(it) },
             caller,
             views,
         )
@@ -277,7 +279,7 @@ fun Route.gameRoutes(
         }
 
         call.respondTo(
-            commands.claimDraw(caller.userId, gameId, request.expectedVersion, claim).also { realtime.announce(it) },
+            onDatabaseThread { commands.claimDraw(caller.userId, gameId, request.expectedVersion, claim) }.also { realtime.announce(it) },
             caller,
             views,
         )
@@ -515,13 +517,14 @@ private suspend fun ApplicationCall.reject(
  */
 private class GameViews(
     private val commands: GameCommandService,
+    private val onDatabaseThread: DatabaseThreads,
 ) {
-    fun of(
+    suspend fun of(
         game: StoredGame,
         caller: AuthenticatedUser,
         read: GameSurroundings? = null,
     ): GameView {
-        val surroundings = read ?: commands.surroundingsOf(game)
+        val surroundings = read ?: onDatabaseThread { commands.surroundingsOf(game) }
         val opponentId = game.opponentOf(caller.userId)
         val opponent = requireNotNull(surroundings.players.find { it.id == opponentId }) { "A game always has two players" }
 

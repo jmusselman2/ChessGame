@@ -4,6 +4,7 @@ package com.jmussel.chessgame.server.series
 
 import com.jmussel.chessgame.server.api.SeriesSummary
 import com.jmussel.chessgame.server.auth.authenticatedUser
+import com.jmussel.chessgame.server.db.DatabaseThreads
 import com.jmussel.chessgame.server.db.UserRepository
 import com.jmussel.chessgame.server.db.userIds
 import com.jmussel.chessgame.server.realtime.RealtimeHub
@@ -45,13 +46,14 @@ fun Route.seriesRoutes(
     users: UserRepository,
     series: SeriesService,
     realtime: RealtimeHub,
+    onDatabaseThread: DatabaseThreads,
 ) {
     post("/series") {
         val caller = call.authenticatedUser()
 
         // A caller with no username would be the opponent in a game the other player cannot
         // see: their dashboard can only show people who have a name (`D081`, as `D045`).
-        if (users.find(caller.userId)?.username == null) {
+        if (onDatabaseThread { users.find(caller.userId) }?.username == null) {
             call.respondText("Claim a username before starting a game", status = HttpStatusCode.Forbidden)
             return@post
         }
@@ -63,7 +65,7 @@ fun Route.seriesRoutes(
             return@post
         }
 
-        val friend = users.findByUsername(requested)
+        val friend = onDatabaseThread { users.findByUsername(requested) }
         if (friend?.username == null) {
             call.respondText("No such user", status = HttpStatusCode.NotFound)
             return@post
@@ -81,7 +83,7 @@ fun Route.seriesRoutes(
             return@post
         }
 
-        val outcome = series.play(caller.userId, friend.id)
+        val outcome = onDatabaseThread { series.play(caller.userId, friend.id) }
 
         if (outcome.started) {
             // A game the other player did not ask for is the one thing they cannot find
@@ -114,7 +116,7 @@ fun Route.seriesRoutes(
             return@post
         }
 
-        when (val outcome = series.leave(caller.userId, seriesId)) {
+        when (val outcome = onDatabaseThread { series.leave(caller.userId, seriesId) }) {
             LeaveOutcome.NoSuchSeries ->
                 call.respondText("No such series", status = HttpStatusCode.NotFound)
 
@@ -132,7 +134,9 @@ fun Route.seriesRoutes(
                 }
 
                 val opponent =
-                    requireNotNull(users.find(outcome.series.opponentOf(caller.userId))) { "A series always has two players" }
+                    requireNotNull(onDatabaseThread { users.find(outcome.series.opponentOf(caller.userId)) }) {
+                        "A series always has two players"
+                    }
 
                 call.respond(SeriesSummary.of(outcome.series, opponent = opponent, viewer = caller.userId))
             }

@@ -2,6 +2,7 @@
 
 package com.jmussel.chessgame.server.auth
 
+import com.jmussel.chessgame.server.db.DatabaseThreads
 import com.jmussel.chessgame.server.db.UserRepository
 import com.jmussel.chessgame.server.user.LastSeenTracker
 import io.ktor.http.HttpStatusCode
@@ -47,12 +48,14 @@ class SupabaseAuthenticationProvider(
 ) : AuthenticationProvider(config) {
     private val verifier = config.verifier
     private val users = config.users
+    private val onDatabaseThread = config.onDatabaseThread
     private val lastSeen = config.lastSeen
 
     class Config internal constructor(
         name: String,
         internal val verifier: SupabaseTokenVerifier,
         internal val users: UserRepository,
+        internal val onDatabaseThread: DatabaseThreads,
         internal val lastSeen: LastSeenTracker?,
     ) : AuthenticationProvider.Config(name)
 
@@ -96,9 +99,10 @@ class SupabaseAuthenticationProvider(
 
         // Outside the best-effort boundary below: a user who cannot be resolved is not a
         // caller, so this failure still fails the request.
-        val user = users.resolveBySubject(identity.subject)
-
-        recordActivity(context.call, user.id)
+        val user =
+            onDatabaseThread {
+                users.resolveBySubject(identity.subject).also { recordActivity(context.call, it.id) }
+            }
 
         context.principal(
             AuthenticatedUser(
@@ -147,13 +151,14 @@ class SupabaseAuthenticationProvider(
 fun Application.installSupabaseAuthentication(
     verifier: SupabaseTokenVerifier,
     users: UserRepository,
+    onDatabaseThread: DatabaseThreads,
     lastSeen: LastSeenTracker? = LastSeenTracker(users),
     name: String = SUPABASE_AUTH,
 ) {
     install(Authentication) {
         register(
             SupabaseAuthenticationProvider(
-                SupabaseAuthenticationProvider.Config(name, verifier, users, lastSeen),
+                SupabaseAuthenticationProvider.Config(name, verifier, users, onDatabaseThread, lastSeen),
             ),
         )
     }

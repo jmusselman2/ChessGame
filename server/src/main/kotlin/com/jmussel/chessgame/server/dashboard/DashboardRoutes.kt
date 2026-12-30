@@ -5,6 +5,7 @@ package com.jmussel.chessgame.server.dashboard
 import com.jmussel.chessgame.server.api.DashboardEntry
 import com.jmussel.chessgame.server.auth.authenticatedUser
 import com.jmussel.chessgame.server.db.DashboardQueries
+import com.jmussel.chessgame.server.db.DatabaseThreads
 import io.ktor.server.response.respond
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.get
@@ -18,10 +19,15 @@ import kotlin.uuid.ExperimentalUuidApi
  *
  * Routes must sit behind authentication.
  */
-fun Route.dashboardRoutes(dashboard: DashboardQueries) {
+fun Route.dashboardRoutes(
+    dashboard: DashboardQueries,
+    onDatabaseThread: DatabaseThreads,
+) {
     get("/dashboard") {
         val caller = call.authenticatedUser()
 
-        call.respond(dashboard.activeSeriesFor(caller.userId).mapNotNull(DashboardEntry::of))
+        val active = onDatabaseThread { dashboard.activeSeriesFor(caller.userId) }
+
+        call.respond(active.mapNotNull(DashboardEntry::of))
     }
 }

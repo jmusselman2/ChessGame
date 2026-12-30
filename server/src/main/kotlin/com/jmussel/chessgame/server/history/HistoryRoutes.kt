@@ -4,6 +4,7 @@ package com.jmussel.chessgame.server.history
 
 import com.jmussel.chessgame.server.api.SeriesHistoryEntry
 import com.jmussel.chessgame.server.auth.authenticatedUser
+import com.jmussel.chessgame.server.db.DatabaseThreads
 import com.jmussel.chessgame.server.db.HistoryQueries
 import io.ktor.server.response.respond
 import io.ktor.server.routing.Route
@@ -20,10 +21,15 @@ import kotlin.uuid.ExperimentalUuidApi
  *
  * Routes must sit behind authentication.
  */
-fun Route.historyRoutes(history: HistoryQueries) {
+fun Route.historyRoutes(
+    history: HistoryQueries,
+    onDatabaseThread: DatabaseThreads,
+) {
     get("/history") {
         val caller = call.authenticatedUser()
 
-        call.respond(history.historyFor(caller.userId).mapNotNull(SeriesHistoryEntry::of))
+        val played = onDatabaseThread { history.historyFor(caller.userId) }
+
+        call.respond(played.mapNotNull(SeriesHistoryEntry::of))
     }
 }

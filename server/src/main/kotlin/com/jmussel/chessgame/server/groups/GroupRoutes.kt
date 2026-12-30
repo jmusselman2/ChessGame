@@ -6,6 +6,7 @@ import com.jmussel.chessgame.server.api.GroupSummary
 import com.jmussel.chessgame.server.api.toSummaryOrNull
 import com.jmussel.chessgame.server.auth.authenticatedUser
 import com.jmussel.chessgame.server.db.AddGroupMemberResult
+import com.jmussel.chessgame.server.db.DatabaseThreads
 import com.jmussel.chessgame.server.db.GroupRepository
 import com.jmussel.chessgame.server.db.LeaveGroupResult
 import com.jmussel.chessgame.server.db.UserRepository
@@ -39,11 +40,14 @@ import kotlin.uuid.Uuid
 fun Route.groupRoutes(
     users: UserRepository,
     groups: GroupRepository,
+    onDatabaseThread: DatabaseThreads,
 ) {
     get("/groups") {
         val caller = call.authenticatedUser()
 
-        call.respond(groups.groupsOf(caller.userId).map { GroupSummary.of(it, memberCount = groups.membersOf(it.id).size) })
+        val joined = onDatabaseThread { groups.groupsOf(caller.userId).map { it to groups.membersOf(it.id).size } }
+
+        call.respond(joined.map { (group, memberCount) -> GroupSummary.of(group, memberCount) })
     }
 
     post("/groups") {
@@ -52,7 +56,7 @@ fun Route.groupRoutes(
         // The same rule as adding a friend, for the same reason (`D045`): a group is
         // populated from the creator's friends and shown to its members, and a creator with
         // no name would be invisible to every one of them.
-        if (users.find(caller.userId)?.username == null) {
+        if (onDatabaseThread { users.find(caller.userId) }?.username == null) {
             call.respondText("Claim a username before creating a group", status = HttpStatusCode.Forbidden)
             return@post
         }
@@ -64,7 +68,7 @@ fun Route.groupRoutes(
             return@post
         }
 
-        val created = groups.create(caller.userId, name)
+        val created = onDatabaseThread { groups.create(caller.userId, name) }
 
         call.respond(status = HttpStatusCode.Created, message = GroupSummary.of(created, memberCount = 1))
     }
@@ -73,14 +77,19 @@ fun Route.groupRoutes(
         val caller = call.authenticatedUser()
         val groupId = call.groupId() ?: return@get
 
-        if (!groups.isMember(groupId, caller.userId)) {
+        val members =
+            onDatabaseThread {
+                if (groups.isMember(groupId, caller.userId)) groups.membersOf(groupId).mapNotNull(users::find) else null
+            }
+
+        if (members == null) {
             call.respondText("No such group", status = HttpStatusCode.NotFound)
             return@get
         }
 
         // A member with no username is a real member and is simply not listable, the same
         // way a nameless friend is not (`D045`).
-        call.respond(groups.membersOf(groupId).mapNotNull { users.find(it)?.toSummaryOrNull() })
+        call.respond(members.mapNotNull { it.toSummaryOrNull() })
     }
 
     post("/groups/{groupId}/members") {
@@ -93,13 +102,13 @@ fun Route.groupRoutes(
             return@post
         }
 
-        val target = users.findByUsername(requested)
+        val target = onDatabaseThread { users.findByUsername(requested) }
         if (target?.username == null) {
             call.respondText("No such user", status = HttpStatusCode.NotFound)
             return@post
         }
 
-        when (groups.addMember(groupId, actor = caller.userId, target = target.id)) {
+        when (onDatabaseThread { groups.addMember(groupId, actor = caller.userId, target = target.id) }) {
             AddGroupMemberResult.Added ->
                 call.respondText(target.username, status = HttpStatusCode.OK)
 
@@ -119,7 +128,7 @@ fun Route.groupRoutes(
         val caller = call.authenticatedUser()
         val groupId = call.groupId() ?: return@delete
 
-        when (groups.leave(groupId, caller.userId)) {
+        when (onDatabaseThread { groups.leave(groupId, caller.userId) }) {
             LeaveGroupResult.Left ->
                 // Says what leaving does and, as importantly, what it does not: `D049` makes
                 // this the release valve, and a player needs to know it costs them no game.

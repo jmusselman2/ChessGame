@@ -4,6 +4,7 @@ package com.jmussel.chessgame.server.user
 
 import com.jmussel.chessgame.server.api.toCurrentUser
 import com.jmussel.chessgame.server.auth.authenticatedUser
+import com.jmussel.chessgame.server.db.DatabaseThreads
 import com.jmussel.chessgame.server.db.UserRepository
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.log
@@ -34,22 +35,28 @@ import kotlin.uuid.ExperimentalUuidApi
  * approximate one would answer nothing. It is also not part of the response: a failure to
  * record engagement must not stop a player getting into the app.
  */
-fun Route.identityRoutes(users: UserRepository) {
+fun Route.identityRoutes(
+    users: UserRepository,
+    onDatabaseThread: DatabaseThreads,
+) {
     get("/me") {
         val caller = call.authenticatedUser()
-        val stored = users.find(caller.userId)
+        val stored =
+            onDatabaseThread {
+                users.find(caller.userId)?.also {
+                    // Recorded before responding but deliberately not allowed to affect the response.
+                    // Engagement data is worth having and worth nothing next to being able to play.
+                    try {
+                        users.touchLastLogin(caller.userId)
+                    } catch (failure: Exception) {
+                        call.application.log.warn("Could not record the session start for user ${caller.userId}", failure)
+                    }
+                }
+            }
 
         if (stored == null) {
             call.respondText("Unknown user", status = HttpStatusCode.Unauthorized)
             return@get
-        }
-
-        // Recorded before responding but deliberately not allowed to affect the response.
-        // Engagement data is worth having and worth nothing next to being able to play.
-        try {
-            users.touchLastLogin(caller.userId)
-        } catch (failure: Exception) {
-            call.application.log.warn("Could not record the session start for user ${caller.userId}", failure)
         }
 
         call.respond(stored.toCurrentUser())

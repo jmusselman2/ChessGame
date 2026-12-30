@@ -1,6 +1,7 @@
 package com.jmussel.chessgame.server.user
 
 import com.jmussel.chessgame.server.api.toSummaryOrNull
+import com.jmussel.chessgame.server.db.DatabaseThreads
 import com.jmussel.chessgame.server.db.UserRepository
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.response.respond
@@ -16,7 +17,10 @@ import io.ktor.server.routing.get
  * only needs "I know my friend's name" (`docs/PRODUCT.md`). The one listing is the
  * "All users" testing aid, which is separate and temporary ([allUsersRoutes], `D071`).
  */
-fun Route.userLookupRoutes(users: UserRepository) {
+fun Route.userLookupRoutes(
+    users: UserRepository,
+    onDatabaseThread: DatabaseThreads,
+) {
     get("/users/{username}") {
         val requested = call.parameters["username"].orEmpty()
 
@@ -25,7 +29,7 @@ fun Route.userLookupRoutes(users: UserRepository) {
             return@get
         }
 
-        val found = users.findByUsername(requested)?.toSummaryOrNull()
+        val found = onDatabaseThread { users.findByUsername(requested) }?.toSummaryOrNull()
 
         if (found == null) {
             call.respondText("No such user", status = HttpStatusCode.NotFound)

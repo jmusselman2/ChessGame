@@ -2,7 +2,9 @@ package com.jmussel.chessgame.server
 
 import com.jmussel.chessgame.server.auth.SupabaseTokenVerifier
 import com.jmussel.chessgame.server.db.DashboardQueries
+import com.jmussel.chessgame.server.db.DatabaseConfig
 import com.jmussel.chessgame.server.db.DatabaseHealth
+import com.jmussel.chessgame.server.db.DatabaseThreads
 import com.jmussel.chessgame.server.db.FriendshipRepository
 import com.jmussel.chessgame.server.db.GameRepository
 import com.jmussel.chessgame.server.db.GroupRepository
@@ -13,6 +15,7 @@ import com.jmussel.chessgame.server.realtime.RealtimeHub
 import com.jmussel.chessgame.server.series.seriesService
 import com.jmussel.chessgame.server.user.LastSeenTracker
 import io.ktor.server.application.Application
+import kotlinx.coroutines.Dispatchers
 import org.jetbrains.exposed.v1.jdbc.Database
 
 /**
@@ -27,6 +30,7 @@ fun Application.testModule(
     lastSeen: LastSeenTracker? = null,
     realtime: RealtimeHub = RealtimeHub(),
     databaseHealth: DatabaseHealth = DatabaseHealth(database),
+    onDatabaseThread: DatabaseThreads = DatabaseThreads(Dispatchers.IO.limitedParallelism(DatabaseConfig.DEFAULT_POOL_SIZE)),
 ) {
     val users = UserRepository(database)
     val series = seriesService(database)
@@ -42,6 +46,7 @@ fun Application.testModule(
         history = HistoryQueries(database),
         commands = GameCommandService(database, GameRepository(database), series, users),
         databaseHealth = databaseHealth,
+        onDatabaseThread = onDatabaseThread,
         realtime = realtime,
         lastSeen = lastSeen ?: LastSeenTracker(users),
     )

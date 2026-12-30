@@ -8,8 +8,11 @@ import com.jmussel.chessgame.server.api.SharedGroupView
 import com.jmussel.chessgame.server.auth.authenticatedUser
 import com.jmussel.chessgame.server.db.ChessRecord
 import com.jmussel.chessgame.server.db.DashboardQueries
+import com.jmussel.chessgame.server.db.DatabaseThreads
 import com.jmussel.chessgame.server.db.FriendshipRepository
 import com.jmussel.chessgame.server.db.GroupRepository
+import com.jmussel.chessgame.server.db.StoredGroup
+import com.jmussel.chessgame.server.db.StoredUser
 import com.jmussel.chessgame.server.db.UserRepository
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.response.respond
@@ -39,38 +42,61 @@ fun Route.profileRoutes(
     friendships: FriendshipRepository,
     groups: GroupRepository,
     dashboard: DashboardQueries,
+    onDatabaseThread: DatabaseThreads,
 ) {
     get("/profiles/{userId}") {
         val caller = call.authenticatedUser()
         val subjectId = runCatching { Uuid.parse(call.parameters["userId"].orEmpty()) }.getOrNull()
-        val subject = subjectId?.takeIf { it != caller.userId }?.let(users::find)
-        val username = subject?.username
+        val profile =
+            onDatabaseThread {
+                val subject = subjectId?.takeIf { it != caller.userId }?.let(users::find)
+                val username = subject?.username
 
-        val related =
-            subject != null &&
-                (friendships.areFriends(caller.userId, subject.id) || groups.shareAGroup(caller.userId, subject.id))
+                val related =
+                    subject != null &&
+                        (friendships.areFriends(caller.userId, subject.id) || groups.shareAGroup(caller.userId, subject.id))
 
-        if (subject == null || username == null || !related) {
+                if (subject == null || username == null || !related) {
+                    null
+                } else {
+                    val subjectsGroups = groups.groupsOf(subject.id).map { it.id }.toSet()
+
+                    StoredProfile(
+                        subject = subject,
+                        username = username,
+                        record = dashboard.chessRecordsFor(caller.userId)[subject.id] ?: ChessRecord(),
+                        sharedGroups = groups.groupsOf(caller.userId).filter { it.id in subjectsGroups },
+                    )
+                }
+            }
+
+        if (profile == null) {
             call.respondText(UNAVAILABLE, status = HttpStatusCode.NotFound)
             return@get
         }
 
-        val joined = requireNotNull(subject.createdAt) { "A stored user has a creation time" }.atOffset(ZoneOffset.UTC)
-        val subjectsGroups = groups.groupsOf(subject.id).map { it.id }.toSet()
-        val shared = groups.groupsOf(caller.userId).filter { it.id in subjectsGroups }
+        val joined = requireNotNull(profile.subject.createdAt) { "A stored user has a creation time" }.atOffset(ZoneOffset.UTC)
 
         call.respond(
             ProfileView(
-                userId = subject.id.toString(),
-                username = username,
+                userId = profile.subject.id.toString(),
+                username = profile.username,
                 joinedYear = joined.year,
                 joinedMonth = joined.monthValue,
-                record = RecordView.of(dashboard.chessRecordsFor(caller.userId)[subject.id] ?: ChessRecord()),
-                sharedGroups = shared.map { SharedGroupView(groupId = it.id.toString(), name = it.name) },
+                record = RecordView.of(profile.record),
+                sharedGroups = profile.sharedGroups.map { SharedGroupView(groupId = it.id.toString(), name = it.name) },
             ),
         )
     }
 }
+
+/** What was read of a subject the caller may see. */
+private class StoredProfile(
+    val subject: StoredUser,
+    val username: String,
+    val record: ChessRecord,
+    val sharedGroups: List<StoredGroup>,
+)
 
 /** What a profile the caller may not see, or that does not exist, is answered with. */
 private const val UNAVAILABLE = "No such profile"
