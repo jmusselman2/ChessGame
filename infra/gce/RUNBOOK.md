@@ -3,8 +3,9 @@
 **Status:** sections 1 and 2 were followed on 2026-12-28 (`M24.8`), and so was section 3 (`M24.9`),
 except that CI's run on `main` started the release, not a run by hand. Section 4 is in progress. The
 later ones have not been tried yet. Render still serves the beta. Every section
-needs the owner's approval first (`D117`, rule 8), except checking what is running. The design and
-its reasons are in [`docs/COMPUTE-ENGINE-DEPLOYMENT.md`](../../docs/COMPUTE-ENGINE-DEPLOYMENT.md).
+needs the owner's approval first (`D117`, rule 8), except checking what is running, and on stage what
+*Diagnose the running server* lists. The design and its reasons are in
+[`docs/COMPUTE-ENGINE-DEPLOYMENT.md`](../../docs/COMPUTE-ENGINE-DEPLOYMENT.md).
 
 ## Before anything
 
@@ -91,6 +92,72 @@ infra/gce/may-read.sh <role>
 | `refused` | It cannot. After a change of access, this can take 7 minutes or more to appear |
 | `no such secret` | The secret has not been created. Expected for production until section 6 |
 | `could not check` | **Stop.** It says nothing about the access. The message above it says why, such as an expired login. Fix that and check again |
+
+---
+
+## Diagnose the running server
+
+**Either,** `VM`. Debian's small `jattach` package, which `bootstrap.sh` installs, sends the server the
+commands that `jcmd` would: the JRE has no `jcmd`. Nothing here restarts the server.
+
+**On stage,** the owner approved these on 2026-12-30, without asking each time and until they say otherwise:
+`VM.version`, `VM.flags`, `Thread.print`, `GC.heap_info`, `GC.class_histogram`, `Compiler.queue`,
+`Compiler.codecache`, and JFR recordings of up to 5 minutes and 50 MB. **Ask the owner first** for a heap
+dump, any restart, any JVM setting change (native memory tracking included), and any use on production.
+
+There must be exactly one PID, and the same one afterwards:
+
+```bash
+PID="$(pgrep -u chessgame java)"; echo "$PID"
+sudo jattach "$PID" jcmd VM.version
+```
+
+**A thread dump,** what every thread is doing now. For something stuck, take two or three a few seconds apart:
+
+```bash
+sudo jattach "$PID" jcmd Thread.print
+```
+
+**A class histogram,** which objects fill the heap. It pauses the server briefly for a full garbage
+collection, so don't take one during a measurement:
+
+```bash
+sudo jattach "$PID" jcmd GC.class_histogram | head -40
+```
+
+**A JFR recording,** what the server spent its time on. Three rules first:
+
+- **Always turn off `InitialEnvironmentVariable`,** as below. A recording can otherwise contain
+  `DATABASE_URL` and its password.
+- **Treat every recording as sensitive** all the same. Never commit, attach or share one, and delete every
+  copy when you are done.
+- **Never record during a run that judges the CPU gate** (V2). Recording uses CPU itself.
+
+1. `VM`. Check memory first. Go on only if at least 250 MiB is `available`:
+
+   ```bash
+   free -m
+   ```
+
+2. `VM`. Record. `duration` is at most `5m`, and `maxsize` at most `50m`:
+
+   ```bash
+   sudo jattach "$PID" jcmd "JFR.start name=diagnosis settings=profile duration=60s maxsize=50m filename=/var/cache/chessgame/diagnosis.jfr jdk.InitialEnvironmentVariable#enabled=false"
+   sudo jattach "$PID" jcmd JFR.check
+   ```
+
+   It is finished when `JFR.check` no longer lists it.
+3. `laptop`. Download it outside the repository, and open it with a JDK's `jfr` or JDK Mission Control:
+
+   ```bash
+   D="$(mktemp -d)"; cd "$D"
+   gcloud compute scp --tunnel-through-iap --zone=us-central1-a --project=<project> chessgame:/var/cache/chessgame/diagnosis.jfr .
+   jfr summary diagnosis.jfr | grep InitialEnvironmentVariable
+   ```
+
+   *Expect:* a count of 0. If it is not, delete every copy and tell the owner.
+4. Delete every copy: `sudo rm /var/cache/chessgame/diagnosis.jfr` on the `VM`, and the folder `$D` on the
+   `laptop`.
 
 ---
 
@@ -299,13 +366,11 @@ V0 and V1, and V1's pass rules, are in `M24.9`'s entry in `docs/BACKLOG.md`.
 - **V1, after section 3, 20 minutes,** in the stage role, with the memory log's figures and
   `systemd-analyze blame | head`. The memory log's own timer writes only every 5 minutes, and V1 reads memory
   every minute. Don't leave an SSH session open meanwhile: it uses memory too. Don't update `main` either: that
-  installs a release and restarts the server. The JRE has no `jcmd`, but Debian's small `jattach` package
-  sends the same commands, so the JVM's native memory can be read without a JDK. It is not part of
-  `bootstrap.sh`: install it for the measurement and remove it afterwards. `VM`:
-  1. Install it, turn on tracking and restart:
+  installs a release and restarts the server. The JVM's native memory is read with `jattach` (*Diagnose the
+  running server*, above). `VM`:
+  1. Turn on tracking and restart:
 
      ```bash
-     sudo apt-get update && sudo apt-get install -y --no-install-recommends jattach
      sudo sed -i '/NativeMemoryTracking/! s/^JAVA_OPTS="/&-XX:NativeMemoryTracking=summary /' /etc/chessgame/chessgame.env
      sudo systemctl restart chessgame.service
      ```
@@ -320,7 +385,6 @@ V0 and V1, and V1's pass rules, are in `M24.9`'s entry in `docs/BACKLOG.md`.
      ```bash
      sudo sed -i 's/-XX:NativeMemoryTracking=summary //' /etc/chessgame/chessgame.env
      sudo systemctl restart chessgame.service
-     sudo apt-get purge -y jattach
      ```
 
   If only the memory trend fails, extend V1 once, to 40 minutes in total. If it still fails, or anything

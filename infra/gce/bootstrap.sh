@@ -101,8 +101,9 @@ run curl --fail --silent --show-error --location --output /etc/apt/keyrings/cadd
 export DEBIAN_FRONTEND=noninteractive
 run apt-get -o DPkg::Lock::Timeout=300 update
 # The libtss2 packages are what systemd-creds needs to use the vTPM.
+# jattach sends diagnostic commands to the running server: the JRE has no jcmd (the runbook).
 run apt-get -o DPkg::Lock::Timeout=300 install --yes --no-install-recommends \
-  caddy curl jq nftables openjdk-25-jre-headless systemd-zram-generator unattended-upgrades \
+  caddy curl jattach jq nftables openjdk-25-jre-headless systemd-zram-generator unattended-upgrades \
   libtss2-esys-3.0.2-0t64 libtss2-mu-4.0.1-0t64 libtss2-rc0t64 libtss2-tcti-device0t64
 
 heading "The machine"

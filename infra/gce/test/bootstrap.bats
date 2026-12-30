@@ -61,7 +61,7 @@ bootstrap() {
 @test "it installs the packages, the vTPM libraries included, and the project's files" {
   bootstrap
   local package
-  for package in caddy jq curl nftables openjdk-25-jre-headless systemd-zram-generator \
+  for package in caddy jattach jq curl nftables openjdk-25-jre-headless systemd-zram-generator \
     unattended-upgrades libtss2-esys-3.0.2-0t64 libtss2-mu-4.0.1-0t64 libtss2-rc0t64 \
     libtss2-tcti-device0t64; do
     contains "$(grep '^apt-get .*install' "$CALLS")" " $package"

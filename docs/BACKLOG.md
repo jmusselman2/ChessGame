@@ -1526,6 +1526,20 @@ players missed two speed limits, and that phase does not count. The readings, mi
 - **Conditions:** the server had been up for 100 minutes and through the runs above, so Java was mostly done compiling. All
   accounts had fresh tokens, as in the first V2. The recorder, removed since, took 0.002 vCPU.
 
+**`jattach` stays installed on stage, 2026-12-30.** The owner approved it, so that the running server can be diagnosed
+without a restart. This replaces V1's note above that it was purged and that `bootstrap.sh` does not install it.
+
+- **Installed:** Debian's `jattach` 2.2-1, the only package that apt added. `bootstrap.sh` now installs it, so a rebuilt VM
+  has it too. Its tests pass, but only the V7 rebuild proves it on a real VM.
+- **It works, on `28c9611`:** `VM.version`, `JFR.check`, `Thread.print` and `GC.class_histogram` all answered.
+- **Test recording:** 30 s from 03:46 America/Chicago, 388 KB, with 355 MiB available before and 348 after. It opened on the
+  laptop and had no `InitialEnvironmentVariable` event, and no database address with a password. Every copy is deleted.
+- **The server did not restart:** the same process before and after, `/health` still named `28c9611`, `/health/database`
+  answered `ok`, and no unit failed.
+- **Standing approval, on stage only and until the owner says otherwise:** the commands and limits listed in the runbook,
+  *Diagnose the running server*. A heap dump, a restart, a JVM setting change (native memory tracking included) and any use
+  on production still need the owner's approval first.
+
 **Left in `M24.9`:** V3's renewal rehearsal, V4 on the two devices, V6's cost after 3 to 7 days, V7's rebuild, V8, and then the
 design's estimates and its section 7. Each needs the owner, a device or time.
 
