@@ -74,6 +74,13 @@ class DatabaseWire(
         return finished.filterNot { it.isConnectionCheck }
     }
 
+    /** How many times HikariCP tests a connection before it hands it to [block]. */
+    fun connectionChecksOf(block: () -> Unit): Int {
+        finished.clear()
+        block()
+        return finished.takeWhile { it.isConnectionCheck }.size
+    }
+
     override fun close() {
         listener.close()
         sockets.forEach { runCatching { it.close() } }

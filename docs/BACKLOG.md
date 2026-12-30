@@ -1562,6 +1562,11 @@ only). It covers no migration, new dependency or cost, larger VM, JVM setting, h
    trip to find out who is asking: 9 trips for a move, 3 for a game load, 8 for an undo. Only callers with a username are
    remembered, by a hash of the token, never past its expiry, and at most 5,000 of them. `RememberedSignInTest` covers both
    expiries on a fake clock, claiming a name, attaching to a user, refused tokens, simultaneous requests and the limit.
+5. **A connection is tested only after 30 seconds unused, not half a second.** Each test was one more trip to the
+   database, on nearly every request of a normal game. The setting alone was not enough: with all six connections cut, the
+   next read failed, because a transaction is tried three times and met a cut one each time. So the first cut connection
+   found now closes the idle ones, and the next attempt opens a new one. `IdleConnectionTest` cuts every connection with
+   `pg_terminate_backend`, and one in the middle of a move: the next reads and moves succeed, and each move is there once.
 
 **Left in `M24.9`:** V3's renewal rehearsal, V4 on the two devices, V6's cost after 3 to 7 days, V7's rebuild, V8, and then the
 design's estimates and its section 7. Each needs the owner, a device or time.

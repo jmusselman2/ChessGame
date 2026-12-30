@@ -2,9 +2,11 @@ package com.jmussel.chessgame.server.db
 
 import com.zaxxer.hikari.HikariConfig
 import com.zaxxer.hikari.HikariDataSource
+import com.zaxxer.hikari.SQLExceptionOverride
 import java.net.URI
 import java.net.URLDecoder
 import java.nio.charset.StandardCharsets
+import java.sql.SQLException
 import java.time.Duration
 import javax.sql.DataSource
 
@@ -33,6 +35,10 @@ data class DatabaseConfig(
 
         /** Connections Flyway may hold at once while migrating. */
         const val MIGRATION_POOL_SIZE: Int = 3
+
+        /** How long a connection is idle before it is tested, and HikariCP's name for that in milliseconds. */
+        private val IDLE_BEFORE_TEST: Duration = Duration.ofSeconds(30)
+        private const val IDLE_TEST_PROPERTY = "com.zaxxer.hikari.aliveBypassWindowMs"
 
         /** The variable holding the development database URL. */
         const val DATABASE_URL: String = "DATABASE_URL"
@@ -99,13 +105,50 @@ data class DatabaseConfig(
      * server connects as `postgres`, which is also the Supabase dashboard's role, and a
      * `SET` holds for the whole session through Supabase's session pooler (`D077`).
      */
-    fun dataSource(): DataSource =
-        HikariDataSource(
+    fun dataSource(): DataSource {
+        testConnectionsOnlyWhenIdle()
+        val replaceTheRest = ReplaceTheRest()
+
+        return HikariDataSource(
             baseConfig().also {
                 it.maximumPoolSize = maximumPoolSize
                 it.connectionInitSql = timeouts.initSql
+                it.exceptionOverride = replaceTheRest
             },
-        )
+        ).also { replaceTheRest.pool = it }
+    }
+
+    /**
+     * When one connection turns out to be cut, closes every idle one too, so that the next attempt
+     * gets a new one.
+     *
+     * What cuts one, such as the database restarting, usually cuts them all, and they are no longer
+     * tested before use ([testConnectionsOnlyWhenIdle]). A transaction is tried three times, which is
+     * fewer than the pool has connections, so without this a request could meet a cut one each time
+     * and fail. PostgreSQL rolls back a transaction whose connection is cut, unless the cut comes
+     * while it commits, when it may have been saved. Either way a command that is tried again checks
+     * the game's version again (`D021`), so no move is made twice.
+     */
+    private class ReplaceTheRest : SQLExceptionOverride {
+        @Volatile
+        var pool: HikariDataSource? = null
+
+        override fun adjudicate(failure: SQLException): SQLExceptionOverride.Override {
+            val state = failure.sqlState.orEmpty()
+            if (state.startsWith(CONNECTION_FAILURE) || state in SERVER_GOING_AWAY) pool?.hikariPoolMXBean?.softEvictConnections()
+
+            // HikariCP still decides about the connection that failed, as it does without this.
+            return SQLExceptionOverride.Override.CONTINUE_EVICT
+        }
+
+        private companion object {
+            /** SQL's class of states for a connection that is broken or gone. */
+            const val CONNECTION_FAILURE = "08"
+
+            /** PostgreSQL ending the connection itself: by an administrator, in a crash, or while starting. */
+            val SERVER_GOING_AWAY = setOf("57P01", "57P02", "57P03")
+        }
+    }
 
     /**
      * A small pool for Flyway, with no timeouts. The caller closes it.
@@ -124,6 +167,20 @@ data class DatabaseConfig(
             it.password = password
             it.isAutoCommit = false
         }
+
+    /**
+     * Makes HikariCP hand out a connection without testing it first, unless nobody has used it for
+     * [IDLE_BEFORE_TEST]. A test is another trip to the database, and HikariCP makes one after half a
+     * second, which between a player's requests is nearly every time (`M24.9`).
+     *
+     * HikariCP reads this from a system property as each pool is built, and has no other setting for
+     * it. One given on the command line is kept.
+     */
+    private fun testConnectionsOnlyWhenIdle() {
+        if (System.getProperty(IDLE_TEST_PROPERTY) == null) {
+            System.setProperty(IDLE_TEST_PROPERTY, IDLE_BEFORE_TEST.toMillis().toString())
+        }
+    }
 
     /** Never prints the password. */
     override fun toString(): String = "DatabaseConfig(jdbcUrl=$jdbcUrl, username=$username)"

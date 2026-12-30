@@ -1681,6 +1681,10 @@ goes through `DatabaseThreads`, which has as many threads as the pool has connec
   answer stay outside, and an accepted command is announced before anything more is read for its answer.
 - `/health` uses no database thread, so it answers while every connection is busy.
 
+A connection is handed out untested unless it was idle for 30 seconds, because a test is a trip of its own. When one
+turns out to be cut, the pool closes its idle ones too, so the transaction's next try gets a new connection
+(`DatabaseConfig`).
+
 An accepted command's answer needs no read after its commit (`M24.9`). The command knows from its own locks whether
 the series goes on, and the server remembers usernames in memory, up to a limit. That is safe because a username
 never changes once taken; if that ever changes (`F13`, `D098`), the change has to clear the remembered name. A refused
