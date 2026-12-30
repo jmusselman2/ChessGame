@@ -21,7 +21,7 @@ internal object Notation {
                 else -> pieceMove(state, move, piece)
             }
 
-        return body + checkSuffix(ChessRules.applyMove(state, move))
+        return body + checkSuffix(state, move, piece.side)
     }
 
     /** `e4`, `exd5`, `exd6` for en passant, `e8=Q`, `dxe8=N`. */
@@ -31,18 +31,21 @@ internal object Notation {
         return (if (capture) "${move.from.fileChar}$CAPTURE" else "") + move.to.name + promotion
     }
 
-    /** `Nf3`, `Bxc6`, with only as much of the starting square as tells it apart: `Nbd2`, `R1e2`, `Qh4e1`. */
+    /**
+     * `Nf3`, `Bxc6`, with only as much of the starting square as tells it apart: `Nbd2`, `R1e2`, `Qh4e1`.
+     *
+     * Only the squares holding the same piece are asked whether it could go there too. Listing every
+     * legal move to find that out was most of what a game's notation cost (`M24.9`).
+     */
     private fun pieceMove(
         state: GameState,
         move: Move,
         piece: Piece,
     ): String {
         val rivals =
-            ChessRules
-                .legalMoves(state)
-                .filter { it.to == move.to && it.from != move.from && state.board.pieceAt(it.from) == piece }
-                .map { it.from }
-                .distinct()
+            state.board
+                .squaresOf(piece.side, piece.type)
+                .filter { it != move.from && LegalMoves.isLegal(state, Move(it, move.to)) }
         val from =
             when {
                 rivals.isEmpty() -> ""
@@ -55,12 +58,21 @@ internal object Notation {
         return "${piece.type.letter}$from$capture${move.to.name}"
     }
 
-    /** `#` when the move mates, `+` when it checks, nothing otherwise. */
-    private fun checkSuffix(after: GameState): String =
+    /**
+     * `#` when [side]'s move mates, `+` when it checks, nothing otherwise.
+     *
+     * The board alone shows a check. Mate needs the whole position, since an en passant capture may
+     * answer the check, so the move is applied only when it gives one.
+     */
+    private fun checkSuffix(
+        state: GameState,
+        move: Move,
+        side: Side,
+    ): String =
         when {
-            ChessRules.isCheckmate(after) -> MATE
-            ChessRules.isInCheck(after) -> CHECK
-            else -> ""
+            !Attacks.isInCheck(LegalMoves.boardAfter(state, move), side.opposite) -> ""
+            ChessRules.hasNoLegalMoves(ChessRules.applyMove(state, move)) -> MATE
+            else -> CHECK
         }
 
     private const val KING_SIDE = "O-O"

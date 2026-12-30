@@ -448,6 +448,9 @@ commit.
   first legal move. Both must agree with the full list, which `LegalityShortcutsTest` checks,
   so never build `legalMoves` from either. A speed-up here speeds up the server, the app and
   the computer's search alike, and must not change an answer.
+- **A game load writes the SAN of every move again,** so `Notation` never lists every legal move (`M24.9`).
+  `NotationEquivalenceTest` compares it with `FrozenNotation`, a copy of the slower code it replaced. Don't edit
+  the copy.
 - **Keep `chess-core` free of** Android, Ktor, serialization and database code.
   Wire mapping belongs in a server DTO, as `GameStateDocument` shows.
 

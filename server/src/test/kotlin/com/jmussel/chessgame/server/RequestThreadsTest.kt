@@ -148,6 +148,10 @@ class RequestThreadsTest {
                 )
             assertEquals(game.id.toString(), message.gameId)
             assertEquals(1, message.version)
+
+            // Last, so that the server has also finished the answer nobody is there for before it stops.
+            val loaded = server.get("/games/${game.id}", game.black).promptly()
+            assertEquals(1, json.decodeFromString<GameView>(loaded.body()).version)
         }
 
     private class Game(

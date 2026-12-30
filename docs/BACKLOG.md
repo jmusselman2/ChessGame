@@ -1282,6 +1282,35 @@ way to the database. Times are p50 / p95 over 35 seconds:
   route Ktor lists is exercised, and none takes a connection on another thread. Each of these was seen to fail: on
   the old behaviour, or with the new code broken on purpose.
 
+**Done locally, 2026-12-29: cheaper notation, identical text.** To tell a move from its rivals, `Notation` now asks only
+the other squares holding the same piece, instead of listing every legal move. It looks for a check on the board after
+the move, and applies the move to look for mate only when there is one. The legality check in `ChessRules.san` stays.
+
+CPU per game load on the laptop, by the server's whole process, compilation and garbage collection included. Each
+build ran alone, for 12 seconds a column:
+
+| | Move 4 | Move 40 | Move 78 |
+|---|---|---|---|
+| `33cd63e` | 2.2 ms | 5.2 ms | 8.6 ms |
+| With the thread fix | 2.7 ms | 5.1 ms | 8.3 ms |
+| With both fixes | 2.0 ms | 2.2 ms | 2.6 ms |
+| Notation's share, before and after | 19%, 4% | 62%, 17% | 73%, 21% |
+
+- **Counted as the baseline above was,** by request threads alone, both fixes give 1.6 to 1.7, 2.1 and 2.4 to 2.6 ms,
+  against its 2.0, 4.9 and 8.0. That method can read too low now, because a database thread that stops when idle takes
+  its count with it. The table therefore uses the whole process.
+- **The thread fix alone** costs too little CPU to tell from the noise: at most about 0.5 ms a request. Moves cost less
+  too, but 240 of them per column are too few for a figure.
+- **Speed and memory with both fixes,** by the same comparison as for the thread fix, run again: at 20 players a load took
+  157 / 203 ms and a move reached the opponent in 529 / 611 ms, against 648 / 1,636 and 1,649 / 2,821 on `33cd63e` beside it. At
+  40 players it was 186 / 295 and 561 / 715 ms. The old build again could not start 40. Native memory was 178.5 MiB at 20
+  players and 181.1 at 40, against 177.4 for the old build at 20; the working set was 183.8 and 196.7 MiB, against 180.7.
+  So the notation fix saves CPU and hardly changes the speed on the laptop, which has CPU to spare.
+- **Tests:** a frozen copy of the old code is compared with the new for every legal move in `LegalityShortcutsTest`'s
+  positions, 12 seeded random games and 19 hand-made positions, about 5 seconds in all. They pass on the old code by
+  design, so the new code was broken in five ways, and each was caught: ignoring pins, using the file for the rank,
+  missing a mate, forgetting that an en passant capture can answer a check, and leaving the captured pawn on the board.
+
 **V0's results,** from 02:50 to 14:20 America/Chicago on 2026-12-28, with no server on the VM. Every memory reading
 is in `infra/gce/measurements/v0-idle-memory.csv`, labelled with its group.
 

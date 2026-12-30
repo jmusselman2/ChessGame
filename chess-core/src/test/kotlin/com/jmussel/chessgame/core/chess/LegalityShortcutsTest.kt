@@ -12,15 +12,7 @@ import kotlin.test.assertTrue
  * would prove nothing.
  */
 class LegalityShortcutsTest {
-    /**
-     * The perft positions, one of each ending and a double check, and every position one move
-     * after each. Results are cleared, because a finished game answers without looking at the
-     * board.
-     */
-    private val positions: List<GameState> =
-        (FENS.map(::stateFromFen) + StandardPosition.newGame())
-            .flatMap { start -> listOf(start) + ChessRules.legalMoves(start).map { ChessRules.applyMove(start, it) } }
-            .map { it.copy(result = null) }
+    private val positions = POSITIONS
 
     @Test
     fun isLegalAcceptsExactlyTheListedMoves() {
@@ -83,8 +75,8 @@ class LegalityShortcutsTest {
     private fun describe(position: GameState): String =
         "${position.sideToMove} to move, ${position.castlingRights}, en passant ${position.enPassantTarget}\n${position.board}"
 
-    private companion object {
-        val FENS =
+    internal companion object {
+        private val FENS =
             listOf(
                 // M3ReferencePerftTest's positions.
                 "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1",
@@ -102,8 +94,18 @@ class LegalityShortcutsTest {
                 "7k/5K2/6Q1/8/8/8/8/8 b - - 0 1",
             )
 
+        /**
+         * The perft positions, one of each ending and a double check, and every position one move
+         * after each. Results are cleared, because a finished game answers without looking at the
+         * board. [NotationEquivalenceTest] uses them too.
+         */
+        val POSITIONS: List<GameState> =
+            (FENS.map(::stateFromFen) + StandardPosition.newGame())
+                .flatMap { start -> listOf(start) + ChessRules.legalMoves(start).map { ChessRules.applyMove(start, it) } }
+                .map { it.copy(result = null) }
+
         /** Every move that can be expressed: each pair of squares, with and without each promotion. */
-        val EVERY_MOVE: List<Move> =
+        private val EVERY_MOVE: List<Move> =
             Square.ALL.flatMap { from ->
                 (Square.ALL - from).flatMap { to ->
                     (listOf(null) + PieceType.PROMOTION_CHOICES).map { Move(from, to, it) }
