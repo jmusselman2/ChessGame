@@ -1689,6 +1689,11 @@ A connection is handed out untested unless it was idle for 30 seconds, because a
 turns out to be cut, the pool closes its idle ones too, so the transaction's next try gets a new connection
 (`DatabaseConfig`).
 
+An ordinary move writes the game, the move, its audit event and the player's last action in one statement
+(`GameRepository.saveMove`, `M24.9`). The last three depend on the first, which only changes a game that still has
+the version the move was made at, so either all four are written or none. Every other command, and a move that ends
+the game, keeps a statement for each, in the same transaction. Both take the values of a row from the same place.
+
 An accepted command's answer needs no read after its commit (`M24.9`). The command knows from its own locks whether
 the series goes on, and the server remembers usernames in memory, up to a limit. That is safe because a username
 never changes once taken; if that ever changes (`F13`, `D098`), the change has to clear the remembered name. A refused

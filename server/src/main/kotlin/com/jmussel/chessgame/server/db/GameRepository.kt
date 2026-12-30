@@ -485,56 +485,16 @@ class GameRepository(
     ): StoredGame =
         transaction(database) {
             val id = stored.id
-            val nextVersion = stored.version + 1
             val now = storedNow()
-            val lastChange = change?.let { LastChange(it, requireNotNull(actor) { "A change has an actor" }, stored.version, undoneMove) }
-            require(undo.pendingFrom == null || !game.isOver) { "A finished game has no undo request pending" }
-            require(game.redoPath.isEmpty() || !game.isOver) { "A finished game offers no Redo" }
-            require(draw?.offeredBy == null || !game.isOver) { "A finished game has no draw offer pending" }
-            val requestOnly = draw != null
+            val saved = next(stored, game, now, actor, change, undo, undoneMove, draw)
 
             // A game that was already finished keeps the moment it ended; this write is
             // what ends it only if it found the game still running.
             val finalizing = game.isOver && stored.endedAt == null
 
-            val saved =
-                stored.copy(
-                    version = nextVersion,
-                    game = game,
-                    endedAt = if (game.isOver) stored.endedAt ?: now else null,
-                    undo = undo,
-                    lastChange = lastChange,
-                    hasStarted = stored.hasStarted || change == ChangeKind.MOVE,
-                    draw = draw ?: DrawRecord(blocked = stored.draw.blocked && change != ChangeKind.MOVE),
-                    playVersion = if (requestOnly) stored.playVersion else nextVersion,
-                )
-
             val updated =
                 GamesTable.update({ (GamesTable.id eq id) and (GamesTable.version eq stored.version) }) { row ->
-                    row[GamesTable.status] = statusOf(game)
-                    row[GamesTable.version] = nextVersion
-                    row[GamesTable.sideToMove] = game.sideToMove.name
-                    row[GamesTable.state] = GameStateDocument.of(game.state)
-                    row[GamesTable.result] = game.result?.outcome?.name
-                    row[GamesTable.terminationReason] = game.result?.reason?.name
-                    row[GamesTable.updatedAt] = now
-                    row[GamesTable.endedAt] = saved.endedAt
-                    row[GamesTable.undoRequestedBy] = undo.pendingFrom
-                    row[GamesTable.undoAnswer] = undo.answer?.kind?.name
-                    row[GamesTable.undoAnswerRequester] = undo.answer?.requester
-                    row[GamesTable.undoAnswerRequesterMove] = undo.answer?.requesterMove?.let(::storedMove)
-                    row[GamesTable.undoAnswerReplyMove] = undo.answer?.replyMove?.let(::storedMove)
-                    row[GamesTable.lastChangeKind] = lastChange?.kind?.name
-                    row[GamesTable.lastChangeActor] = lastChange?.actor
-                    row[GamesTable.lastChangeVersion] = lastChange?.appliedTo
-                    row[GamesTable.lastChangeMove] = lastChange?.undoneMove?.let(::storedMove)
-                    row[GamesTable.redoPath] = game.redoPath.map(UndoneOperationDocument::of)
-                    row[GamesTable.hasStarted] = saved.hasStarted
-                    row[GamesTable.drawOfferedBy] = saved.draw.offeredBy
-                    row[GamesTable.drawOfferedVersion] = saved.draw.offeredAt
-                    row[GamesTable.undoRequestedVersion] = undo.pendingSince
-                    row[GamesTable.drawOfferBlocked] = saved.draw.blocked
-                    row[GamesTable.playVersion] = saved.playVersion
+                    gameValues(saved, now).writeTo(row)
                 }
 
             if (updated == 0) {
@@ -553,7 +513,7 @@ class GameRepository(
                     type,
                     now,
                     buildJsonObject {
-                        put("version", nextVersion)
+                        put("version", saved.version)
                         if (crossing) put("crossing", true)
                         auditDetail?.forEach { (key, value) -> put(key, value) }
                     },
@@ -569,7 +529,7 @@ class GameRepository(
                     at = now,
                     payload =
                         buildJsonObject {
-                            put("version", nextVersion)
+                            put("version", saved.version)
                             put("result", game.result?.outcome?.name)
                             put("terminationReason", game.result?.reason?.name)
                         },
@@ -577,6 +537,154 @@ class GameRepository(
             }
 
             saved
+        }
+
+    /**
+     * [save] for the ordinary move that made [game] from [stored] and did not end it, which is nearly
+     * every command there is. It leaves the same rows as [save] with [ChangeKind.MOVE] and a record of
+     * [actor]'s action beside it, but in one statement ([writeMove]), and so in one trip to the
+     * database instead of four (`M24.9`).
+     *
+     * If the game has moved on from [stored], nothing at all is written.
+     */
+    fun saveMove(
+        stored: StoredGame,
+        game: ChessGame,
+        auditEvent: String,
+        actor: Uuid,
+    ): StoredGame =
+        transaction(database) {
+            require(!game.isOver) { "A move that ends the game also settles it" }
+            val before = stored.game.history
+            check(game.history.size == before.size + 1 && game.history.subList(0, before.size) == before) {
+                "The new history of game ${stored.id} is not its stored one and a move"
+            }
+
+            val now = storedNow()
+            val saved = next(stored, game, now, actor, ChangeKind.MOVE)
+            val written =
+                writeMove(
+                    gameId = stored.id,
+                    expectedVersion = stored.version,
+                    game = gameValues(saved, now),
+                    move = moveValues(stored.id, ply = game.history.size, game.history.last(), now),
+                    event =
+                        eventValues(
+                            stored.id,
+                            stored.seriesId,
+                            actor,
+                            auditEvent,
+                            buildJsonObject { put("version", saved.version) },
+                            now,
+                        ),
+                    actor = actor,
+                    actedAt = now,
+                )
+            if (!written) throw StaleGameVersionException(stored.id, stored.version, currentVersion(stored.id))
+
+            saved
+        }
+
+    /** [stored] once [change] has turned it into [game], as it will be stored. See [save]. */
+    private fun next(
+        stored: StoredGame,
+        game: ChessGame,
+        now: OffsetDateTime,
+        actor: Uuid?,
+        change: ChangeKind?,
+        undo: UndoRecord = UndoRecord(),
+        undoneMove: Move? = null,
+        draw: DrawRecord? = null,
+    ): StoredGame {
+        require(undo.pendingFrom == null || !game.isOver) { "A finished game has no undo request pending" }
+        require(game.redoPath.isEmpty() || !game.isOver) { "A finished game offers no Redo" }
+        require(draw?.offeredBy == null || !game.isOver) { "A finished game has no draw offer pending" }
+        val version = stored.version + 1
+
+        return stored.copy(
+            version = version,
+            game = game,
+            endedAt = if (game.isOver) stored.endedAt ?: now else null,
+            undo = undo,
+            lastChange = change?.let { LastChange(it, requireNotNull(actor) { "A change has an actor" }, stored.version, undoneMove) },
+            hasStarted = stored.hasStarted || change == ChangeKind.MOVE,
+            draw = draw ?: DrawRecord(blocked = stored.draw.blocked && change != ChangeKind.MOVE),
+            // Without a draw record this is a gameplay change, and not only a request.
+            playVersion = if (draw != null) stored.playVersion else version,
+        )
+    }
+
+    /** What a save writes to [saved]'s own row. */
+    private fun gameValues(
+        saved: StoredGame,
+        now: OffsetDateTime,
+    ): RowValues =
+        RowValues {
+            val game = saved.game
+            val undo = saved.undo
+            val lastChange = saved.lastChange
+
+            this[GamesTable.status] = statusOf(game)
+            this[GamesTable.version] = saved.version
+            this[GamesTable.sideToMove] = game.sideToMove.name
+            this[GamesTable.state] = GameStateDocument.of(game.state)
+            this[GamesTable.result] = game.result?.outcome?.name
+            this[GamesTable.terminationReason] = game.result?.reason?.name
+            this[GamesTable.updatedAt] = now
+            this[GamesTable.endedAt] = saved.endedAt
+            this[GamesTable.undoRequestedBy] = undo.pendingFrom
+            this[GamesTable.undoAnswer] = undo.answer?.kind?.name
+            this[GamesTable.undoAnswerRequester] = undo.answer?.requester
+            this[GamesTable.undoAnswerRequesterMove] = undo.answer?.requesterMove?.let(::storedMove)
+            this[GamesTable.undoAnswerReplyMove] = undo.answer?.replyMove?.let(::storedMove)
+            this[GamesTable.lastChangeKind] = lastChange?.kind?.name
+            this[GamesTable.lastChangeActor] = lastChange?.actor
+            this[GamesTable.lastChangeVersion] = lastChange?.appliedTo
+            this[GamesTable.lastChangeMove] = lastChange?.undoneMove?.let(::storedMove)
+            this[GamesTable.redoPath] = game.redoPath.map(UndoneOperationDocument::of)
+            this[GamesTable.hasStarted] = saved.hasStarted
+            this[GamesTable.drawOfferedBy] = saved.draw.offeredBy
+            this[GamesTable.drawOfferedVersion] = saved.draw.offeredAt
+            this[GamesTable.undoRequestedVersion] = undo.pendingSince
+            this[GamesTable.drawOfferBlocked] = saved.draw.blocked
+            this[GamesTable.playVersion] = saved.playVersion
+        }
+
+    /** The row of the move [record], played as [ply]. */
+    private fun moveValues(
+        gameId: Uuid,
+        ply: Int,
+        record: MoveRecord,
+        now: OffsetDateTime,
+    ): RowValues =
+        RowValues {
+            this[MovesTable.id] = Uuid.random()
+            this[MovesTable.gameId] = gameId
+            this[MovesTable.ply] = ply
+            this[MovesTable.side] = record.positionBefore.sideToMove.name
+            this[MovesTable.fromSquare] = record.move.from.name
+            this[MovesTable.toSquare] = record.move.to.name
+            this[MovesTable.promotion] = record.move.promotion?.name
+            this[MovesTable.positionBefore] = GameStateDocument.of(record.positionBefore)
+            this[MovesTable.createdAt] = now
+        }
+
+    /** The row of one audit event. Append-only: nothing ever updates or deletes these rows. */
+    private fun eventValues(
+        gameId: Uuid,
+        seriesId: Uuid,
+        actor: Uuid?,
+        type: String,
+        payload: JsonObject,
+        at: OffsetDateTime,
+    ): RowValues =
+        RowValues {
+            this[GameEventsTable.gameId] = gameId
+            this[GameEventsTable.seriesId] = seriesId
+            this[GameEventsTable.actorId] = actor
+            this[GameEventsTable.type] = type
+            this[GameEventsTable.payload] = payload
+            this[GameEventsTable.createdAt] = at
         }
 
     /** Every game of [seriesId], in the order they were played. */
@@ -603,7 +711,7 @@ class GameRepository(
                 .map(::toStoredGameEvent)
         }
 
-    /** Appends one audit event. Append-only: nothing ever updates or deletes these rows. */
+    /** Appends one audit event. */
     private fun recordEvent(
         gameId: Uuid,
         seriesId: Uuid,
@@ -612,14 +720,7 @@ class GameRepository(
         at: OffsetDateTime,
         payload: JsonObject,
     ) {
-        GameEventsTable.insert { row ->
-            row[GameEventsTable.gameId] = gameId
-            row[GameEventsTable.seriesId] = seriesId
-            row[GameEventsTable.actorId] = actor
-            row[GameEventsTable.type] = type
-            row[GameEventsTable.payload] = payload
-            row[GameEventsTable.createdAt] = at
-        }
+        GameEventsTable.insert { row -> eventValues(gameId, seriesId, actor, type, payload, at).writeTo(row) }
     }
 
     /** The version the row holds right now, for reporting a lost race. */
@@ -689,15 +790,7 @@ class GameRepository(
         val now = storedNow()
 
         MovesTable.batchInsert(records.withIndex(), shouldReturnGeneratedValues = false) { (index, record) ->
-            this[MovesTable.id] = Uuid.random()
-            this[MovesTable.gameId] = gameId
-            this[MovesTable.ply] = firstPly + index
-            this[MovesTable.side] = record.positionBefore.sideToMove.name
-            this[MovesTable.fromSquare] = record.move.from.name
-            this[MovesTable.toSquare] = record.move.to.name
-            this[MovesTable.promotion] = record.move.promotion?.name
-            this[MovesTable.positionBefore] = GameStateDocument.of(record.positionBefore)
-            this[MovesTable.createdAt] = now
+            moveValues(gameId, firstPly + index, record, now).writeTo(this)
         }
     }
 

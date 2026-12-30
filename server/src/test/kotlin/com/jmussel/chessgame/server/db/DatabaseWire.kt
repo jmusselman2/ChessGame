@@ -25,10 +25,11 @@ data class RoundTrip(
     val isConnectionCheck: Boolean
         get() = statements.all { it.isBlank() || it.equals("BEGIN", ignoreCase = true) }
 
+    /** How many times these statements say to [verb] rows of [table], several in one statement included. */
     fun count(
         verb: String,
         table: String,
-    ): Int = statements.count { it.startsWith("$verb $table", ignoreCase = true) }
+    ): Int = statements.sumOf { Regex("\\b$verb $table\\b", RegexOption.IGNORE_CASE).findAll(it).count() }
 }
 
 /**

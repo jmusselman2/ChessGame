@@ -1577,6 +1577,27 @@ only). It covers no migration, new dependency or cost, larger VM, JVM setting, h
    read, with the same sounds and motion, and still reads in every case where `D121` always did. Older apps ignore it, and
    new ones work with an older server. The load tool follows the same rules. In a game on an emulator against the local
    server, each of six moves by the opponent appeared on the board, and the server's log shows twelve moves and no game load.
+8. **A move's four writes in one statement.** The game, the move, the audit event and the player's last action, for every move
+   that does not end the game: 6 trips instead of 9. If the game's version has moved on, nothing at all is written. The
+   locks, their order and the schema are the same. `MoveStatementTest` compares the rows with those of the four statements,
+   column by column, for captures, castling, en passant, promotion, requests cleared by a move, and Redo by playing the
+   retained move, and makes each part fail in turn.
+
+**All eight together, on the laptop, 2026-12-30,** before the last one was released: `28c9611` and then the new version, each
+with two processors, the VM's Java options, a fresh database, and 14 ms added each way to it. Neither run had a wrong game, a
+lost or doubled move, a failed request or a dropped socket:
+
+| p50 / p95 | 20 players, 5 min: before | after | 40 players, 10 min: before | after |
+|---|---|---|---|---|
+| Move to opponent | 611 / 715 ms | 249 / 298 | 590 / 688 ms | 232 / 294 |
+| The move's own answer | 485 / 562 ms | 249 / 299 | 469 / 545 ms | 233 / 294 |
+| Game load | 193 / 249 ms | 109 / 151 | 187 / 250 ms | 111 / 140 |
+| Requests a second | 4.4 | 2.4 | 8.9 | 4.9 |
+| CPU of the server | 0.049 vCPU | 0.033 | 0.045 vCPU | 0.027 |
+| Working set, most | 202 MB | 198 | 209 MB | 206 |
+| Connections in use, mean | 0.9 | 0.9 | 1.8 | 1.2 |
+
+The laptop has CPU to spare and a different processor, so only stage can say what the VM saves.
 
 **Left in `M24.9`:** V3's renewal rehearsal, V4 on the two devices, V6's cost after 3 to 7 days, V7's rebuild, V8, and then the
 design's estimates and its section 7. Each needs the owner, a device or time.

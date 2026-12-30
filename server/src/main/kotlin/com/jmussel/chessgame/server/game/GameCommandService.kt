@@ -153,6 +153,8 @@ class GameCommandService(
      * mutation* comes through here — `load` returns `Applied` too and is a read, which is
      * why this is not hung off `CommandResult.Applied`.
      *
+     * An ordinary move records it in its own statement instead ([GameRepository.saveMove]).
+     *
      * [users] is optional so a test that only cares about game rules need not wire it.
      */
     private fun recordAction(userId: Uuid) {
@@ -228,21 +230,26 @@ class GameCommandService(
 
                 val played = ChessRules.applyMove(stored.game, move)
 
-                val saved =
-                    try {
-                        games.save(
-                            stored = stored,
-                            game = played,
-                            auditEvent = MOVE_MADE,
-                            actor = userId,
-                            change = ChangeKind.MOVE,
+                try {
+                    if (played.isOver) {
+                        applied(
+                            userId,
+                            games.save(
+                                stored = stored,
+                                game = played,
+                                auditEvent = MOVE_MADE,
+                                actor = userId,
+                                change = ChangeKind.MOVE,
+                            ),
                         )
-                    } catch (_: StaleGameVersionException) {
-                        // Another command won the race between the read and the write.
-                        return@onGameAndSeries CommandResult.StaleVersion(reload(gameId, stored))
+                    } else {
+                        // Records the player's action too, and there is nothing to settle.
+                        CommandResult.Applied(games.saveMove(stored, played, auditEvent = MOVE_MADE, actor = userId))
                     }
-
-                applied(userId, saved)
+                } catch (_: StaleGameVersionException) {
+                    // Another command won the race between the read and the write.
+                    CommandResult.StaleVersion(reload(gameId, stored))
+                }
             } ?: CommandResult.NotAParticipant
         }
 

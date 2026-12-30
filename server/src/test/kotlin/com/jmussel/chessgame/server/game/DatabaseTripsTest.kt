@@ -130,8 +130,8 @@ class DatabaseTripsTest {
 
     /**
      * One transaction: lock the series, lock the game, read its seats and
-     * its moves, write the game, the move, the audit event and the player's activity, and commit. The
-     * answer reads nothing more.
+     * its moves, write the game, the move, the audit event and the player's activity in one statement
+     * ([writeMove][com.jmussel.chessgame.server.db.writeMove]), and commit. The answer reads nothing more.
      */
     @Test
     fun aMoveMakesTheSameTripsHoweverLongTheGameIs() {
@@ -234,7 +234,7 @@ class DatabaseTripsTest {
     private companion object {
         val MEASURED_MOVES = listOf(1, 10, 80)
 
-        const val MOVE_TRIPS_THROUGH_COMMIT = 9
+        const val MOVE_TRIPS_THROUGH_COMMIT = 6
 
         /** An undo or a redo locks its game's row alone. */
         const val UNDO_TRIPS_THROUGH_COMMIT = 8
