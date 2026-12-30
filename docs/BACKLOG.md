@@ -1567,6 +1567,11 @@ only). It covers no migration, new dependency or cost, larger VM, JVM setting, h
    next read failed, because a transaction is tried three times and met a cut one each time. So the first cut connection
    found now closes the idle ones, and the next attempt opens a new one. `IdleConnectionTest` cuts every connection with
    `pg_terminate_backend`, and one in the middle of a move: the next reads and moves succeed, and each move is there once.
+6. **Shorter logs, kept once.** Caddy's line for a request has only the time, level, client address, method, host, path,
+   User-Agent, status, duration and size. The server's own line names the caller's internal user ID. On the VM, `rsyslog`
+   and its socket are off, because the journal has every line already. Google's startup-script units want `rsyslog`, so it
+   is masked as well as disabled, and its log rotation is set aside, or `logrotate` would fail. How to check and undo it is
+   in the runbook, section 2.
 
 **Left in `M24.9`:** V3's renewal rehearsal, V4 on the two devices, V6's cost after 3 to 7 days, V7's rebuild, V8, and then the
 design's estimates and its section 7. Each needs the owner, a device or time.

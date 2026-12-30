@@ -2,9 +2,11 @@
 
 package com.jmussel.chessgame.server
 
+import com.jmussel.chessgame.server.auth.AuthenticatedUser
 import io.ktor.server.application.Application
 import io.ktor.server.application.ApplicationCall
 import io.ktor.server.application.install
+import io.ktor.server.auth.principal
 import io.ktor.server.plugins.calllogging.CallLogging
 import io.ktor.server.request.httpMethod
 import io.ktor.server.request.path
@@ -15,8 +17,8 @@ import kotlin.uuid.Uuid
 /**
  * What the server writes down about a request.
  *
- * Enough to work out what happened — the method, the path, the status — and nothing that
- * would be dangerous to keep. Headers are never logged, so the bearer token that is on
+ * Enough to work out what happened — the method, the path, the status, and the internal id of
+ * the user when the server knows it (`M24.9`) — and nothing that would be dangerous to keep. Headers are never logged, so the bearer token that is on
  * every authenticated request cannot leak into a log file, and neither can the Supabase
  * key. Bodies are never logged either: a move is small, but a log full of them is a copy
  * of the game state living somewhere with weaker access rules than the database.
@@ -53,7 +55,7 @@ fun Application.installRequestLogging() {
         // bury everything else.
         filter { call -> call.request.path() != HEALTH_PATH }
 
-        format { call -> "${call.request.httpMethod.value} ${call.request.path()} -> ${statusOf(call)}" }
+        format { call -> "${call.request.httpMethod.value} ${call.request.path()} -> ${statusOf(call)}${userOf(call)}" }
     }
 }
 
@@ -71,6 +73,9 @@ fun commandLogLine(
     expectedVersion: Long,
     outcome: String,
 ): String = "$action user=$userId game=$gameId expectedVersion=$expectedVersion outcome=$outcome"
+
+/** ` user=<internal user id>` when the request's token led to a user, and nothing otherwise. */
+private fun userOf(call: ApplicationCall): String = call.principal<AuthenticatedUser>()?.let { " user=${it.userId}" }.orEmpty()
 
 private fun statusOf(call: ApplicationCall): String {
     val status = call.response.status()

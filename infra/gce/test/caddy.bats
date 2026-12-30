@@ -11,6 +11,11 @@ setup() {
   BAD="$BATS_TEST_TMPDIR/Caddyfile"
 }
 
+teardown() {
+  # shellcheck disable=SC2046 # one word for each process
+  if [ -n "$(jobs -p)" ]; then kill $(jobs -p) 2>/dev/null || true; fi
+}
+
 # adapted <stage mode> <production mode>: the JSON Caddy would run.
 adapted() {
   STAGE_HOST=api-stage.example.invalid PRODUCTION_HOST=api.example.invalid \
@@ -52,6 +57,74 @@ rejected() {
   [ "$(jq -r '.upstreams[0].dial' <<<"$proxy")" = render.example.invalid:443 ]
   [ "$(jq -r '.transport.tls | type' <<<"$proxy")" = object ]
   [ "$(jq -r '.headers.request.set.Host[0]' <<<"$proxy")" = render.example.invalid ]
+}
+
+# serve: runs the project's Caddyfile, with a stand-in for the game server. Only what this container
+# cannot have is changed: a certificate, and so the port. Everything Caddy logs goes to $LOG.
+serve() {
+  LOG="$BATS_TEST_TMPDIR/caddy.log"
+  adapted local off | jq 'del(.apps.tls) | .apps.http.servers
+    |= map_values(.listen = ["127.0.0.1:18080"] | .automatic_https = {disable: true})' >"$BATS_TEST_TMPDIR/run.json"
+  caddy respond --listen 127.0.0.1:8080 hello >/dev/null 2>&1 3>&- &
+  caddy run --config "$BATS_TEST_TMPDIR/run.json" >"$LOG" 2>&1 3>&- &
+  curl --silent --output /dev/null --retry 50 --retry-delay 0 --retry-all-errors --retry-max-time 10 \
+    http://127.0.0.1:8080/
+  curl --silent --output /dev/null --retry 50 --retry-delay 0 --retry-all-errors --retry-max-time 10 \
+    http://127.0.0.1:18080/ready
+}
+
+# logged <text>: the one line Caddy logged that has it, once it is there.
+logged() {
+  for _ in {1..50}; do
+    if grep -F -- "$1" "$LOG"; then return 0; fi
+    sleep 0.1
+  done
+  echo "never logged: $1" >&2
+  return 1
+}
+
+# fields: the name of every value in the JSON on standard input.
+fields() {
+  jq -r 'paths(scalars) | join(">")' | sort | tr '\n' ' '
+}
+
+@test "request log: exactly these fields, the path without its query, and no other header" {
+  local line
+  serve
+  curl --silent --header 'Host: api-stage.example.invalid' --user-agent 'ChessGame (Android)' \
+    --header 'Authorization: Bearer SECRET-1' --header 'Cookie: session=SECRET-2' --header 'X-Any: SECRET-3' \
+    'http://127.0.0.1:18080/games/7?token=SECRET-4&x=1'
+  line="$(logged /games/7)"
+  [ "$(fields <<<"$line")" = \
+    "duration level request>client_ip request>host request>method request>uri size status ts user_agent " ]
+  [ "$(jq -c '[.level, .request, .size, .status, .user_agent]' <<<"$line")" = \
+    '["info",{"client_ip":"127.0.0.1","method":"GET","host":"api-stage.example.invalid","uri":"/games/7"},5,200,"ChessGame (Android)"]' ]
+  [ "$(jq '.ts > 1700000000 and .duration > 0' <<<"$line")" = true ]
+  lacks "$(cat "$LOG")" SECRET
+}
+
+@test "request log: a request for no site of ours leaves no more than that either" {
+  local line
+  serve
+  curl --silent --header 'Host: other.example.invalid' --header 'Cookie: SECRET-1' 'http://127.0.0.1:18080/scan?q=SECRET-2'
+  line="$(logged /scan)"
+  [ "$(fields <<<"$line")" = \
+    "duration level request>client_ip request>host request>method request>uri size status ts " ]
+  lacks "$(cat "$LOG")" SECRET
+}
+
+@test "request log: Caddy's own warnings and errors stay whole, once each" {
+  serve
+  kill %1
+  curl --silent --output /dev/null --header 'Host: api-stage.example.invalid' http://127.0.0.1:18080/broken
+  logged '"logger":"http.log.error"' >"$BATS_TEST_TMPDIR/error"
+  [ "$(wc -l <"$BATS_TEST_TMPDIR/error")" -eq 1 ]
+  jq -e '.level == "error" and (.msg | contains("connection refused")) and .status == 502
+    and .request.headers and .err_trace' "$BATS_TEST_TMPDIR/error"
+  jq -e 'select(.level == "warn") | .logger and .msg' "$LOG" | grep -q true
+  # And the request itself is one short line, at the level Caddy gives a failed one.
+  [ "$(grep -c '"uri":"/broken"' "$LOG")" -eq 2 ]
+  [ "$(grep '"uri":"/broken"' "$LOG" | grep -c '"user_agent"')" -eq 1 ]
 }
 
 @test "a site that is off is not served, so no certificate is asked for" {

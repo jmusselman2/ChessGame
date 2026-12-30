@@ -5,6 +5,7 @@ package com.jmussel.chessgame.server
 import ch.qos.logback.classic.Logger
 import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.read.ListAppender
+import com.jmussel.chessgame.server.api.CurrentUser
 import com.jmussel.chessgame.server.api.GameView
 import com.jmussel.chessgame.server.api.SeriesSummary
 import com.jmussel.chessgame.server.auth.TestTokens
@@ -118,6 +119,38 @@ class ServerLoggingTest {
             assertTrue(
                 logs.text().contains("GET /games/$gameId -> 200"),
                 "expected the request in the log, got:\n${logs.text()}",
+            )
+        }
+    }
+
+    /** The whole line, so that nothing else can join it unnoticed. */
+    @Test
+    fun aRequestNamesItsUserOnlyWhenTheServerKnowsThem() {
+        captureLogs { logs ->
+            val gameId = startGame()
+            val jordan = json.decodeFromString<CurrentUser>(client.get("/me") { authorizedAs(JORDAN) }.bodyAsText()).userId
+            val token = tokens.tokenFor(JORDAN)
+            logs.clear()
+
+            // The second time, the server remembers the token rather than checking it.
+            repeat(2) { client.get("/games/$gameId?secret=1") { header("Authorization", "Bearer $token") } }
+            client.get("/games/not-an-id") { header("Authorization", "Bearer $token") }
+            client.get("/dashboard")
+            client.get("/dashboard") { header("Authorization", "Bearer ${tokens.tokenFromAnotherKey(JORDAN)}") }
+            client.get("/health/database")
+            client.get("/nowhere") { header("Authorization", "Bearer $token") }
+
+            assertEquals(
+                listOf(
+                    "GET /games/$gameId -> 200 user=$jordan",
+                    "GET /games/$gameId -> 200 user=$jordan",
+                    "GET /games/not-an-id -> 400 user=$jordan",
+                    "GET /dashboard -> 401",
+                    "GET /dashboard -> 401",
+                    "GET /health/database -> 200",
+                    "GET /nowhere -> 404",
+                ),
+                logs.map { it.formattedMessage }.filter { " -> " in it },
             )
         }
     }

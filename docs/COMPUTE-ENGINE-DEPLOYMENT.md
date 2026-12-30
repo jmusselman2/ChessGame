@@ -149,7 +149,8 @@ reboot time is local time.
 service gets `MemoryHigh=550M` and `MemoryMax=650M`, so a runaway JVM is ended before it
 starves SSH.
 
-**Logs.** journald only: persistent, 200 MB and 30 days at most.
+**Logs.** journald only: persistent, 200 MB and 30 days at most. `rsyslog` is off, and Caddy logs one short line for
+each request (the runbook, section 2).
 
 ### 3.1 The service unit
 

@@ -1136,7 +1136,7 @@ Ktor logs to standard output through `server/src/main/resources/logback.xml`,
 which is suitable locally and for a beta host that collects process output.
 The root level is `INFO`; Netty, Exposed, and Hikari are reduced to `WARN`.
 
-Request logging records only method, path, and response status. `/health` is
+Request logging records only method, path, response status and, when the caller is known, internal user ID. `/health` is
 filtered out. It deliberately does not record headers or bodies, so bearer
 tokens, refresh tokens, the Supabase key, and duplicate copies of game state do
 not enter logs.

@@ -12,7 +12,7 @@ setup() {
   # A machine with nothing of the project's on it yet.
   rm -rf /etc/chessgame /etc/caddy /etc/nftables.conf /etc/apt/apt.conf.d/52chessgame \
     /etc/apt/sources.list.d/caddy-stable.list /usr/local/lib/chessgame /usr/local/sbin/* \
-    /usr/local/lib/systemd /etc/systemd/zram-generator.conf "$AGENT_CONFIG"
+    /usr/local/lib/systemd /etc/systemd/zram-generator.conf "$AGENT_CONFIG" /etc/logrotate.d/rsyslog*
   if ! getent passwd chessgame >/dev/null; then useradd --system --no-create-home chessgame; fi
   CONFIG="$BATS_TEST_TMPDIR/config.env"
   sed -e 's/<bucket>/my-bucket/; s/<domain>/example.invalid/; s/<service>/render/' \
@@ -113,6 +113,56 @@ bootstrap() {
   [ "$status" -eq 0 ]
   contains "$output" "systemctl disable --now exim4.service"
   [ ! -s "$CALLS" ]
+}
+
+# --- the second copy of the logs ---
+
+@test "rsyslog: it is stopped, disabled and masked with its socket, in that order, and never removed" {
+  mkdir -p /etc/logrotate.d
+  echo rotation >/etc/logrotate.d/rsyslog
+  bootstrap
+  diff <(grep -E 'syslog' "$CALLS") - <<'EXPECTED'
+systemctl is-enabled rsyslog.service
+systemctl cat rsyslog.service
+systemctl disable --now rsyslog.service
+systemctl mask --now syslog.socket rsyslog.service
+EXPECTED
+  [ ! -e /etc/logrotate.d/rsyslog ]
+  [ "$(cat /etc/logrotate.d/rsyslog.disabled)" = rotation ]
+  run ! grep -E '^apt-get .*(remove|purge|autoremove)' "$CALLS"
+  run ! grep -E 'apt-get|dpkg' <(grep rsyslog "$CALLS")
+}
+
+@test "rsyslog: running it again leaves it off and changes nothing" {
+  bootstrap
+  echo masked >"$STATE/rsyslog.service"
+  : >"$CALLS"
+  run bootstrap
+  [ "$status" -eq 0 ]
+  contains "$output" "kept: rsyslog.service"
+  run ! grep -E '^systemctl .*(disable|mask|enable|start|stop) .*syslog' "$CALLS"
+}
+
+@test "rsyslog: a machine without it is no error" {
+  # shellcheck disable=SC2016 # expanded by the stub
+  stub systemctl '[[ "$*" != *syslog* ]]'
+  bootstrap
+  run ! grep -E '^systemctl (disable|mask) .*syslog' "$CALLS"
+}
+
+@test "rsyslog: the plan shows the steps and changes nothing" {
+  run "$BOOTSTRAP"
+  [ "$status" -eq 0 ]
+  contains "$output" "systemctl mask --now syslog.socket rsyslog.service"
+  contains "$output" "/etc/logrotate.d/rsyslog.disabled"
+  [ ! -s "$CALLS" ]
+}
+
+@test "rsyslog: the journal, which has every line, is restarted with its settings and never turned off" {
+  bootstrap
+  contains "$(cat "$CALLS")" "systemctl restart systemd-journald.service"
+  grep -qx Storage=persistent /etc/systemd/journald.conf.d/chessgame.conf
+  run ! grep -E '^systemctl .*(disable|mask|stop) .*journal' "$CALLS"
 }
 
 # --- the guest agent's add-ons ---

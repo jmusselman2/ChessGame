@@ -314,6 +314,56 @@ ss -ltn | grep ':25 ' || echo "nothing on port 25"
 *Expect:* `inactive`, `disabled` and `nothing on port 25`. To undo it: `systemctl enable --now exim4`. The
 next `bootstrap.sh --apply` turns it off again, so take the step out of that script too if it is to stay on.
 
+**Each log line is kept once, in the journal.** Two things make it so (`M24.9`):
+
+- **Caddy logs one short line for each request:** time, level, client address, method, host, path, User-Agent,
+  status, duration and size. The path has no query. A request that only gets the redirect to HTTPS, or is for no
+  host of ours, has no User-Agent. Caddy's own warnings and errors are unchanged. The server's own request line ends
+  with ` user=<internal user ID>` when it knows the caller.
+- **`rsyslog` is off,** which kept a second copy in `/var/log`. `bootstrap.sh` disables and masks it with its socket,
+  and sets its log rotation aside, which would otherwise fail every week. The mask is needed: Google's startup-script
+  units want `rsyslog` and would start it at every boot. Never remove the package, because `google-compute-engine`
+  depends on it. Google's daemons and the kernel no longer write to the serial console once the VM has started.
+
+To check (`VM`):
+
+```bash
+journalctl -u caddy -n 20 -o cat | grep '"uri"' | tail -1 | jq .     # the fields above, and no others
+journalctl -u chessgame -n 20 -o cat | grep ' -> ' | tail -1         # ends with user=... for a signed-in request
+systemctl is-enabled rsyslog.service; systemctl is-active rsyslog.service syslog.socket
+logger -t check "still kept" && journalctl -t check -n 1 -o cat
+```
+
+*Expect:* `masked`, `inactive` twice, and `still kept`.
+
+**The files that `rsyslog` wrote before stay** in `/var/log` (`syslog`, `auth.log`, `cron.log`, `kern.log`, `mail.log` and
+`user.log`, and older ones ending in a number), and nothing deletes them any more. They hold Caddy's longer lines from
+before. Delete them once the owner has approved it. A VM rebuilt with `bootstrap.sh` has hardly any.
+
+To follow one player, take the ID from the server's line, or the address from Caddy's:
+
+```bash
+journalctl -u chessgame -o short-iso | grep 'user=<internal user ID>'
+journalctl -u caddy -o cat | grep '"client_ip":"<address>"' | jq -r '[(.ts | todate), .request.method, .request.uri, .status] | @tsv'
+```
+
+To undo it:
+
+```bash
+systemctl unmask rsyslog.service syslog.socket
+mv /etc/logrotate.d/rsyslog.disabled /etc/logrotate.d/rsyslog
+systemctl enable --now rsyslog.service
+```
+
+For Caddy, put back `infra/gce/host/etc/caddy/Caddyfile` from before `M24.9`'s logging change as
+`/etc/caddy/Caddyfile`, and reload only if it is valid. A reload keeps open sockets:
+
+```bash
+(set -a; . /etc/caddy/chessgame.env; caddy validate --adapter caddyfile --config /etc/caddy/Caddyfile) && systemctl reload caddy
+```
+
+The next `bootstrap.sh --apply` does both again, so take them out of the repository too if they are to stay undone.
+
 ## 3. First release (`M24.9`)
 
 1. **Owner,** GitHub, Variables. Set `GCE_RELEASES_ENABLED` to `true`.

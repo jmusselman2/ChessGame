@@ -1700,6 +1700,9 @@ includes the whole socket lifecycle. A realtime send that *times out* is `WARN`,
 because a socket that neither delivers nor fails is the `M12-01` pathology.
 `ServerLogging.kt` carries the table.
 
+Every request but the health check leaves one line, with its method, path, status and, when the caller is
+known, internal user id (`M24.9`).
+
 Never logged, at any level: headers, bodies, and the *message* of a rejected
 token — the JWT library quotes malformed input back in its own exception
 messages, so relaying one could put credential material in a log (`M16.5`).

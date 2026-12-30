@@ -118,6 +118,19 @@ fi
 if ! "$APPLY" || systemctl cat exim4.service >/dev/null 2>&1; then
   run systemctl disable --now exim4.service
 fi
+# rsyslog keeps a second copy of what the journal has. Google's VM package depends on it, so it is
+# never removed, and Google's startup-script units want it, so without the mask it would be back at
+# the next boot.
+if "$APPLY" && [ "$(systemctl is-enabled rsyslog.service 2>/dev/null || true)" = masked ]; then
+  echo "  kept: rsyslog.service, which is already off"
+elif ! "$APPLY" || systemctl cat rsyslog.service >/dev/null 2>&1; then
+  run systemctl disable --now rsyslog.service
+  run systemctl mask --now syslog.socket rsyslog.service
+fi
+# Rotating its files ends with a signal to it, which fails when it is off, and a unit fails with it.
+if ! "$APPLY" || [ -e /etc/logrotate.d/rsyslog ]; then
+  run mv /etc/logrotate.d/rsyslog /etc/logrotate.d/rsyslog.disabled
+fi
 # The guest agent stays, without its two unused add-ons, guest_telemetry and mwlid_extension.
 AGENT_CONFIG=/etc/default/instance_configs.cfg
 if ! "$APPLY"; then

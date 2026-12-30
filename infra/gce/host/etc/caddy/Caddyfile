@@ -9,6 +9,31 @@
 #   off     not served, and no certificate requested
 {
 	email {$ACME_CONTACT}
+	# Every request leaves one short line in the journal: when, who by address, what, how it went and how
+	# long it took. The path has no query, and of the headers only User-Agent is kept, so no token or
+	# cookie can reach the log. Caddy's own warnings and errors go to its default log, unchanged.
+	log default {
+		exclude http.log.access
+	}
+	log requests {
+		include http.log.access
+		output stderr
+		format filter {
+			request>remote_ip delete
+			request>remote_port delete
+			request>proto delete
+			request>uri regexp `\?.*` ""
+			request>headers delete
+			request>tls delete
+			bytes_read delete
+			user_id delete
+			resp_headers delete
+			wrap json {
+				message_key ""
+				name_key ""
+			}
+		}
+	}
 	servers {
 		timeouts {
 			read_header 10s
@@ -36,9 +61,8 @@
 		Strict-Transport-Security "max-age=31536000"
 		-Server
 	}
-	log {
-		output stderr
-	}
+	log
+	log_append user_agent {header.User-Agent}
 }
 
 (site_local) {
