@@ -318,7 +318,10 @@ request first.
 
 The socket message carries only `gameId` and `version`. The client then fetches
 the game over HTTPS (`D022`): the game if its screen is showing, otherwise the
-dashboard. Back to the dashboard after leaving an online game reads the dashboard again,
+dashboard. A game that already has the version is not read again, and while a command waits
+for its answer its messages are held, for at most 1.5 seconds, and dropped if the answer brings
+their version (`D121`, `ChessAppViewModel.onGameOnScreenUpdated`, `HeldGameUpdate`). Back to
+the dashboard after leaving an online game reads the dashboard again,
 straight from the game or through Friends, a group or History, so the game is listed
 under the turn the server now reports (`M21.20`, `M23.13`). The socket is a hint, not a source of truth; a
 dropped socket is reconnected and the screen refreshed.
@@ -487,6 +490,8 @@ commit.
 
 - **`ChessAppViewModel` is the god object.** Read it before adding state, and
   prefer a focused class it owns over another 100 lines inside it.
+- **A command's answer can arrive after the player has opened another game.** Show it through
+  `showAnswer` or `showRefusal`, never `show`, which would draw it on that game's screen (`D121`).
 - **Local games are reachable before startup succeeds** (`D084`, `M21.4`): the
   startup screen offers them. So startup can finish while the player is in a local
   screen; `arriveAt` then rebases the navigation stack rather than restarting it.

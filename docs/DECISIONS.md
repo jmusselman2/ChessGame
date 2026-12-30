@@ -3486,6 +3486,8 @@ Three ordering rules in `ChessAppViewModel`, one per surface:
 1. **Which game is on screen** is `shownGameId` — the game named by
    `Loading`, `Ready`, *or* `Failed` — not only by `Ready`. A realtime
    `game-updated` naming it reloads it, whatever state the screen is in.
+   **Amended by `D121`:** not when the screen already has the version it announces, and
+   not until the answer when a game command is waiting for one.
 2. **A same-game view is installed forwards only.** A response whose `version` is
    lower than the one on screen does not replace the board; its *message* is still
    shown, and `submitting` is still cleared, because the player asked for
@@ -9058,3 +9060,75 @@ better than quietly damaging games.
 
 - A failed release that added a migration means downtime until the owner acts.
 - Additive migrations make manual rollback possible and stay the preferred kind.
+
+---
+
+## D121 — A Game Is Not Read Again for a Version the Screen Has or Is About to Get
+
+**Date:** 2026-12-29
+
+**Status:** Accepted
+
+**Amends:** `D059` rule 1, second sentence only
+
+**Relates to:** `D021`, `D022`, `D037`, `D095`, `D109`, `D112`, `M24.9`
+
+### Decision
+
+1. **A `game-updated` for the game on screen leads to a read, unless the screen already has that
+   version or a newer one.** The version only decides whether to read. It is never shown or
+   stored as game state (`D022`).
+2. **While a game command waits for its answer, messages about that game are held,** and only the
+   highest version is kept:
+   - an answer that brings that version or a newer one drops the message;
+   - an older answer, a refusal or a lost answer leads to one read, straight away;
+   - with no answer after 1.5 seconds, the game is read once, and the answer is still accepted
+     later if it is newer than the screen.
+
+   The 1.5 seconds start with the first message held. Later ones do not restart them.
+3. **Always read, as before:** on `connected`, on coming back to the app and when the player asks;
+   and for any message about a game that is not drawn, is finished on screen, or is in doubt after a
+   failed refresh or a command whose outcome is unknown.
+4. **A message without a version always leads to a read.** If a command is waiting, the message is
+   held and the game is read once, when the answer arrives or at the limit.
+5. **A message that arrives during a reload leads to one more read,** unless that reload brings its
+   version.
+6. **The player's own game-ending move:** a message held during it is dropped if the answer brings
+   its version. Any message that arrives once the game is finished on screen still leads to a read.
+7. **Leaving a series is not a game command,** although the app runs both as one job at a time.
+   Messages during it lead to a read as before.
+8. **An answer or refusal is never drawn on another game's screen.** Its version is still recorded as
+   known, so a later message about the player's own move plays no sound.
+
+A command is still never sent again (`D037`).
+
+### Rationale
+
+The server announces an accepted command to both players, and only then answers the player who sent
+it. That player's app therefore read a game its answer already contained: one POST and two GETs for a
+move both players watch, where one GET is enough. That was a third of the requests a move causes.
+
+Comparing versions alone is not enough, because the message normally arrives before the answer.
+
+**Why 1.5 seconds.** The server sends the message just before the answer, so the gap is normally
+short. A shorter limit would add reads just when the server is slow. A longer one would leave an old
+board on screen for longer when an answer stalls.
+
+A finished game is always read because its series can end without a new version (`D095`).
+
+### Alternatives Considered
+
+- **The server does not tell the device that sent the command.** Rejected: a player whose answer was
+  lost would not be told either.
+- **Compare versions without holding messages.** Rejected: it would save only the reads whose message
+  arrives after the answer.
+
+### Consequences
+
+- An opponent's move that arrives while the player's own command waits can be shown up to 1.5
+  seconds later than before, if that answer stalls.
+- A refusal's message may be cleared when a held message's reload brings a newer version. How refusal
+  messages are kept and cleared has not changed; the reload can now come after the refusal.
+- If the player leaves the game while a message is held, the message is dropped. The dashboard is read
+  on the way back to it, and the game when it is opened again.
+- Older apps keep reading twice.

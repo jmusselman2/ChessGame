@@ -92,9 +92,9 @@ class UnchangedGameAnswerTest {
             assertEquals(2L, refused.game.version)
             assertEquals(MOVED_ON, refused.message)
 
-            // The opponent's move then arrives over the socket, and its reload brings back the
-            // version the refusal already showed.
-            viewModel.onRealtimeMessage(RealtimeMessageDto(type = RealtimeMessageDto.GAME_UPDATED, gameId = GAME, version = 2))
+            // The socket then reconnects, and its reload brings back the version the refusal already
+            // showed. The opponent's own message no longer reads a version on screen (`D121`).
+            viewModel.onRealtimeMessage(RealtimeMessageDto(type = RealtimeMessageDto.CONNECTED))
             viewModel.gameJob?.join()
 
             val reloaded = viewModel.game as OnlineGameState.Ready

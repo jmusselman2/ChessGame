@@ -778,6 +778,11 @@ A push names only the game and the version it reached. Clients must not treat
 one as state, and a command built on a version the server has moved past is
 refused with the canonical state attached rather than applied.
 
+The version may decide whether to read (`D121`). A game on screen that already has it is
+not read again. While a command waits for its answer, a push about that game is held, for at
+most 1.5 seconds, and dropped if the answer brings its version. A game not drawn, finished
+or in doubt is always read.
+
 `RealtimeHub` is currently process-local and in-memory. That is sufficient for
 a single Ktor beta instance because HTTPS/PostgreSQL remain authoritative, but
 running more than one instance needs shared pub/sub first. Sticky sessions

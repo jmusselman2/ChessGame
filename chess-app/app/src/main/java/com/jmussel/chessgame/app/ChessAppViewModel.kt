@@ -294,13 +294,17 @@ class ChessAppViewModel(
 
     /**
      * Set when a reload was asked for while one was already running, so it happens after it
-     * rather than being lost (`M16.1`).
+     * rather than being lost (`M16.1`), unless that one brings this version (`D121`). A reload
+     * wanted whatever the running one brings is [HeldGameUpdate.NO_VERSION].
      *
      * Only ever touched from the main dispatcher, like every other field here.
      */
-    private var reloadWanted = false
+    private var versionWanted: Long? = null
 
-    /** The same, for the dashboard. */
+    /** The `game-updated` messages waiting for the answer to a command in their game (`D121`). */
+    private val heldUpdate = HeldGameUpdate(viewModelScope, onLimit = ::readHeldUpdate)
+
+    /** Set when a dashboard reload was asked for while one was already running (`M16.1`). */
     private var dashboardReloadWanted = false
 
     /**
@@ -477,16 +481,19 @@ class ChessAppViewModel(
      * mean the answer on its way is not the one wanted (`M16.1`). Asking for the *same* game
      * again — an update arrived, or the socket reconnected — is remembered and run once the
      * current read finishes, since that read was decided before whatever prompted the second
-     * one and may therefore be a move behind. Asking for a *different* game supersedes the
-     * read in flight outright: its answer is about a game nobody is looking at any more.
+     * one and may therefore be a move behind. A `game-updated` message names the [version] it is
+     * about, and then the read in flight is enough if it brings that version (`D121`). Asking for a
+     * *different* game supersedes the read in flight outright: its answer is about a game nobody
+     * is looking at any more.
      */
     fun loadGame(
         gameId: String,
         audible: Boolean = false,
+        version: Long = HeldGameUpdate.NO_VERSION,
     ) {
         if (gameJob?.isActive == true) {
             if (loadingGameId == gameId) {
-                reloadWanted = true
+                versionWanted = maxOf(versionWanted ?: version, version)
                 if (audible) audibleReadWanted = true
                 return
             }
@@ -501,7 +508,7 @@ class ChessAppViewModel(
         gameJob =
             viewModelScope.launch {
                 do {
-                    reloadWanted = false
+                    versionWanted = null
                     // Only a read a game-updated hint asked for may play a cue (`M23.7`).
                     val audible = audibleReadWanted
                     audibleReadWanted = false
@@ -533,9 +540,15 @@ class ChessAppViewModel(
                     } catch (unreachable: Exception) {
                         readFailed(gameId, message = null, canRetry = true)
                     }
-                } while (reloadWanted)
+                } while (versionWanted?.let { !isOnScreen(gameId, it) } == true)
             }
     }
+
+    /** Whether the board on screen is [gameId]'s, at [version] or a newer one. */
+    private fun isOnScreen(
+        gameId: String,
+        version: Long,
+    ): Boolean = (game as? OnlineGameState.Ready)?.game?.let { it.gameId == gameId && it.version >= version } == true
 
     /**
      * Says that [gameId] is being read, and whether the read is [waking] a server.
@@ -594,13 +607,18 @@ class ChessAppViewModel(
         get() {
             if (navigation.current !is Destination.OnlineGame) return null
 
-            return when (val showing = game) {
+            return latestGameId
+        }
+
+    /** The game last opened, which stays in [game] after Back. */
+    private val latestGameId: String?
+        get() =
+            when (val showing = game) {
                 is OnlineGameState.Loading -> showing.gameId
                 is OnlineGameState.Ready -> showing.game.gameId
                 is OnlineGameState.Failed -> showing.gameId
                 null -> null
             }
-        }
 
     /** Loads the game showing now again, which is what "try again" does. */
     fun reloadGame() {
@@ -808,11 +826,11 @@ class ChessAppViewModel(
      * What one realtime message means.
      *
      * `connected` says only that the connection is live, so everything on screen is
-     * refreshed from the server; a `game-updated` for the game being looked at reloads it,
-     * and one for any other game refreshes the dashboard and leaves the open game alone.
-     * The version it carries is never written anywhere — it is a fact about the game, not
-     * the game (`D022`), so a duplicate, a late, and an out-of-order message all come to
-     * the same harmless reload.
+     * refreshed from the server; a `game-updated` for the game being looked at reloads it
+     * when it may bring something new ([onGameOnScreenUpdated]), and one for any other game
+     * refreshes the dashboard and leaves the open game alone. The version it carries only
+     * decides whether to read: it is a fact about the game, not the game (`D022`), so it is
+     * never shown or kept as the game's own.
      */
     internal fun onRealtimeMessage(message: RealtimeMessageDto) {
         when (message.type) {
@@ -822,7 +840,7 @@ class ChessAppViewModel(
 
             RealtimeMessageDto.GAME_UPDATED -> {
                 if (message.gameId != null && message.gameId == shownGameId) {
-                    loadGame(message.gameId, audible = true)
+                    onGameOnScreenUpdated(message.gameId, message.version ?: HeldGameUpdate.NO_VERSION)
                 } else {
                     // The entry as it was before the refresh this hint triggers (`M23.7`).
                     val known = message.gameId?.let { id -> dashboard.entries.firstOrNull { it.gameId == id } }
@@ -833,6 +851,39 @@ class ChessAppViewModel(
 
             else -> Unit
         }
+    }
+
+    /**
+     * Reads the game on screen again after a `game-updated` message announcing [version], unless
+     * the screen has that version or is about to (`D121`).
+     *
+     * The player who has just moved is told of their own move, usually before the answer that
+     * brings it, so a message waits for that answer ([HeldGameUpdate]). A game not drawn, already
+     * finished (its series can end without a new version), or in doubt after a failed refresh or
+     * a lost answer is always read. So is one whose series the player is leaving: that shares
+     * [moveJob] but is not a game command, and its answer does not bring the game.
+     */
+    private fun onGameOnScreenUpdated(
+        gameId: String,
+        version: Long,
+    ) {
+        val showing = game as? OnlineGameState.Ready
+        val inDoubt = showing?.sync is GameSync.RefreshFailed || showing?.sync == GameSync.CommandOutcomeUnknown
+        val leaving = moveJob?.isActive == true && !heldUpdate.commandWaiting
+
+        when {
+            showing == null || showing.game.isOver || inDoubt || leaving -> loadGame(gameId, audible = true)
+            heldUpdate.isWaiting(gameId) -> heldUpdate.hold(version)
+            !isOnScreen(gameId, version) -> loadGame(gameId, audible = true, version = version)
+        }
+    }
+
+    /** Reads [gameId] for a held message that no answer has settled, if the player still has it open. */
+    private fun readHeldUpdate(
+        gameId: String,
+        version: Long,
+    ) {
+        if (shownGameId == gameId && !isOnScreen(gameId, version)) loadGame(gameId, audible = true, version = version)
     }
 
     /**
@@ -1201,6 +1252,9 @@ class ChessAppViewModel(
      * Exactly one attempt is made. A command is not safe to repeat on the client's own
      * initiative, so a transport failure is reported rather than waited through — unlike a
      * read, which goes through [waitingForServer].
+     *
+     * `game-updated` messages about the game are held until it ends (`D121`). An answer that brings
+     * their version settles them; an older one, a refusal or a lost answer leads to one read.
      */
     private fun sendCommand(
         decidedAt: GameViewDto,
@@ -1208,23 +1262,70 @@ class ChessAppViewModel(
         redo: Boolean = false,
         command: suspend (ChessApiClient, GameViewDto) -> GameViewDto,
     ) {
-        if (moveJob?.isActive == true) return
+        if (moveJob?.isActive == true) {
+            // Another command is still waiting, perhaps in a game the player has since left, and one
+            // is sent at a time. This one is not sent, so the board must not wait for its answer.
+            (game as? OnlineGameState.Ready)?.let { game = it.copy(submitting = false) }
+            return
+        }
 
+        val gameId = decidedAt.gameId
+        heldUpdate.commandSent(gameId)
         moveJob =
             viewModelScope.launch {
-                try {
-                    show(command(dependencies.chessApi, decidedAt), audible = true, redo = redo)
-                } catch (refused: ChessCommandRefusedException) {
-                    // A refusal that brings a newer game is an answer too (`M23.7`).
-                    show(refused.game ?: decidedAt, OnlineGame.messageFor(refused), audible = true)
-                } catch (refused: ChessApiException) {
-                    show(decidedAt, OnlineGame.messageFor(refused))
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (unreachable: Exception) {
-                    outcomeUnknown(decidedAt)
+                val answered =
+                    try {
+                        showAnswer(command(dependencies.chessApi, decidedAt), redo = redo)
+                        true
+                    } catch (refused: ChessCommandRefusedException) {
+                        // A refusal that brings a newer game is an answer too (`M23.7`).
+                        val attached = refused.game
+                        val message = OnlineGame.messageFor(refused)
+                        if (attached != null) showAnswer(attached, message) else showRefusal(decidedAt, message)
+                        false
+                    } catch (refused: ChessApiException) {
+                        showRefusal(decidedAt, OnlineGame.messageFor(refused))
+                        false
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (unreachable: Exception) {
+                        outcomeUnknown(decidedAt)
+                        false
+                    }
+
+                val held = heldUpdate.commandEnded() ?: return@launch
+                if (answered) {
+                    readHeldUpdate(gameId, held)
+                } else if (shownGameId == gameId) {
+                    loadGame(gameId, audible = true, version = held)
                 }
             }
+    }
+
+    /**
+     * Shows the game a command's answer brought, unless the player has opened another game since:
+     * it is never drawn on that game's screen. Its version is known either way, so a later message
+     * about the player's own move plays nothing (`D109`).
+     */
+    private fun showAnswer(
+        view: GameViewDto,
+        message: String? = null,
+        redo: Boolean = false,
+    ) {
+        if (latestGameId == view.gameId) show(view, message, audible = true, redo = redo) else know(view)
+    }
+
+    /**
+     * Says why a command was refused when the refusal brought no game, on the board it was
+     * [decidedAt]. That board is not put back once the player has opened another game, or once the
+     * game was found deleted.
+     */
+    private fun showRefusal(
+        decidedAt: GameViewDto,
+        message: String,
+    ) {
+        val gone = (game as? OnlineGameState.Failed)?.canRetry == false
+        if (latestGameId == decidedAt.gameId && !gone) show(decidedAt, message)
     }
 
     /**

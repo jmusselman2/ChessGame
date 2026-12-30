@@ -25,7 +25,9 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
@@ -92,6 +94,9 @@ class StaleResponseOrderingTest {
             viewModel.onRealtimeMessage(
                 RealtimeMessageDto(type = RealtimeMessageDto.GAME_UPDATED, gameId = GAME, version = serverVersion),
             )
+            // The message waits for the answer, and the game is read once it has waited long enough (`D121`).
+            advanceTimeBy(1_500)
+            runCurrent()
             viewModel.gameJob?.join()
 
             released.complete(Unit)

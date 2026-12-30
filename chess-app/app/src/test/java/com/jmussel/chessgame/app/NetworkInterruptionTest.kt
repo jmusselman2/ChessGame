@@ -77,9 +77,9 @@ class NetworkInterruptionTest {
     /** The moves the stubbed server has accepted, which is the count that must not drift. */
     private val played = CopyOnWriteArrayList<String>()
 
-    /** The version the stubbed game is at: one per accepted move, from 1. */
+    /** The version the stubbed game is at: one per accepted move, from 1, and one for its end. */
     private val version: Long
-        get() = 1L + played.size
+        get() = 1L + played.size + (if (finished) 1 else 0)
 
     /**
      * Held open to keep exactly one game read in flight, which is how an update that arrives
@@ -363,6 +363,9 @@ class NetworkInterruptionTest {
             viewModel.onRealtimeMessage(
                 RealtimeMessageDto(type = RealtimeMessageDto.GAME_UPDATED, gameId = GAME, version = version),
             )
+            // The message waits for the answer, and the game is read once it has waited long enough (`D121`).
+            advanceTimeBy(1_500)
+            runCurrent()
             viewModel.gameJob?.join()
             assertEquals(
                 "the realtime reload reaches the newest server version",

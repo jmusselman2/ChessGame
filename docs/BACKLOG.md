@@ -1340,10 +1340,11 @@ players, 3.7 and 7.3 s. At 100 players the pool of 5 connections is the limit, a
 - **The fix belongs in the app:** skip the reload when the game on screen is already at the announced version or later. The
   announcement always leaves the server before the answer, so it is held briefly while a command is in flight, then
   dropped if the answer brings that version. The app reloads if the answer is older, refused, lost or slow.
-- **What must still reload:** a game whose last refresh or command is in doubt (`GameSync` is not `null`), a game not yet
-  drawn, and everything on `connected`. So must a finished game, because its series can end without a new version. Today
-  `SeriesService.leave` announces an unchanged version only when the series' current game is already finished, which the
-  automatic rematch makes rare. A later Leave names the rematch, and that refreshes the dashboard, not the finished game.
+- **What must still reload:** a game whose last refresh or command is in doubt (`RefreshFailed` or `CommandOutcomeUnknown`;
+  corrected 2026-12-29, since `Refreshing` alone is no doubt), a game not yet drawn, and everything on `connected`. So must
+  a finished game, because its series can end without a new version. Today `SeriesService.leave` announces an unchanged
+  version only when the series' current game is already finished, which the automatic rematch makes rare. A later Leave
+  names the rematch, and that refreshes the dashboard, not the finished game.
 - **Deleted games are safe:** leaving a game nobody moved in announces its version plus one, so the app reloads and finds
   it gone.
 - **A second device** still gets the announcement and is on an older version, so it reloads.
@@ -1356,6 +1357,25 @@ players, 3.7 and 7.3 s. At 100 players the pool of 5 connections is the limit, a
 
 **Stopped, 2026-12-29:** both fixes are committed on `claude-autopilot` and not pushed. The push, and then repeating the
 cost ladder and the 20-player run on stage, and V2 in full, each need the owner's approval. The owner updates `main`.
+
+**Approved by the owner, 2026-12-29: stop the app reading a game again after the player's own move,** in the app first
+and then in the load tool, as two commits. This approves no push, no deployment and no run on stage. The work stopped before
+any edit because it conflicted with `D059` rule 1, and the owner then approved `D121`, which amends it, and four edits to
+existing tests that keep every assertion.
+
+**Done locally, 2026-12-29: the app reads a game only when a message may bring something new (`D121`).** A message about the
+game on screen waits for the answer to the player's own command, for at most 1.5 seconds, and is dropped if the answer brings
+its version. `HeldGameUpdate` holds it, and `ChessAppViewModel.onGameOnScreenUpdated` decides.
+
+- **Tests:** `GameUpdateReadsTest` has 35, which count the game reads as well as checking the screen. On the old code 21
+  failed, each for its own reason. The rest cover what had to stay as it was. The sounds, the animations and the link to the
+  next game were first confirmed on the old code, for all eleven commands. The new code was then broken in eight ways, and each
+  was caught. The app has 1,007 tests, and all pass.
+- **Fixed with it:** a command's late answer could be drawn on the screen of another game the player had opened since, and a
+  refused move could bring back the board of a game found deleted. A move tried in the second game while the first game's
+  command still waits is not sent, as before, but no longer leaves its board locked.
+- **Existing tests changed, as approved:** two move the virtual clock past the 1.5 seconds, one fake server counts the end of a
+  game as a version, as the real one does, and one reads again on `connected`, because a message no longer would.
 
 **V0's results,** from 02:50 to 14:20 America/Chicago on 2026-12-28, with no server on the VM. Every memory reading
 is in `infra/gce/measurements/v0-idle-memory.csv`, labelled with its group.
