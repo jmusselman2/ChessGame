@@ -111,7 +111,7 @@ Checked against the code on 2026-12-25, and again on 2026-12-26 (`M24.1`).
 | Health-only trap | With either of the first two missing or blank, the server starts, serves only `/health`, and answers `200`. The body then says `health-only`. A gate must read the body. |
 | `/health` | `ChessGame server is healthy (build <first 7 characters of the commit>)`. Health-only: `ChessGame server is healthy (health-only: DATABASE_URL and SUPABASE_URL are not set) (build <…>)`, whichever of the two is missing. Without a commit, neither has the build part. |
 | `/health/database` | `{"status":"ok"}` with `200`, or `{"status":"unavailable"}` with `503`. Not registered in health-only mode. |
-| Database | A Hikari pool of 5 with time limits (`D077`), after Flyway migrates on a pool of its own. Migrations are forward-only and run at every start. The highest is `V16`. |
+| Database | A Hikari pool of 6 with time limits (`D077`), and as many database threads, after Flyway migrates on a pool of its own. Migrations are forward-only and run at every start. The highest is `V16`. The pool had 5 connections until 2026-12-30 (`M24.9`); Supabase's session pooler allows 15 in all on this plan. |
 | Supabase route | The session pooler on port 5432 with `sslmode=require` (`D032`, `docs/DEVELOPMENT.md`). |
 | Realtime | `/ws`, one process only. A message is a hint; clients read state over HTTPS (`D022`). |
 | Logs and disk | Logs to stdout. Writes no files. |

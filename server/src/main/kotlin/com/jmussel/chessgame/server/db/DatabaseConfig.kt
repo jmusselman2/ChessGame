@@ -22,7 +22,14 @@ data class DatabaseConfig(
     val timeouts: ConnectionTimeouts = ConnectionTimeouts(),
 ) {
     companion object {
-        const val DEFAULT_POOL_SIZE: Int = 5
+        /**
+         * Connections for requests, and so also the database threads ([DatabaseThreads]).
+         *
+         * Six, by the owner's decision of 2026-12-30 (`M24.9`). Supabase's session pooler allows 15 in
+         * all, and while Render replaces a server two of them run: twice this, or this and
+         * [MIGRATION_POOL_SIZE], has to fit.
+         */
+        const val DEFAULT_POOL_SIZE: Int = 6
 
         /** Connections Flyway may hold at once while migrating. */
         const val MIGRATION_POOL_SIZE: Int = 3

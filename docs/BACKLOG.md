@@ -1549,6 +1549,9 @@ only). It covers no migration, new dependency or cost, larger VM, JVM setting, h
    10 friends waited 595 ms (p50) on stage, 606 at the 95th percentile, on `28c9611`. Friends, a group's members and the
    groups with their member counts now take one query each, however long the list. Order, contents, access checks and status
    codes are the same: `PeopleListTripsTest` compares them with one read per person and counts the trips to the database.
+2. **A pool of 6 connections, not 5.** The database threads follow it. This replaces the rule above that the pool stays at 5.
+   Supabase's session pooler allows 15 connections on this plan, and two servers that overlap while Render replaces one
+   need 12 at most.
 
 **Left in `M24.9`:** V3's renewal rehearsal, V4 on the two devices, V6's cost after 3 to 7 days, V7's rebuild, V8, and then the
 design's estimates and its section 7. Each needs the owner, a device or time.
