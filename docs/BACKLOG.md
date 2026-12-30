@@ -1558,6 +1558,10 @@ only). It covers no migration, new dependency or cost, larger VM, JVM setting, h
    a player whose name the server has not seen since it started still makes 2 more. A refused command reads the series again,
    as before. The locks and their order are the same. `LeaveRacesCommandsTest` runs a Leave against a move, an undo and an
    undo request in both orders.
+4. **A checked sign-in is remembered for three minutes (`D122`).** While it is, a request checks no signature and makes no
+   trip to find out who is asking: 9 trips for a move, 3 for a game load, 8 for an undo. Only callers with a username are
+   remembered, by a hash of the token, never past its expiry, and at most 5,000 of them. `RememberedSignInTest` covers both
+   expiries on a fake clock, claiming a name, attaching to a user, refused tokens, simultaneous requests and the limit.
 
 **Left in `M24.9`:** V3's renewal rehearsal, V4 on the two devices, V6's cost after 3 to 7 days, V7's rebuild, V8, and then the
 design's estimates and its section 7. Each needs the owner, a device or time.

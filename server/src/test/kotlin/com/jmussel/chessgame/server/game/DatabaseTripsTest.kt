@@ -52,6 +52,7 @@ class DatabaseTripsTest {
         val gameId: Uuid,
         val white: String,
         val black: String,
+        val whiteSubject: String,
     ) {
         var version = 0L
 
@@ -82,10 +83,10 @@ class DatabaseTripsTest {
                 }
             }
 
-        fun load(): List<RoundTrip> =
+        fun load(token: String = white): List<RoundTrip> =
             wire.roundTripsOf {
                 runBlocking {
-                    val response = app.client.get("/games/$gameId") { header("Authorization", "Bearer $white") }
+                    val response = app.client.get("/games/$gameId") { header("Authorization", "Bearer $token") }
                     assertEquals(HttpStatusCode.OK, response.status, response.bodyAsText())
                 }
             }
@@ -114,8 +115,8 @@ class DatabaseTripsTest {
 
                 testApplication {
                     application { testModule(tokens.verifier(), database) }
-                    val table = Table(this, wire, gameId, tokens.tokenFor("auth-$white"), tokens.tokenFor("auth-$black"))
-                    // Each player's first request also records that they were seen (`D010`).
+                    val table = Table(this, wire, gameId, tokens.tokenFor("auth-$white"), tokens.tokenFor("auth-$black"), "auth-$white")
+                    // Each player's first request checks who they are and records that they were seen (`D010`).
                     listOf(table.white, table.black).forEach { token ->
                         client.get(if (opened) "/games/$gameId" else "/me") { header("Authorization", "Bearer $token") }
                     }
@@ -128,7 +129,7 @@ class DatabaseTripsTest {
     }
 
     /**
-     * Two to know the caller, then one transaction: lock the series, lock the game, read its seats and
+     * One transaction: lock the series, lock the game, read its seats and
      * its moves, write the game, the move, the audit event and the player's activity, and commit. The
      * answer reads nothing more.
      */
@@ -145,7 +146,7 @@ class DatabaseTripsTest {
         }
     }
 
-    /** Two to know the caller, then the game with everyone in it, its moves, and a commit. */
+    /** The game with everyone in it, its moves, and a commit. */
     @Test
     fun aLoadMakesTheSameTripsHoweverLongTheGameIs() {
         atATable { table ->
@@ -154,6 +155,16 @@ class DatabaseTripsTest {
                 table.playNext()
                 if (ply in MEASURED_MOVES) table.load().let { assertEquals(LOAD_TRIPS, it.size, "after move $ply: ${it.show()}") }
             }
+        }
+    }
+
+    /** Every other count here is of a caller whose sign-in is remembered. */
+    @Test
+    fun aTokenTheServerHasNotJustCheckedCostsTwoTripsOnce() {
+        atATable { table ->
+            val another = tokens.tokenFor(table.whiteSubject)
+            table.load(another).let { assertEquals(LOAD_TRIPS + SIGN_IN_TRIPS, it.size, it.show()) }
+            table.load(another).let { assertEquals(LOAD_TRIPS, it.size, it.show()) }
         }
     }
 
@@ -223,17 +234,20 @@ class DatabaseTripsTest {
     private companion object {
         val MEASURED_MOVES = listOf(1, 10, 80)
 
-        const val MOVE_TRIPS_THROUGH_COMMIT = 11
+        const val MOVE_TRIPS_THROUGH_COMMIT = 9
 
         /** An undo or a redo locks its game's row alone. */
-        const val UNDO_TRIPS_THROUGH_COMMIT = 10
+        const val UNDO_TRIPS_THROUGH_COMMIT = 8
 
-        /** Two to know the caller, both locks, the seats and the moves, and a commit with nothing written. */
-        const val REFUSED_MOVE_TRIPS = 7
+        /** Both locks, the seats and the moves, and a commit with nothing written. */
+        const val REFUSED_MOVE_TRIPS = 5
 
         /** After the commit and the announcement: who the players are and whether the series goes on. */
         const val SURROUNDINGS_TRIPS = 2
-        const val LOAD_TRIPS = 5
+        const val LOAD_TRIPS = 3
+
+        /** Reading who a token's subject is, and a commit, when its sign-in is not remembered (`D122`). */
+        const val SIGN_IN_TRIPS = 2
 
         fun List<RoundTrip>.show(): String = joinToString("") { "\n  " + it.statements.joinToString("; ") { sql -> sql.take(90) } }
 

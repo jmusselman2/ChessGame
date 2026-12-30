@@ -3,6 +3,7 @@
 package com.jmussel.chessgame.server
 
 import com.jmussel.chessgame.core.GameCore
+import com.jmussel.chessgame.server.auth.RememberedSignIns
 import com.jmussel.chessgame.server.auth.SUPABASE_AUTH
 import com.jmussel.chessgame.server.auth.SupabaseTokenVerifier
 import com.jmussel.chessgame.server.auth.installSupabaseAuthentication
@@ -143,11 +144,12 @@ fun Application.module(
     onDatabaseThread: DatabaseThreads,
     realtime: RealtimeHub = RealtimeHub(),
     lastSeen: LastSeenTracker = LastSeenTracker(users),
+    signIns: RememberedSignIns = RememberedSignIns(),
 ) {
     installRequestLogging()
     install(ContentNegotiation) { json() }
     installRealtimeWebSockets()
-    installSupabaseAuthentication(verifier, users, onDatabaseThread, lastSeen)
+    installSupabaseAuthentication(verifier, users, onDatabaseThread, lastSeen, signIns)
 
     routing {
         healthRoute()

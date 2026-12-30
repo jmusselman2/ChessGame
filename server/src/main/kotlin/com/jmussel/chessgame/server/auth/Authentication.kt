@@ -42,6 +42,9 @@ const val SUPABASE_AUTH: String = "supabase"
  * ([SupabaseTokenVerifier]) and its subject resolves to an internal user — created on the
  * first request from a new anonymous account (`D006`). Anything else is a 401: the client
  * is untrusted, so an unverifiable token is simply not a caller (`D004`).
+ *
+ * A request whose token passed all of that in the last three minutes is recognised without repeating
+ * it ([RememberedSignIns], `D122`).
  */
 class SupabaseAuthenticationProvider(
     config: Config,
@@ -50,6 +53,7 @@ class SupabaseAuthenticationProvider(
     private val users = config.users
     private val onDatabaseThread = config.onDatabaseThread
     private val lastSeen = config.lastSeen
+    private val signIns = config.signIns
 
     class Config internal constructor(
         name: String,
@@ -57,6 +61,7 @@ class SupabaseAuthenticationProvider(
         internal val users: UserRepository,
         internal val onDatabaseThread: DatabaseThreads,
         internal val lastSeen: LastSeenTracker?,
+        internal val signIns: RememberedSignIns,
     ) : AuthenticationProvider.Config(name)
 
     override suspend fun onAuthenticate(context: AuthenticationContext) {
@@ -70,6 +75,16 @@ class SupabaseAuthenticationProvider(
             return
         }
 
+        signIns.find(token)?.let { remembered ->
+            // Nothing here needs the database but this write, and it is seldom due.
+            if (lastSeen?.isDue(remembered.userId) == true) {
+                onDatabaseThread { recordActivity(context.call, remembered.userId) }
+            }
+            context.principal(remembered)
+            return
+        }
+
+        val checkedAt = signIns.now()
         val identity =
             try {
                 verifier.verify(token)
@@ -103,14 +118,17 @@ class SupabaseAuthenticationProvider(
             onDatabaseThread {
                 users.resolveBySubject(identity.subject).also { recordActivity(context.call, it.id) }
             }
-
-        context.principal(
+        val caller =
             AuthenticatedUser(
                 userId = user.id,
                 subject = identity.subject,
                 isAnonymous = identity.isAnonymous,
-            ),
-        )
+            )
+
+        // Without a username this installation may be another user by its next request (`D083`).
+        if (user.username != null) signIns.remember(token, caller, identity.expiresAt, checkedAt)
+
+        context.principal(caller)
     }
 
     /**
@@ -153,12 +171,13 @@ fun Application.installSupabaseAuthentication(
     users: UserRepository,
     onDatabaseThread: DatabaseThreads,
     lastSeen: LastSeenTracker? = LastSeenTracker(users),
+    signIns: RememberedSignIns = RememberedSignIns(),
     name: String = SUPABASE_AUTH,
 ) {
     install(Authentication) {
         register(
             SupabaseAuthenticationProvider(
-                SupabaseAuthenticationProvider.Config(name, verifier, users, onDatabaseThread, lastSeen),
+                SupabaseAuthenticationProvider.Config(name, verifier, users, onDatabaseThread, lastSeen, signIns),
             ),
         )
     }

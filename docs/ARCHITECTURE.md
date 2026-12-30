@@ -823,6 +823,10 @@ Account recovery is deferred.
 
 A lost anonymous account's username remains reserved for MVP.
 
+A token that passed every check, and whose user has a username, is recognised for the next three minutes without
+checking it or reading the user again (`D122`, `RememberedSignIns`). It is found by its SHA-256, and never past its own
+expiry. A caller without a username is checked every time, because a claim can make it another user.
+
 ### Shared users and the prototype username claim (`D082`)
 
 The two apps share one user. Three things are kept distinct:
@@ -838,7 +842,7 @@ The anonymous Supabase subject is an installation-scoped authentication
 principal. It is not the logical user. Many subjects may map to one `users.id`
 through `user_auth_subjects(auth_subject PRIMARY KEY, user_id → users)` (§14).
 Token verification is unchanged: authentication verifies the token as before and
-then resolves its subject through the mapping.
+then resolves its subject through the mapping, or remembers having done so (`D122`).
 
 On first launch of either app the user enters a username:
 

@@ -9133,3 +9133,51 @@ A finished game is always read because its series can end without a new version 
   on the way back to it, and the game when it is opened again.
 - Older apps keep reading twice.
 - `scripts/load/players.mjs` follows the same rules, so its load is that of this app.
+
+---
+
+## D122 — A Checked Sign-In Is Remembered for Three Minutes
+
+**Date:** 2026-12-30
+
+**Status:** Accepted
+
+**Relates to:** `D004`, `D010`, `D043`, `D080`, `D082`, `D083`, `M24.9`
+
+### Decision
+
+1. **Once a token has passed every check and led to a user who has a username, the server remembers that for
+   three minutes.** A request with the same token is then that user, with no signature check and no trip to the
+   database.
+2. **The three minutes run from the start of the full check.** Use does not extend them, and they never reach past the
+   token's own expiry.
+3. **Never remembered:** a refused token, and a caller without a username. Only a nameless installation can be
+   attached to another user (`D083`), so a claim takes effect on the next request with nothing to clear.
+4. **The token is not kept.** An entry is found by the token's SHA-256. At most 5,000 are kept, and whatever was used
+   longest ago makes room. All of it is in the server's memory and is gone when it restarts.
+5. **`last_seen_at` is written as before,** at most every five minutes for each user (`D010`). A remembered request goes
+   to a database thread for that write, and otherwise for its own work only.
+
+### Rationale
+
+Every request of a game repeated the same check: a signature, which was a quarter of a short request's CPU, and
+two trips to a database about 28 ms away. A player who is playing sends the same token every few seconds. The owner
+chose three minutes, for speed and uninterrupted play among friends.
+
+### Alternatives Considered
+
+- **Remember it until the token expires, up to an hour.** Rejected: it saves hardly more, and what the server no
+  longer checks would go unnoticed for much longer.
+- **Remember nameless callers too, and clear them on a claim.** Rejected: a claim and a request that cross could leave
+  the deleted user remembered.
+- **Extend the time with each use.** Rejected: a token in steady use would never be checked again.
+
+### Consequences
+
+- For up to three minutes the server does not notice that a signing key was withdrawn, or that **a user or an
+  installation's mapping was deleted directly in the database.** Nothing in the server does either. A request from such a
+  user is recognised, and then finds no user, or is refused by a foreign key.
+- Signing out has never been known to the server: a token is good until it expires, as before.
+- If a username can ever be given up, or a named installation moved to another user, that change has to clear the
+  entries here.
+- It is to be looked at again with real authentication (`F13`).

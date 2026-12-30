@@ -42,7 +42,7 @@ class LastSeenTracker(
         val now = clock()
         val previous = lastWritten[userId]
 
-        if (previous != null && Duration.between(previous, now) < throttle) return false
+        if (!isDue(previous, now)) return false
 
         // Whoever wins this replacement does the write; a concurrent caller sees the new
         // timestamp and skips.
@@ -67,6 +67,17 @@ class LastSeenTracker(
 
         return true
     }
+
+    /**
+     * Whether [record] would try to write now, without touching the database. A caller that is not
+     * on a database thread asks this first, and goes to one only for a write.
+     */
+    fun isDue(userId: Uuid): Boolean = isDue(lastWritten[userId], clock())
+
+    private fun isDue(
+        previous: Instant?,
+        now: Instant,
+    ): Boolean = previous == null || Duration.between(previous, now) >= throttle
 
     /**
      * Undoes a claim whose write failed, unless a later caller has already taken the window

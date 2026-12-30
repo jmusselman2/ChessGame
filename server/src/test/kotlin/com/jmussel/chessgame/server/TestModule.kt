@@ -1,5 +1,6 @@
 package com.jmussel.chessgame.server
 
+import com.jmussel.chessgame.server.auth.RememberedSignIns
 import com.jmussel.chessgame.server.auth.SupabaseTokenVerifier
 import com.jmussel.chessgame.server.db.DashboardQueries
 import com.jmussel.chessgame.server.db.DatabaseConfig
@@ -31,6 +32,7 @@ fun Application.testModule(
     realtime: RealtimeHub = RealtimeHub(),
     databaseHealth: DatabaseHealth = DatabaseHealth(database),
     onDatabaseThread: DatabaseThreads = DatabaseThreads(Dispatchers.IO.limitedParallelism(DatabaseConfig.DEFAULT_POOL_SIZE)),
+    signIns: RememberedSignIns = RememberedSignIns(),
 ) {
     val users = UserRepository(database)
     val series = seriesService(database)
@@ -49,5 +51,6 @@ fun Application.testModule(
         onDatabaseThread = onDatabaseThread,
         realtime = realtime,
         lastSeen = lastSeen ?: LastSeenTracker(users),
+        signIns = signIns,
     )
 }

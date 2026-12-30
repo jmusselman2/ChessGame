@@ -9,6 +9,7 @@ import com.auth0.jwt.interfaces.DecodedJWT
 import java.net.URI
 import java.security.interfaces.ECPublicKey
 import java.security.interfaces.RSAPublicKey
+import java.time.Instant
 import java.util.concurrent.TimeUnit
 
 /** Who a verified token says the caller is. */
@@ -16,6 +17,8 @@ data class SupabaseIdentity(
     /** The Supabase auth subject: the immutable identity behind an account. */
     val subject: String,
     val isAnonymous: Boolean,
+    /** When the token stops being valid. */
+    val expiresAt: Instant,
 )
 
 /** Raised when a token is missing, malformed, expired, or not one of ours. */
@@ -48,7 +51,7 @@ class SupabaseTokenVerifier(
 
     /** The identity in [token], or an [InvalidTokenException] if it cannot be trusted. */
     fun verify(token: String): SupabaseIdentity {
-        val decoded =
+        val (decoded, expiresAt) =
             try {
                 verified(token)
             } catch (e: JWTVerificationException) {
@@ -64,10 +67,12 @@ class SupabaseTokenVerifier(
         return SupabaseIdentity(
             subject = subject,
             isAnonymous = decoded.getClaim(ANONYMOUS_CLAIM).asBoolean() ?: false,
+            expiresAt = expiresAt,
         )
     }
 
-    private fun verified(token: String): DecodedJWT {
+    /** [token], once everything about it has been checked, and when it expires. */
+    private fun verified(token: String): Pair<DecodedJWT, Instant> {
         val decoded = JWT.decode(token)
         val keyId = decoded.keyId ?: throw InvalidTokenException("Token has no key id")
         val algorithm = algorithmFor(decoded.algorithm, keys.keyFor(keyId))
@@ -83,9 +88,9 @@ class SupabaseTokenVerifier(
         // java-jwt validates `exp` if it can read one and says nothing when it cannot, so
         // an absent or unreadable expiry has to be refused here. Asking for the parsed
         // instant covers both: a missing claim and a claim that is not a time.
-        if (verified.expiresAtAsInstant == null) throw InvalidTokenException("Token has no expiry")
+        val expiresAt = verified.expiresAtAsInstant ?: throw InvalidTokenException("Token has no expiry")
 
-        return verified
+        return verified to expiresAt
     }
 
     private fun algorithmFor(

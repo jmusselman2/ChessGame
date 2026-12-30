@@ -477,8 +477,8 @@ commit.
   `GameRepository.save` with the game it read under the lock, not around it, and pass its `ChangeKind`:
   `save` with no `undo` argument clears a pending undo request, which is right for
   every command except the undo-request ones (`D091`).
-- **Every statement is a round trip to another region,** about 28 ms from the stage VM. A move makes 11
-  and a game load 5, whatever the game's length, and `DatabaseTripsTest` counts them on the wire. Don't add one
+- **Every statement is a round trip to another region,** about 28 ms from the stage VM. A move makes 9
+  and a game load 3 (2 more when the sign-in is not remembered, `D122`), whatever the game's length, and `DatabaseTripsTest` counts them on the wire. Don't add one
   to those paths without a reason, and never one per move of a game (`M24.9`), nor one per person in a list
   (`PeopleListTripsTest`).
 - **Database calls in a route go inside `onDatabaseThread { }`** (`DatabaseThreads`, `M24.9`), and nothing else
