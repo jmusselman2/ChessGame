@@ -4458,6 +4458,10 @@ never leave the server. A ruleset may expose a purpose-built, field-by-field
 position view derived from a recorded snapshot when that view passes the same
 visibility rules; completed chess review does so.
 
+**Amended 2026-12-30 by `D123`:** for chess only, and among trusted players, a realtime message to a
+player may carry that player's own projection. The rule below that realtime messages carry no state
+stands for every other ruleset until its own design decides otherwise.
+
 **Relates to:** `D004`, `D022`, `D051`, `D054`, `D056`, `D061`, `D062`, `M19.10`,
 [`docs/GAME-STATE-VISIBILITY.md`](GAME-STATE-VISIBILITY.md) (findings 1–3, 6, 7)
 
@@ -4528,6 +4532,10 @@ Deck order and the seed come first because they leak the rest of the game, not o
 
 **Relates to:** `D021`, `D022`, `D059`, `D069`, `M19.10`,
 [`docs/GAME-STATE-VISIBILITY.md`](GAME-STATE-VISIBILITY.md) (findings 4–5)
+
+**Amended 2026-12-30 by `D123`:** a chess `game-updated` message may also carry the game. Its
+identity and version still say only that the game changed; the game in it is a payload, identified by
+`(gameId, version, viewer)`, and is sent to that viewer alone.
 
 **Scope:** Anything that identifies, caches, deduplicates, or marks as seen a game payload.
 No current code changes.
@@ -9071,6 +9079,9 @@ better than quietly damaging games.
 
 **Amends:** `D059` rule 1, second sentence only
 
+**Amended 2026-12-30 by `D123`:** where rule 1 reads the game for a newer version, a message that
+brings the game is shown instead. Every other rule here stands.
+
 **Relates to:** `D021`, `D022`, `D037`, `D095`, `D109`, `D112`, `M24.9`
 
 ### Decision
@@ -9181,3 +9192,58 @@ chose three minutes, for speed and uninterrupted play among friends.
 - If a username can ever be given up, or a named installation moved to another user, that change has to clear the
   entries here.
 - It is to be looked at again with real authentication (`F13`).
+
+---
+
+## D123 — A Chess `game-updated` Message Brings the Opponent the Game
+
+**Date:** 2026-12-30
+
+**Status:** Accepted. For chess, among trusted players. **To be reviewed before any public release.**
+
+**Amends:** `D069` and `D070`, where they say that realtime messages carry no state, and `D121` rule 1
+
+**Relates to:** `D004`, `D021`, `D022`, `D059`, `D109`, `D112`, `D122`, `M24.9`
+
+### Decision
+
+1. **After an accepted game command, the opponent's `game-updated` also carries `game`:** the opponent's own
+   `GameView`, built by the same code as their `GET /games/{id}` and with exactly its keys. It goes to that player's
+   connections and to nobody else's.
+2. **The player who sent the command gets the identity and the version alone,** on every device. The answer to the
+   command has the game, and a second device reads it.
+3. **Messages about a new or a left series are unchanged.** So is `connected`.
+4. **`game` is optional, always.** The server leaves it out rather than make the message wait for the database, which
+   happens only while it has not seen a player's name since it started. An app from before this ignores the field, and
+   an app that finds none reads the game, as it would have.
+5. **The app shows such a game at once, exactly as it shows a read that a message asked for:** same sound, haptics and
+   motion, and never an older version over a newer one. It still reads when `D121` always did: the message has no game,
+   or one that is not the announced version of the game on screen; the game is not drawn, is finished, or is in doubt;
+   the player is leaving the series; or `connected` arrived. While a command waits for its answer, the message is held,
+   and only its version is kept.
+6. **The socket goes on bringing games after the token it was opened with expires.** It is checked once, when it opens.
+   The owner chose this so that play is never interrupted.
+7. **HTTPS stays the source of truth** (`D022`). A message can be lost, so whatever reconnects reads.
+
+### Rationale
+
+After `D121` every move still cost a read by the opponent: a request, a trip to the server and back, and its database
+work, before the move was seen. The server has just written the game and knows both players, so it can send what that
+read would have answered.
+
+### Alternatives Considered
+
+- **Send only the move.** Rejected: the app would have to apply it, and `D004` leaves the position to the server.
+- **Send it to the sender's other devices too.** Rejected for now: rare, and it would send every move twice to the
+  player who made it.
+- **Close the socket when its token expires.** Rejected by the owner: it interrupts play about once an hour.
+
+### Consequences
+
+- **Whoever holds an open socket receives that player's games until it closes,** also after the token expired. Among
+  friends that is accepted. A public release has to decide it again, together with `F13`.
+- Chess hides nothing from either player, so a view sent to the wrong one would leak little. For a game with hidden
+  information it would leak a hand. **The Deck Builder is expected to do the same,** through its own per-viewer
+  projection, and its own design has to confirm it. Until then `D069` and `D070` hold for it as written.
+- A test compares each player's message with their own `GET`, key for key, for every command.
+- `scripts/load/players.mjs` follows the same rules and counts games pushed apart from reads.

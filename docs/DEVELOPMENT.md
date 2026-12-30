@@ -685,9 +685,10 @@ changes. It also runs the load tool's tests.
 
 Status: VERIFIED (2026-12-29, `M24.9`), against the local server and its disposable database.
 
-Simulated players for the stage VM's load test. Each does what the app does: one socket, a reload over
-HTTPS after a push that may bring something new (`D121`), the app's reconnect pauses, and never a command
-sent again blindly. `answer limits reached`, among the counts, is how often a push waited the full 1.5
+Simulated players for the stage VM's load test. Each does what the app does: one socket, the game in a
+push shown at once (`D123`) or reloaded over HTTPS when the push has none and may bring something new
+(`D121`), the app's reconnect pauses, and never a command sent again blindly. `games pushed` and `reads
+after a push`, among the counts, are how often each happened. `answer limits reached`, among the counts, is how often a push waited the full 1.5
 seconds for the answer to the player's own command. It is not shown when that never happened. Pairs play a
 scripted legal game of 84 plies, resign, and go on with the rematch. After every move the tool checks both
 players' whole move list, so a lost or doubled move is a failure and not only a slow time. It exits 1 if a

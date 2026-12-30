@@ -4,6 +4,7 @@ package com.jmussel.chessgame.server.realtime
 
 import com.jmussel.chessgame.server.auth.authenticatedUser
 import io.ktor.serialization.kotlinx.KotlinxWebsocketSerializationConverter
+import io.ktor.serialization.kotlinx.json.DefaultJson
 import io.ktor.server.application.Application
 import io.ktor.server.application.install
 import io.ktor.server.application.log
@@ -15,7 +16,6 @@ import io.ktor.websocket.CloseReason
 import io.ktor.websocket.Frame
 import io.ktor.websocket.close
 import kotlinx.coroutines.CancellationException
-import kotlinx.serialization.json.Json
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlin.uuid.ExperimentalUuidApi
@@ -25,8 +25,12 @@ import kotlin.uuid.ExperimentalUuidApi
  *
  * One authenticated socket per client carries updates for every game that client plays in,
  * so the app does not open a connection per game. Nothing is *decided* here: the socket
- * says "this game changed, it is at this version" and the client reloads the canonical
- * state over HTTPS (`D022`).
+ * says "this game changed, it is at this version", with the game as that player may see it when
+ * their opponent changed it (`D123`), and the client reloads the canonical state over HTTPS when
+ * it needs more (`D022`).
+ *
+ * The token is checked when the socket opens. It stays open, and goes on bringing games, after that
+ * token expires, by the owner's choice (`D123`).
  *
  * The route must sit behind authentication — an anonymous socket has no games to hear
  * about.
@@ -116,6 +120,7 @@ fun Application.installRealtimeWebSockets() {
     install(WebSockets) {
         pingPeriodMillis = webSocketPingPeriod.inWholeMilliseconds
         timeoutMillis = webSocketPongTimeout.inWholeMilliseconds
-        contentConverter = KotlinxWebsocketSerializationConverter(Json)
+        // The JSON of every HTTP answer, so a game in a message has the same keys as one in an answer.
+        contentConverter = KotlinxWebsocketSerializationConverter(DefaultJson)
     }
 }

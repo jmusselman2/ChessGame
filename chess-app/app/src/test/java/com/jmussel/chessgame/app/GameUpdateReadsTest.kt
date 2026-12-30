@@ -386,6 +386,210 @@ class GameUpdateReadsTest {
             assertEquals(2, reads())
         }
 
+    // --- A message with the game in it (`D123`) ---------------------------------------------
+
+    @Test
+    fun theOpponentsMoveIsShownFromItsMessageWithoutARead() =
+        runTest(dispatcher) {
+            val model = opened(AFTER_E4)
+
+            pushed(model, AFTER_E5)
+
+            assertEquals(AFTER_E5, shown(model).game)
+            assertNull(shown(model).sync)
+            assertEquals("heard and seen as a read would have been", listOf(Cue.MOVE), heard)
+            assertEquals(listOf("e7" to "e5"), slides(model))
+            assertEquals(emptyList<String>(), requests)
+        }
+
+    @Test
+    fun theSameGameTwiceIsShownAndHeardOnce() =
+        runTest(dispatcher) {
+            val model = opened(AFTER_E4)
+
+            pushed(model, AFTER_E5)
+            pushed(model, AFTER_E5)
+            message(model, 3)
+
+            assertEquals(AFTER_E5, shown(model).game)
+            assertEquals(listOf(Cue.MOVE), heard)
+            assertEquals(0, reads())
+        }
+
+    @Test
+    fun messagesThatOvertakeEachOtherNeverTakeTheBoardBack() =
+        runTest(dispatcher) {
+            val model = opened(START)
+
+            pushed(model, AFTER_E5)
+            pushed(model, AFTER_E4)
+
+            assertEquals(AFTER_E5, shown(model).game)
+            assertEquals("the later one was heard", listOf(Cue.MOVE), heard)
+            assertEquals(0, reads())
+        }
+
+    @Test
+    fun aGameInAMessageDuringAReloadIsShownAtOnceAndTheReloadChangesNothing() =
+        runTest(dispatcher) {
+            val model = opened(AFTER_E4)
+            val read = holdNextRead()
+            model.reloadGame()
+            runCurrent()
+
+            pushed(model, AFTER_E5)
+            assertEquals("not after the reload", AFTER_E5, shown(model).game)
+            assertEquals("which is still on its way", GameSync.Refreshing(), shown(model).sync)
+            read.complete(Unit)
+            runCurrent()
+
+            assertEquals("its older answer is not shown", AFTER_E5, shown(model).game)
+            assertNull(shown(model).sync)
+            assertEquals(listOf(Cue.MOVE), heard)
+            assertEquals("the reload itself, and no other", 1, reads())
+        }
+
+    @Test
+    fun aGameInAMessageWaitsForTheAnswerToTheOwnCommandAsAnyMessageDoes() =
+        runTest(dispatcher) {
+            // The answer brings the version announced: nothing is read.
+            val settled = opened(START)
+            play(settled)
+            pushed(settled, AFTER_E5)
+            assertEquals("held", START, shown(settled).game)
+            answer(AFTER_E5)
+            advance(LIMIT * 2)
+            assertEquals(AFTER_E5, shown(settled).game)
+            assertEquals(0, reads())
+        }
+
+    @Test
+    fun aGameHeldBehindAnOlderAnswerIsReadOnce() =
+        runTest(dispatcher) {
+            val model = opened(START)
+
+            play(model)
+            message(model, 2)
+            pushed(model, AFTER_E5)
+            answer(AFTER_E4)
+
+            assertEquals(1, reads())
+            assertEquals(AFTER_E5, shown(model).game)
+            assertEquals(listOf(Cue.MOVE, Cue.MOVE), heard)
+        }
+
+    @Test
+    fun theOpponentsGameEndingMoveIsShownFromItsMessageAndTheNextGameIsFound() =
+        runTest(dispatcher) {
+            // Seen from Black's side, so White's mate is the opponent's.
+            val model = opened(BEFORE_MATE.copy(yourSide = "BLACK", yourTurn = false))
+            val mated = MATE.copy(yourSide = "BLACK")
+
+            pushed(model, mated)
+
+            assertEquals(mated, shown(model).game)
+            assertEquals(listOf(Cue.LOSS), heard)
+            assertEquals(0, reads())
+            assertEquals("the series is still asked about", 1, requests.count { it == "GET /dashboard" })
+            assertEquals(NEXT_GAME, (shown(model).after as AfterGame.NextGame).gameId)
+        }
+
+    /** Everything `D121` always read, it still reads, although the message has the game. */
+    @Test
+    fun aGameInAMessageDoesNotReplaceTheReadsThatSettleSomethingElse() =
+        runTest(dispatcher) {
+            val finished = opened(MATE)
+            pushed(finished, MATE)
+            assertEquals("a finished game's series can end without a new version", 1, reads())
+
+            val failed = opened(AFTER_E4)
+            offline = true
+            failed.reloadGame()
+            advance(1_000)
+            assertTrue(shown(failed).sync is GameSync.RefreshFailed)
+            offline = false
+            requests.clear()
+            pushed(failed, AFTER_E5)
+            assertEquals("a game in doubt", 1, reads())
+            assertNull(shown(failed).sync)
+
+            val lost = opened(START)
+            play(lost)
+            answer.complete(Answer.Lost)
+            runCurrent()
+            assertEquals(GameSync.CommandOutcomeUnknown, shown(lost).sync)
+            requests.clear()
+            pushed(lost, AFTER_E5)
+            assertEquals("a command whose outcome is unknown", 1, reads())
+            assertNull(shown(lost).sync)
+        }
+
+    @Test
+    fun aGameInAMessageWhileLeavingItsSeriesIsReadAsBefore() =
+        runTest(dispatcher) {
+            val model = opened(AFTER_E4)
+            val leave = CompletableDeferred<Unit>().also { holdLeave = it }
+            model.askToLeaveSeries()
+            model.leaveSeries()
+            runCurrent()
+
+            pushed(model, AFTER_E5)
+
+            assertEquals(1, reads())
+            leave.complete(Unit)
+            runCurrent()
+        }
+
+    @Test
+    fun aGameStillOpeningIsReadAgainAlthoughTheMessageHasIt() =
+        runTest(dispatcher) {
+            games[GAME] = AFTER_E4
+            val model = viewModel()
+            val read = holdNextRead()
+            model.openOnlineGame(GAME)
+            runCurrent()
+
+            pushed(model, AFTER_E5)
+            assertTrue("nothing is drawn before the game's own read", model.game is OnlineGameState.Loading)
+            read.complete(Unit)
+            runCurrent()
+
+            assertEquals(2, reads())
+            assertEquals(AFTER_E5, shown(model).game)
+            assertEquals("opening a game is silent", emptyList<Cue>(), heard.dropLastWhile { it == Cue.MOVE })
+        }
+
+    /** What this app cannot vouch for it reads: another game's state, or one older than announced. */
+    @Test
+    fun aGameThatDoesNotFitItsMessageIsRead() =
+        runTest(dispatcher) {
+            val other = opened(AFTER_E4)
+            games[GAME] = AFTER_E5
+            message(other, 3, game = OTHER.copy(version = 3))
+            assertEquals(1, reads())
+            assertEquals(AFTER_E5, shown(other).game)
+
+            val older = opened(START)
+            games[GAME] = AFTER_E5
+            message(older, 3, game = AFTER_E4)
+            assertEquals(1, reads())
+            assertEquals(AFTER_E5, shown(older).game)
+        }
+
+    @Test
+    fun aServerFromBeforeThisSendsNoGameAndItIsRead() =
+        runTest(dispatcher) {
+            val model = opened(AFTER_E4)
+            games[GAME] = AFTER_E5
+
+            val message = """{"type":"game-updated","gameId":"$GAME","version":3}"""
+            model.onRealtimeMessage(RealtimeMessageDto.parse(message)!!)
+            runCurrent()
+
+            assertEquals(1, reads())
+            assertEquals(AFTER_E5, shown(model).game)
+        }
+
     // --- A message without a version ------------------------------------------------------
 
     @Test
@@ -882,9 +1086,19 @@ class GameUpdateReadsTest {
         model: ChessAppViewModel,
         version: Long?,
         gameId: String = GAME,
+        game: GameViewDto? = null,
     ) {
-        model.onRealtimeMessage(RealtimeMessageDto(type = RealtimeMessageDto.GAME_UPDATED, gameId = gameId, version = version))
+        model.onRealtimeMessage(RealtimeMessageDto(type = RealtimeMessageDto.GAME_UPDATED, gameId = gameId, version = version, game = game))
         runCurrent()
+    }
+
+    /** A message with the game in it (`D123`). The server has that game too, for whoever reads it. */
+    private fun TestScope.pushed(
+        model: ChessAppViewModel,
+        game: GameViewDto,
+    ) {
+        games[game.gameId] = listOfNotNull(games[game.gameId], game).maxBy { it.version }
+        message(model, game.version, game.gameId, game)
     }
 
     private fun TestScope.connected(model: ChessAppViewModel) {

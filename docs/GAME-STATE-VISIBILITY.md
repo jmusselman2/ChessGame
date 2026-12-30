@@ -51,7 +51,7 @@ stay in their own documents.
 | `GET /dashboard`                                                                         | `DashboardEntry`: game id, **version**, your side, side to move, move number, `seriesActive`                                         | the caller, for series they sit at                    |
 | `GET /history`                                                                           | `SeriesHistoryEntry`: finished games' result, reason, move count — no moves or positions                                             | the caller, for series they sat at                    |
 | `POST /series`, `POST /series/{id}/leave`                                                | `SeriesSummary`: ids, status, opponent                                                                                               | the caller                                            |
-| realtime `game-updated`                                                                  | `{type, gameId, version}` — no state                                                                                                 | every user participant of that game                   |
+| realtime `game-updated`                                                                  | `{type, gameId, version}`; since `D123` also `game`, the recipient's own `GameView`, after the other player's accepted command         | every user participant of that game; `game` only to the player it was projected for |
 | server log                                                                               | ids, expected version, outcome (`commandLogLine`)                                                                                    | operators                                             |
 
 **Never sent, by construction:** `GameStateDocument` (the stored `state`), `moves.position_before`
@@ -64,7 +64,7 @@ DTO is changed to carry it.
 **The Android client** keeps no game state on disk. It holds one viewer's payloads in memory,
 installs a game view forwards only by `version` (`D059` rule 2), orders dashboard reads by
 issue order (`D059` rule 3), and treats a realtime message's version as a hint, never as
-state (`D022`).
+state (`D022`). A game in a message (`D123`) is a view like any other, installed forwards only.
 
 ## Findings
 
@@ -147,9 +147,11 @@ What that means for each thing keyed on it today:
   only ever holds one viewer's payloads. It stays correct. It would break only if a client
   held payloads for two viewers — a spectator switching seats, or a device shared across
   accounts — so the viewer belongs in the comparison the moment that is possible.
-- **Realtime messages** carry `(gameId, version)` and no state. They say "something changed",
-  which is the same fact for every viewer, so they need no viewer. They must never start to
-  carry state — a push with a projected payload would need per-recipient projection.
+- **Realtime messages** carry `(gameId, version)`. They say "something changed",
+  which is the same fact for every viewer, so that part needs no viewer. *Since 2026-12-30 (`D123`),
+  for chess only,* the opponent's message after an accepted command also carries a projected payload,
+  made for its recipient and sent to them alone. In any other ruleset they carry no state until its
+  own design says so.
 - **Dashboard `version`** is display and ordering data for the caller's own view, like the
   game view's.
 - **Nothing caches rendered views** today: no server-side response cache, no HTTP caching, no
@@ -211,7 +213,7 @@ A spectator is a viewer with no seat. For projection that means:
 | Refusals are projected too                 | The same assertions against the `game` attached to a `409`/`422` refusal.                                                                                                                                                                                                    |
 | The seed never ships                       | A test with a known seed asserts it (and the counter) appear in no response body, realtime frame, or captured log line.                                                                                                                                                      |
 | Undo returns projection, not snapshot      | An undo test for a hidden zone asserts the response equals the projection of the restored state for that viewer.                                                                                                                                                             |
-| Realtime carries no state                  | A test asserts a pushed frame's keys are exactly `type`, `gameId`, `version`.                                                                                                                                                                                                |
+| Realtime carries no state                  | A test asserts a pushed frame's keys are exactly `type`, `gameId`, `version`. Chess is excepted (`D123`): its test asserts that a pushed `game` equals the recipient's own read, key for key, and that the sender gets none.                                                 |
 | Payload identity includes viewer           | Any cache or dedup introduced gets a test with two viewers at one version receiving different payloads.                                                                                                                                                                      |
 | Spectators see only public zones           | When spectators exist: a spectator-view test beside each two-viewer test.                                                                                                                                                                                                    |
 
@@ -234,6 +236,6 @@ Moved here from `PLATFORM-REVIEW.md`, with the additions above.
   `D101`) is safe in a no-permanent-secrets ruleset and needs per-viewer redaction
   otherwise;
 - **refusal-attached state** — projected exactly like a read;
-- **realtime** — identity and version only, never state;
+- **realtime** — identity and version only, never state (chess is excepted, `D123`: the recipient's own projection);
 - **payload identity** — `(gameId, version, viewer)`; `(gameId, version)` names a state;
 - **viewers** — decided by role, uncapped, spectators see only what no seat hides.

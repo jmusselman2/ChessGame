@@ -551,8 +551,8 @@ game, and a new game starting.
 Feedback can occur anywhere in the foreground app, not only on a game screen. A move or
 request that arrives in the background is never played later. Opening a game, startup,
 returning to the app, reconnecting and refreshing are silent. Online, a cue plays only
-for a command's answer or for a read prompted by the server's game-updated hint, and
-only when that read shows something new since the app last knew the game; the player's
+for a command's answer, or for the game that the server's game-updated hint brings or
+prompts the app to read, and only when that game shows something new since the app last knew the game; the player's
 own move plays once, when the server accepts it. Sound plays at media volume, but not
 in silent or vibrate ringer mode or during Do Not Disturb, and it never pauses the
 player's music. Haptics also follow Android's touch-feedback setting. Feedback never

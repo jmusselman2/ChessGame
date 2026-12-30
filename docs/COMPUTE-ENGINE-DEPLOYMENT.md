@@ -113,7 +113,7 @@ Checked against the code on 2026-12-25, and again on 2026-12-26 (`M24.1`).
 | `/health/database` | `{"status":"ok"}` with `200`, or `{"status":"unavailable"}` with `503`. Not registered in health-only mode. |
 | Database | A Hikari pool of 6 with time limits (`D077`), and as many database threads, after Flyway migrates on a pool of its own. Migrations are forward-only and run at every start. The highest is `V16`. The pool had 5 connections until 2026-12-30 (`M24.9`); Supabase's session pooler allows 15 in all on this plan. |
 | Supabase route | The session pooler on port 5432 with `sslmode=require` (`D032`, `docs/DEVELOPMENT.md`). |
-| Realtime | `/ws`, one process only. A message is a hint; clients read state over HTTPS (`D022`). |
+| Realtime | `/ws`, one process only. A message is a hint, with the opponent's own view of a chess game when it can have one (`D123`); clients read state over HTTPS (`D022`). |
 | Logs and disk | Logs to stdout. Writes no files. |
 | Client | The APK embeds `CHESS_SERVER_URL` at build time, forbids cleartext in release builds and uses the system trust store with no pinning. |
 

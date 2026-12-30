@@ -699,8 +699,9 @@ board's top and bottom edges, and the board is never shrunk for it (`D108`, amen
 Sound and haptic playback consumes a newly occurring accepted local event or newly
 learned authoritative online event. It does not infer a new event merely because a
 screen, saved game or refreshed server position is being displayed. Online, only a
-command's answer (including a refusal that brings a newer game) and a read prompted by
-a game-updated hint can play a cue, and only in the foreground. Each such read is
+command's answer (including a refusal that brings a newer game), and a read prompted by
+a game-updated hint or the game that came with it (`D123`), can play a cue, and only in the
+foreground. Each such game is
 compared with the client's last-known state for that game: its version, its move list
 (or, when only a dashboard entry is known, its ply), whether it was finished, and the
 requests waiting on this player. When the last-known move list is available, the lists
@@ -774,12 +775,14 @@ receiving that greeting cannot fall into a gap: every change committed from then
 on is pushed to it, and every earlier one is already in the reload. Missed
 messages therefore cost a client a reload and nothing else.
 
-A push names only the game and the version it reached. Clients must not treat
-one as state, and a command built on a version the server has moved past is
+A push names the game and the version it reached. After an accepted command, the opponent's
+also brings the game as that player may see it, exactly as their own `GET /games/{id}` answers
+(`D123`, chess only). The player who sent the command gets no game with theirs. Clients must not treat
+the version as state, and a command built on a version the server has moved past is
 refused with the canonical state attached rather than applied.
 
-The version may decide whether to read (`D121`). A game on screen that already has it is
-not read again. While a command waits for its answer, a push about that game is held, for at
+The version may decide whether to do anything (`D121`). A game on screen that already has it is
+left alone. One that does not is shown from the push, or read when the push has no game. While a command waits for its answer, a push about that game is held, for at
 most 1.5 seconds, and dropped if the answer brings its version. A game not drawn, finished
 or in doubt is always read.
 
@@ -1605,7 +1608,8 @@ itself, and added the read-only online game screen. `M14.11` connected board
 interaction to `POST /games/{gameId}/moves`, previewing legal destinations by
 replaying the canonical move list and changing the board only from what the
 server answered. `M14.12` added the authenticated WebSocket client: one socket,
-messages used only as invalidation, and every reload over HTTPS (`D022`).
+messages used only as invalidation, and every reload over HTTPS (`D022`; since `D123` the
+opponent's message also brings the game).
 `M14.13`–`M14.15` added undo, draw claims, and resignation, each carrying the
 version it was decided against and rendering only what came back; `M14.16` made
 the app follow the series to the game the server created next without ever

@@ -1,12 +1,15 @@
-@file:OptIn(ExperimentalUuidApi::class)
+@file:OptIn(ExperimentalUuidApi::class, ExperimentalSerializationApi::class)
 
 package com.jmussel.chessgame.server.realtime
 
+import com.jmussel.chessgame.server.api.GameView
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import org.slf4j.LoggerFactory
 import java.util.concurrent.ConcurrentHashMap
@@ -15,21 +18,32 @@ import kotlin.time.Duration.Companion.seconds
 import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
 
-/** A message the server pushes to a connected client. */
+/**
+ * A message the server pushes to a connected client. A field without a value is left out, as it was
+ * before there were games in messages.
+ */
 @Serializable
 data class RealtimeMessage(
     val type: String,
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
     val gameId: String? = null,
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
     val version: Long? = null,
+    /**
+     * The game as the player this is sent to may see it, exactly as their `GET /games/{id}` answers
+     * (`D123`). Only the opponent of whoever sent an accepted command gets it, and never anyone else's.
+     */
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val game: GameView? = null,
 ) {
     companion object {
         /** Sent once when a connection is accepted, so a client knows it is live. */
         const val CONNECTED: String = "connected"
 
         /**
-         * Sent when a game the client plays in has changed. It carries only the identity and
-         * version — the canonical state is fetched over HTTPS, because realtime delivery is
-         * a convenience layer and not the source of truth (`D022`).
+         * Sent when a game the client plays in has changed. The identity and the version are always
+         * there. The game is there when it could be (`D123`), and is fetched over HTTPS when it is
+         * not, because realtime delivery is a convenience layer and not the source of truth (`D022`).
          */
         const val GAME_UPDATED: String = "game-updated"
 
@@ -38,11 +52,13 @@ data class RealtimeMessage(
         fun gameUpdated(
             gameId: Uuid,
             version: Long,
+            game: GameView? = null,
         ): RealtimeMessage =
             RealtimeMessage(
                 type = GAME_UPDATED,
                 gameId = gameId.toString(),
                 version = version,
+                game = game,
             )
     }
 }
@@ -102,8 +118,14 @@ class RealtimeHub(
     /** How many connections [userId] has open. */
     fun connectionCount(userId: Uuid): Int = connections[userId]?.size ?: 0
 
+    /** Sends [message] to every connection [userIds] have open. */
+    suspend fun publish(
+        userIds: Collection<Uuid>,
+        message: RealtimeMessage,
+    ) = publish(userIds.associateWith { message })
+
     /**
-     * Sends [message] to every connection [userIds] have open, dropping any that fail.
+     * Sends each user in [messages] theirs, on every connection they have open, dropping any that fail.
      *
      * Every connection is attempted **at the same time and on its own deadline**. Sending
      * to one after another looks harmless — a dead socket throws and is dropped — but a
@@ -126,12 +148,9 @@ class RealtimeHub(
      * rather than filed as a dead socket, so a cancelled publish does not unsubscribe
      * connections that were never given their chance.
      */
-    suspend fun publish(
-        userIds: Collection<Uuid>,
-        message: RealtimeMessage,
-    ) {
+    suspend fun publish(messages: Map<Uuid, RealtimeMessage>) {
         val recipients =
-            userIds.distinct().flatMap { userId ->
+            messages.keys.flatMap { userId ->
                 connections[userId]?.toList().orEmpty().map { connection -> userId to connection }
             }
 
@@ -139,6 +158,7 @@ class RealtimeHub(
 
         coroutineScope {
             recipients.forEach { (userId, connection) ->
+                val message = messages.getValue(userId)
                 launch {
                     try {
                         withTimeout(sendTimeout) { connection.send(message) }
@@ -159,8 +179,8 @@ class RealtimeHub(
                     } catch (failure: Exception) {
                         // The client has gone; it will catch up over HTTPS when it returns.
                         // Recorded because it is the only trace that an update was not
-                        // delivered; the client id and the message type are references, not
-                        // secrets, and the payload is only an id and a version anyway.
+                        // delivered. The client id and the message type are references, not
+                        // secrets; the message itself may hold a game, and is never logged.
                         log.info(
                             "Realtime send to user {} failed ({}); dropping the connection. message={}",
                             userId,
@@ -178,8 +198,8 @@ class RealtimeHub(
 /**
  * How long one connection has to accept a realtime message before it is dropped.
  *
- * A nudge carrying an id and a version is a few dozen bytes, so a connection that has not
- * taken it in five seconds is not slow, it is not there. The deadline exists to bound the
+ * A message is a few dozen bytes, or a few thousand with a game in it (`D123`), so a connection that
+ * has not taken it in five seconds is not slow, it is not there. The deadline exists to bound the
  * command response that waits on publishing, so it is far shorter than the pong timeout
  * that decides whether the *connection* is dead (`webSocketPongTimeout`): dropping a
  * connection here costs the client one reload over HTTPS, which it does on reconnect

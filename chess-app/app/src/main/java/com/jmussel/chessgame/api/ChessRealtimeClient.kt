@@ -9,6 +9,8 @@ import io.ktor.websocket.readText
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
@@ -32,15 +34,17 @@ val webSocketPingInterval: Duration = 30.seconds
 /**
  * What the server pushes down the realtime connection.
  *
- * Never state: a `game-updated` says which game changed and which version it reached, and
- * the canonical state is fetched over HTTPS (`D022`). [version] is a fact about the game,
- * not the game.
+ * A `game-updated` says which game changed and which version it reached. [version] is a fact about
+ * the game, not the game. When the opponent changed it, [game] is usually the game itself, as this
+ * player's own read would answer (`D123`). Without it the canonical state is fetched over HTTPS
+ * (`D022`), which is also all that a server from before it can offer.
  */
 @Serializable
 data class RealtimeMessageDto(
     val type: String,
     val gameId: String? = null,
     val version: Long? = null,
+    val game: GameViewDto? = null,
 ) {
     companion object {
         /** Sent once when a connection is accepted, so a client knows it is live. */
@@ -48,6 +52,19 @@ data class RealtimeMessageDto(
 
         /** Sent when a game the client plays in has changed. */
         const val GAME_UPDATED: String = "game-updated"
+
+        /**
+         * The message in [text], or `null` when it is not one this app can read. A message whose game
+         * cannot be read still says that the game changed, so only the game is dropped.
+         */
+        fun parse(text: String): RealtimeMessageDto? {
+            val message = runCatching { ChessApiClient.Json.parseToJsonElement(text).jsonObject }.getOrNull() ?: return null
+
+            return decoded(message) ?: decoded(JsonObject(message - "game"))
+        }
+
+        private fun decoded(message: JsonObject): RealtimeMessageDto? =
+            runCatching { ChessApiClient.Json.decodeFromJsonElement(serializer(), message) }.getOrNull()
     }
 }
 
@@ -71,9 +88,9 @@ fun interface RealtimeSource {
 /**
  * The app's realtime connection to the Chess server.
  *
- * One socket carries updates for every game the player is in. Nothing is decided here and
- * nothing on it is trusted as state: a message says a game changed, and the app reloads
- * that game over HTTPS (`D022`). The access token is asked for at connect time through the
+ * One socket carries updates for every game the player is in. Nothing is decided here: a message
+ * says a game changed, with the game when the server could add it (`D123`), and the app reloads
+ * that game over HTTPS when it needs to (`D022`). The access token is asked for at connect time through the
  * same provider the HTTP calls use, so a socket opened hours into a session carries a
  * current token (`D006`).
  */
@@ -94,11 +111,10 @@ class ChessRealtimeClient(
             ) {
                 for (frame in incoming) {
                     val text = (frame as? Frame.Text)?.readText() ?: continue
-                    val message = runCatching { ChessApiClient.Json.decodeFromString<RealtimeMessageDto>(text) }
 
                     // A frame this app cannot read is not worth dropping the connection for:
                     // a newer server may send message types it has never heard of.
-                    message.getOrNull()?.let { send(it) }
+                    RealtimeMessageDto.parse(text)?.let { send(it) }
                 }
             }
         }

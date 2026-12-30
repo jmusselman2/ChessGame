@@ -63,8 +63,8 @@ function playing(t, view) {
     asked,
     serverHas: (now) => { server = now; },
     move: () => one.command('moves', { from: 'e2', to: 'e4' }),
-    async push(version, gameId = 'a') {
-      one.updated({ type: 'game-updated', gameId, version });
+    async push(version, gameId = 'a', pushed = undefined) {
+      one.updated({ type: 'game-updated', gameId, version, game: pushed });
       await settle();
     },
     async answers(body, status = 200) {
@@ -189,6 +189,66 @@ test('a push during a read leads to one more, unless that read brings its versio
     await finish();
     assert.equal(reads(), 2);
     assert.equal(one.game.version, 2);
+  });
+});
+
+// The game in the push (`D123`).
+
+test('a game in a push is shown without a read, once, and is counted apart from the reads', async (t) => {
+  const { one, push, serverHas, asked, metrics } = playing(t, game(1));
+  serverHas(game(4));
+  await push(2, 'a', game(2, { board: 'pushed' }));
+  await push(2, 'a', game(2, { board: 'again' }));
+  assert.deepEqual(one.game, game(2, { board: 'pushed' }));
+  assert.deepEqual(asked, []);
+  assert.deepEqual(metrics.summary().counts, { 'games pushed': 1 });
+
+  await push(4);
+  assert.equal(one.game.version, 4);
+  assert.deepEqual(asked, ['GET /games/a']);
+  assert.deepEqual(metrics.summary().counts, { 'games pushed': 1, 'reads after a push': 1 });
+});
+
+test('a late game in a push never goes back, and one that does not fit its push is read', async (t) => {
+  const { one, push, serverHas, reads } = playing(t, game(3));
+  await push(2, 'a', game(2));
+  assert.equal(one.game.version, 3);
+  assert.equal(reads(), 0);
+
+  serverHas(game(5));
+  await push(5, 'a', game(4));
+  assert.equal(reads(), 1);
+  assert.equal(one.game.version, 5);
+  serverHas(game(6));
+  await push(6, 'a', { gameId: 'b', version: 6 });
+  assert.equal(reads(), 2);
+  assert.deepEqual(one.game, game(6));
+});
+
+test('a game in a push is held while a command waits, and read if the answer is older', async (t) => {
+  const { one, move, push, answers, serverHas, reads } = playing(t, game(1));
+  move();
+  serverHas(game(3));
+  await push(3, 'a', game(3));
+  assert.equal(one.game.version, 1);
+  await answers(game(2));
+  assert.equal(reads(), 1);
+  assert.equal(one.game.version, 3);
+});
+
+test('a finished game, or one in doubt, is read although the push has it', async (t) => {
+  await t.test('finished', async (inner) => {
+    const { push, reads } = playing(inner, game(4, { result: 'DRAW' }));
+    await push(5, 'a', game(5, { result: 'DRAW' }));
+    assert.equal(reads(), 1);
+  });
+  await t.test('in doubt', async (inner) => {
+    const { move, push, answers, serverHas, reads } = playing(inner, game(1));
+    move();
+    await answers(null, 0);
+    serverHas(game(2));
+    await push(2, 'a', game(2));
+    assert.equal(reads(), 1);
   });
 });
 

@@ -119,8 +119,8 @@ class ChessAppDependencies(
      * Where realtime updates come from.
      *
      * The same client and the same token provider as everything else: a message on this
-     * socket is only ever a nudge to reload over HTTPS (`D022`). A test supplies its own
-     * source, so what the app does with a message is checked without a socket.
+     * socket is a nudge to reload over HTTPS (`D022`), or brings the game it is about (`D123`).
+     * A test supplies its own source, so what the app does with a message is checked without a socket.
      */
     val realtime: RealtimeSource = realtime ?: ChessRealtimeClient(serverConfig, httpClient, accessToken)
 

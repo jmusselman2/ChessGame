@@ -1,6 +1,6 @@
-// Simulated players, who do what the app does (M24.9): one socket each, a game reloaded over HTTPS
-// after a push (`D022`) unless the screen has its version or is about to (`D121`), and a command never
-// sent again blindly (`D037`).
+// Simulated players, who do what the app does (M24.9): one socket each, the game in a push shown at
+// once (`D123`), or reloaded over HTTPS when the push has none (`D022`), unless the screen has its
+// version or is about to (`D121`), and a command never sent again blindly (`D037`).
 import http from 'node:http';
 import https from 'node:https';
 
@@ -140,12 +140,21 @@ export class Player {
   }
 
   /** What a push leads to, by the app's rules (`D121`, `ChessAppViewModel.onGameOnScreenUpdated`). */
-  updated({ gameId, version }) {
+  updated({ gameId, version, game }) {
     const announced = version ?? NO_VERSION;
     if (gameId !== this.game?.gameId) this.dashboard();
-    else if (this.game.result || this.#inDoubt) this.reload();
+    else if (this.game.result || this.#inDoubt) this.#readAfterPush();
     else if (this.#waiting === gameId) this.#hold(announced);
-    else if (!this.#shows(gameId, announced)) this.reload(announced);
+    else if (this.#shows(gameId, announced)) return;
+    else if (game?.gameId === gameId && game.version === announced) {
+      this.load.metrics.count('games pushed');
+      this.take(game);
+    } else this.#readAfterPush(announced);
+  }
+
+  #readAfterPush(version) {
+    this.load.metrics.count('reads after a push');
+    return this.reload(version);
   }
 
   #shows(gameId, version) {
@@ -170,7 +179,7 @@ export class Player {
   }
 
   #readHeld(gameId, version) {
-    if (this.game?.gameId === gameId && !this.#shows(gameId, version)) this.reload(version);
+    if (this.game?.gameId === gameId && !this.#shows(gameId, version)) this.#readAfterPush(version);
   }
 
   /** Sends one command about the game on screen, and shows what it answers. Pushes about it wait. */
@@ -188,7 +197,7 @@ export class Player {
     this.#waiting = null;
     if (held === null || this.stopped) return answer;
     if (answer.status === 200) this.#readHeld(gameId, held);
-    else if (this.game.gameId === gameId) this.reload(held);
+    else if (this.game.gameId === gameId) this.#readAfterPush(held);
     return answer;
   }
 

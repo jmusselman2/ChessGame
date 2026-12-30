@@ -1572,6 +1572,11 @@ only). It covers no migration, new dependency or cost, larger VM, JVM setting, h
    and its socket are off, because the journal has every line already. Google's startup-script units want `rsyslog`, so it
    is masked as well as disabled, and its log rotation is set aside, or `logrotate` would fail. How to check and undo it is
    in the runbook, section 2.
+7. **The opponent's message brings the game (`D123`).** After an accepted command it carries that player's own view, exactly
+   as their `GET` answers, so a move both players watch costs one request instead of two. The app shows it as it would a
+   read, with the same sounds and motion, and still reads in every case where `D121` always did. Older apps ignore it, and
+   new ones work with an older server. The load tool follows the same rules. In a game on an emulator against the local
+   server, each of six moves by the opponent appeared on the board, and the server's log shows twelve moves and no game load.
 
 **Left in `M24.9`:** V3's renewal rehearsal, V4 on the two devices, V6's cost after 3 to 7 days, V7's rebuild, V8, and then the
 design's estimates and its section 7. Each needs the owner, a device or time.

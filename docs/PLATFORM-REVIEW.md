@@ -158,7 +158,8 @@ This is what makes stale clients self-healing without a reconciliation protocol,
 and it is ruleset-independent.
 
 **Realtime as invalidation, never as state (`D022`).** `RealtimeMessage` carries
-a type, a game id, and a version — nothing else
+a type, a game id, and a version — nothing else (since 2026-12-30 a chess message may also
+bring its recipient their own view of the game, `D123`)
 ([RealtimeHub.kt:19](../server/src/main/kotlin/com/jmussel/chessgame/server/realtime/RealtimeHub.kt:19)).
 The client reloads over HTTPS. `RealtimeHub` contains no chess and no game
 concepts at all: it is a user-keyed multiset of connections with best-effort

@@ -628,9 +628,8 @@ class ChessAppViewModel(
     /**
      * Keeps a realtime connection open for as long as the app's state lives.
      *
-     * Nothing on the socket is treated as state: `connected` means "you are live, so
-     * whatever you have may be out of date", and a `game-updated` names a game to reload
-     * over HTTPS (`D022`). A dropped connection is reconnected after a pause; the loop ends
+     * `connected` means "you are live, so whatever you have may be out of date", and a
+     * `game-updated` names a game to reload over HTTPS (`D022`), or brings it (`D123`). A dropped connection is reconnected after a pause; the loop ends
      * only when the model is cleared.
      *
      * Whether a dropped connection is *noticed* is not decided here. A socket can die
@@ -829,8 +828,8 @@ class ChessAppViewModel(
      * refreshed from the server; a `game-updated` for the game being looked at reloads it
      * when it may bring something new ([onGameOnScreenUpdated]), and one for any other game
      * refreshes the dashboard and leaves the open game alone. The version it carries only
-     * decides whether to read: it is a fact about the game, not the game (`D022`), so it is
-     * never shown or kept as the game's own.
+     * decides whether to read or to show the game that came with it (`D123`): it is a fact about
+     * the game, not the game (`D022`), so it is never shown or kept as the game's own.
      */
     internal fun onRealtimeMessage(message: RealtimeMessageDto) {
         when (message.type) {
@@ -840,7 +839,7 @@ class ChessAppViewModel(
 
             RealtimeMessageDto.GAME_UPDATED -> {
                 if (message.gameId != null && message.gameId == shownGameId) {
-                    onGameOnScreenUpdated(message.gameId, message.version ?: HeldGameUpdate.NO_VERSION)
+                    onGameOnScreenUpdated(message.gameId, message.version ?: HeldGameUpdate.NO_VERSION, message.game)
                 } else {
                     // The entry as it was before the refresh this hint triggers (`M23.7`).
                     val known = message.gameId?.let { id -> dashboard.entries.firstOrNull { it.gameId == id } }
@@ -854,8 +853,9 @@ class ChessAppViewModel(
     }
 
     /**
-     * Reads the game on screen again after a `game-updated` message announcing [version], unless
-     * the screen has that version or is about to (`D121`).
+     * Brings the game on screen up to date after a `game-updated` message announcing [version], unless
+     * the screen has that version or is about to (`D121`): with [pushed], the game the message brought
+     * (`D123`), or by reading it when there is none. Either way the change is seen and heard alike.
      *
      * The player who has just moved is told of their own move, usually before the answer that
      * brings it, so a message waits for that answer ([HeldGameUpdate]). A game not drawn, already
@@ -866,15 +866,19 @@ class ChessAppViewModel(
     private fun onGameOnScreenUpdated(
         gameId: String,
         version: Long,
+        pushed: GameViewDto?,
     ) {
         val showing = game as? OnlineGameState.Ready
         val inDoubt = showing?.sync is GameSync.RefreshFailed || showing?.sync == GameSync.CommandOutcomeUnknown
         val leaving = moveJob?.isActive == true && !heldUpdate.commandWaiting
+        val announced = pushed?.takeIf { it.gameId == gameId && it.version == version }
 
         when {
             showing == null || showing.game.isOver || inDoubt || leaving -> loadGame(gameId, audible = true)
             heldUpdate.isWaiting(gameId) -> heldUpdate.hold(version)
-            !isOnScreen(gameId, version) -> loadGame(gameId, audible = true, version = version)
+            isOnScreen(gameId, version) -> Unit
+            announced != null -> show(announced, audible = true)
+            else -> loadGame(gameId, audible = true, version = version)
         }
     }
 

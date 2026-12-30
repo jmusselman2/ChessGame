@@ -269,7 +269,7 @@ Local games do not wait for any of this: the startup screen offers them througho
    `GameOver`, `NothingToUndo` → 409; `IllegalMove`, `NoSuchClaim` → 422.
    Not a participant → 403.
 5. After the commit, `RealtimeHub` announces the new version to both players'
-   sockets.
+   sockets. The opponent's message also has the game as they may see it (`D123`, `GameRoutes.announce`).
 
 Undo, Redo, undo requests, resignation and draw claims follow the same path through
 their own endpoints.
@@ -317,8 +317,9 @@ request first.
 
 ### Realtime updates
 
-The socket message carries only `gameId` and `version`. The client then fetches
-the game over HTTPS (`D022`): the game if its screen is showing, otherwise the
+The socket message carries `gameId` and `version` and, for the opponent of whoever sent an accepted
+command, the game itself (`D123`), which the client shows at once if that game's screen is showing. Without it the
+client fetches over HTTPS (`D022`): the game if its screen is showing, otherwise the
 dashboard. A game that already has the version is not read again, and while a command waits
 for its answer its messages are held, for at most 1.5 seconds, and dropped if the answer brings
 their version (`D121`, `ChessAppViewModel.onGameOnScreenUpdated`, `HeldGameUpdate`). Back to

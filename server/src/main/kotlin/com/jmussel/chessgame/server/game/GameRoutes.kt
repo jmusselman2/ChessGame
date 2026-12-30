@@ -16,7 +16,6 @@ import com.jmussel.chessgame.server.commandLogLine
 import com.jmussel.chessgame.server.db.DatabaseThreads
 import com.jmussel.chessgame.server.db.GameSurroundings
 import com.jmussel.chessgame.server.db.StoredGame
-import com.jmussel.chessgame.server.db.userIds
 import com.jmussel.chessgame.server.realtime.RealtimeHub
 import com.jmussel.chessgame.server.realtime.RealtimeMessage
 import io.ktor.http.HttpStatusCode
@@ -143,7 +142,14 @@ fun Route.gameRoutes(
         }
 
         call.respondTo(
-            onDatabaseThread { commands.makeMove(caller.userId, gameId, request.expectedVersion, move) }.also { realtime.announce(it) },
+            onDatabaseThread {
+                commands.makeMove(
+                    caller.userId,
+                    gameId,
+                    request.expectedVersion,
+                    move,
+                )
+            }.also { call.announce(it, caller, realtime) },
             caller,
             views,
         )
@@ -156,7 +162,13 @@ fun Route.gameRoutes(
         val request = call.receive<UndoMoveRequest>()
 
         call.respondTo(
-            onDatabaseThread { commands.undoMove(caller.userId, gameId, request.expectedVersion) }.also { realtime.announce(it) },
+            onDatabaseThread {
+                commands.undoMove(
+                    caller.userId,
+                    gameId,
+                    request.expectedVersion,
+                )
+            }.also { call.announce(it, caller, realtime) },
             caller,
             views,
         )
@@ -169,7 +181,7 @@ fun Route.gameRoutes(
         val request = call.receive<RedoRequest>()
 
         call.respondTo(
-            onDatabaseThread { commands.redo(caller.userId, gameId, request.expectedVersion) }.also { realtime.announce(it) },
+            onDatabaseThread { commands.redo(caller.userId, gameId, request.expectedVersion) }.also { call.announce(it, caller, realtime) },
             caller,
             views,
         )
@@ -182,7 +194,13 @@ fun Route.gameRoutes(
         val request = call.receive<UndoRequestCommand>()
 
         call.respondTo(
-            onDatabaseThread { commands.requestUndo(caller.userId, gameId, request.expectedVersion) }.also { realtime.announce(it) },
+            onDatabaseThread {
+                commands.requestUndo(
+                    caller.userId,
+                    gameId,
+                    request.expectedVersion,
+                )
+            }.also { call.announce(it, caller, realtime) },
             caller,
             views,
         )
@@ -195,7 +213,13 @@ fun Route.gameRoutes(
         val request = call.receive<UndoRequestCommand>()
 
         call.respondTo(
-            onDatabaseThread { commands.acceptUndo(caller.userId, gameId, request.expectedVersion) }.also { realtime.announce(it) },
+            onDatabaseThread {
+                commands.acceptUndo(
+                    caller.userId,
+                    gameId,
+                    request.expectedVersion,
+                )
+            }.also { call.announce(it, caller, realtime) },
             caller,
             views,
         )
@@ -208,7 +232,13 @@ fun Route.gameRoutes(
         val request = call.receive<UndoRequestCommand>()
 
         call.respondTo(
-            onDatabaseThread { commands.declineUndo(caller.userId, gameId, request.expectedVersion) }.also { realtime.announce(it) },
+            onDatabaseThread {
+                commands.declineUndo(
+                    caller.userId,
+                    gameId,
+                    request.expectedVersion,
+                )
+            }.also { call.announce(it, caller, realtime) },
             caller,
             views,
         )
@@ -221,7 +251,13 @@ fun Route.gameRoutes(
         val request = call.receive<DrawOfferCommand>()
 
         call.respondTo(
-            onDatabaseThread { commands.offerDraw(caller.userId, gameId, request.expectedVersion) }.also { realtime.announce(it) },
+            onDatabaseThread {
+                commands.offerDraw(
+                    caller.userId,
+                    gameId,
+                    request.expectedVersion,
+                )
+            }.also { call.announce(it, caller, realtime) },
             caller,
             views,
         )
@@ -234,7 +270,13 @@ fun Route.gameRoutes(
         val request = call.receive<DrawOfferCommand>()
 
         call.respondTo(
-            onDatabaseThread { commands.acceptDraw(caller.userId, gameId, request.expectedVersion) }.also { realtime.announce(it) },
+            onDatabaseThread {
+                commands.acceptDraw(
+                    caller.userId,
+                    gameId,
+                    request.expectedVersion,
+                )
+            }.also { call.announce(it, caller, realtime) },
             caller,
             views,
         )
@@ -247,7 +289,13 @@ fun Route.gameRoutes(
         val request = call.receive<DrawOfferCommand>()
 
         call.respondTo(
-            onDatabaseThread { commands.declineDraw(caller.userId, gameId, request.expectedVersion) }.also { realtime.announce(it) },
+            onDatabaseThread {
+                commands.declineDraw(
+                    caller.userId,
+                    gameId,
+                    request.expectedVersion,
+                )
+            }.also { call.announce(it, caller, realtime) },
             caller,
             views,
         )
@@ -260,7 +308,13 @@ fun Route.gameRoutes(
         val request = call.receive<ResignRequest>()
 
         call.respondTo(
-            onDatabaseThread { commands.resign(caller.userId, gameId, request.expectedVersion) }.also { realtime.announce(it) },
+            onDatabaseThread {
+                commands.resign(
+                    caller.userId,
+                    gameId,
+                    request.expectedVersion,
+                )
+            }.also { call.announce(it, caller, realtime) },
             caller,
             views,
         )
@@ -279,7 +333,14 @@ fun Route.gameRoutes(
         }
 
         call.respondTo(
-            onDatabaseThread { commands.claimDraw(caller.userId, gameId, request.expectedVersion, claim) }.also { realtime.announce(it) },
+            onDatabaseThread {
+                commands.claimDraw(
+                    caller.userId,
+                    gameId,
+                    request.expectedVersion,
+                    claim,
+                )
+            }.also { call.announce(it, caller, realtime) },
             caller,
             views,
         )
@@ -525,30 +586,59 @@ private class GameViews(
         read: GameSurroundings? = null,
     ): GameView {
         val surroundings = read ?: onDatabaseThread { commands.surroundingsOf(game) }
-        val opponentId = game.opponentOf(caller.userId)
-        val opponent = requireNotNull(surroundings.players.find { it.id == opponentId }) { "A game always has two players" }
 
-        return GameView.of(game, caller.userId, opponent, seriesActive = surroundings.seriesActive)
+        return viewFor(caller.userId, game, surroundings)
     }
 }
 
+/** [game] as [viewer], one of its players, may see it. */
+private fun viewFor(
+    viewer: Uuid,
+    game: StoredGame,
+    surroundings: GameSurroundings,
+): GameView {
+    val opponentId = game.opponentOf(viewer)
+    val opponent = requireNotNull(surroundings.players.find { it.id == opponentId }) { "A game always has two players" }
+
+    return GameView.of(game, viewer, opponent, seriesActive = surroundings.seriesActive)
+}
+
 /**
- * Announces an accepted command to both players' open connections.
+ * Announces [caller]'s accepted command to both players' open connections.
  *
- * Both sides are told, not only the opponent: the player who acted may have a second device
- * open, and the message is a nudge to reload rather than state, so the extra one costs
- * nothing. A refused command changed nothing, so there is nothing to announce.
+ * The opponent's message brings the game as they may see it, so that they need not ask for it
+ * (`D123`). It is left out, and they read the game instead, when that would make them wait: a
+ * player's name is not known yet and would have to be read. [caller] is told only that the game
+ * changed: the answer to the command has it, and a second device of theirs reads it. A refused
+ * command changed nothing, so there is nothing to announce.
  *
  * Delivery is best-effort and deliberately not part of accepting the command — a move is
  * accepted whether or not anyone is listening (`D022`).
  */
-private suspend fun RealtimeHub.announce(result: CommandResult) {
+private suspend fun ApplicationCall.announce(
+    result: CommandResult,
+    caller: AuthenticatedUser,
+    realtime: RealtimeHub,
+) {
     if (result !is CommandResult.Applied) return
 
     val game = result.game
+    val opponent = game.opponentOf(caller.userId)
+    val view =
+        result.surroundings?.takeIf { realtime.connectionCount(opponent) > 0 }?.let { surroundings ->
+            try {
+                viewFor(opponent, game, surroundings)
+            } catch (failure: Exception) {
+                // The command is saved, and the opponent has to hear of it whatever else is wrong.
+                application.log.error("Game ${game.id} could not be put in its announcement", failure)
+                null
+            }
+        }
 
-    publish(
-        userIds = game.participants.userIds,
-        message = RealtimeMessage.gameUpdated(game.id, game.version),
+    realtime.publish(
+        mapOf(
+            caller.userId to RealtimeMessage.gameUpdated(game.id, game.version),
+            opponent to RealtimeMessage.gameUpdated(game.id, game.version, view),
+        ),
     )
 }
