@@ -45,7 +45,7 @@ fun Route.groupRoutes(
     get("/groups") {
         val caller = call.authenticatedUser()
 
-        val joined = onDatabaseThread { groups.groupsOf(caller.userId).map { it to groups.membersOf(it.id).size } }
+        val joined = onDatabaseThread { groups.groupsWithMemberCounts(caller.userId) }
 
         call.respond(joined.map { (group, memberCount) -> GroupSummary.of(group, memberCount) })
     }
@@ -77,10 +77,7 @@ fun Route.groupRoutes(
         val caller = call.authenticatedUser()
         val groupId = call.groupId() ?: return@get
 
-        val members =
-            onDatabaseThread {
-                if (groups.isMember(groupId, caller.userId)) groups.membersOf(groupId).mapNotNull(users::find) else null
-            }
+        val members = onDatabaseThread { groups.membersSeenBy(caller.userId, groupId) }
 
         if (members == null) {
             call.respondText("No such group", status = HttpStatusCode.NotFound)

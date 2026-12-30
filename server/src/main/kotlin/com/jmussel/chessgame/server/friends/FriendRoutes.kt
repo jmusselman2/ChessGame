@@ -49,7 +49,7 @@ fun Route.friendRoutes(
         // from stored results in one pass over the caller's games (`D096`).
         val (stored, records) =
             onDatabaseThread {
-                friendships.friendsOf(caller.userId).mapNotNull(users::find) to dashboard.chessRecordsFor(caller.userId)
+                friendships.friendUsersOf(caller.userId) to dashboard.chessRecordsFor(caller.userId)
             }
         // A friend who has not claimed a username cannot be listed, because there is
         // nothing to show. Adding requires a name on both sides (`D045`), so this drops

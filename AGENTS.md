@@ -478,7 +478,8 @@ commit.
   every command except the undo-request ones (`D091`).
 - **Every statement is a round trip to another region,** about 28 ms from the stage VM. A move makes 13
   and a game load 5, whatever the game's length, and `DatabaseTripsTest` counts them on the wire. Don't add one
-  to those paths without a reason, and never one per move of a game (`M24.9`).
+  to those paths without a reason, and never one per move of a game (`M24.9`), nor one per person in a list
+  (`PeopleListTripsTest`).
 - **Database calls in a route go inside `onDatabaseThread { }`** (`DatabaseThreads`, `M24.9`), and nothing else
   does. Outside it they hold one of Ktor's request threads, of which the VM has two, while they wait.
   Announce a change outside the block and before any further read. `DatabaseThreadsTest` fails for a call made

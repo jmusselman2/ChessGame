@@ -2,6 +2,9 @@
 
 package com.jmussel.chessgame.server.db
 
+import org.jetbrains.exposed.v1.core.Case
+import org.jetbrains.exposed.v1.core.JoinType
+import org.jetbrains.exposed.v1.core.Op
 import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.SortOrder
 import org.jetbrains.exposed.v1.core.and
@@ -11,6 +14,7 @@ import org.jetbrains.exposed.v1.core.isNull
 import org.jetbrains.exposed.v1.core.or
 import org.jetbrains.exposed.v1.jdbc.Database
 import org.jetbrains.exposed.v1.jdbc.insert
+import org.jetbrains.exposed.v1.jdbc.select
 import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.jetbrains.exposed.v1.jdbc.transactions.transaction
 import org.jetbrains.exposed.v1.jdbc.update
@@ -135,12 +139,28 @@ class FriendshipRepository(
         transaction(database) {
             FriendshipsTable
                 .selectAll()
-                .where {
-                    ((FriendshipsTable.userAId eq userId) or (FriendshipsTable.userBId eq userId)) and
-                        FriendshipsTable.removedAt.isNull() and
-                        (FriendshipsTable.status eq ACTIVE_FRIENDSHIP)
-                }.orderBy(FriendshipsTable.createdAt to SortOrder.ASC)
+                .where { activeFriendshipsOf(userId) }
+                .orderBy(FriendshipsTable.createdAt to SortOrder.ASC)
                 .map { toFriendship(it).otherThan(userId) }
+        }
+
+    /**
+     * The users [friendsOf] names, in its order, read together: a query for each friend would cost
+     * another trip to the database per friend (`M24.9`).
+     */
+    fun friendUsersOf(userId: Uuid): List<StoredUser> =
+        transaction(database) {
+            val friendId =
+                Case()
+                    .When(FriendshipsTable.userAId eq userId, FriendshipsTable.userBId)
+                    .Else(FriendshipsTable.userAId)
+
+            FriendshipsTable
+                .join(UsersTable, JoinType.INNER) { UsersTable.id eq friendId }
+                .select(UsersTable.columns)
+                .where { activeFriendshipsOf(userId) }
+                .orderBy(FriendshipsTable.createdAt to SortOrder.ASC)
+                .map(::toStoredUser)
         }
 
     /**
@@ -179,6 +199,11 @@ class FriendshipRepository(
             RemoveFriendResult.Removed
         }
     }
+
+    private fun activeFriendshipsOf(userId: Uuid): Op<Boolean> =
+        ((FriendshipsTable.userAId eq userId) or (FriendshipsTable.userBId eq userId)) and
+            FriendshipsTable.removedAt.isNull() and
+            (FriendshipsTable.status eq ACTIVE_FRIENDSHIP)
 
     private fun order(
         first: Uuid,

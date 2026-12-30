@@ -2,15 +2,19 @@
 
 package com.jmussel.chessgame.server.db
 
+import org.jetbrains.exposed.v1.core.JoinType
 import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.SortOrder
+import org.jetbrains.exposed.v1.core.alias
 import org.jetbrains.exposed.v1.core.and
+import org.jetbrains.exposed.v1.core.count
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.inList
 import org.jetbrains.exposed.v1.core.isNotNull
 import org.jetbrains.exposed.v1.core.isNull
 import org.jetbrains.exposed.v1.jdbc.Database
 import org.jetbrains.exposed.v1.jdbc.insert
+import org.jetbrains.exposed.v1.jdbc.select
 import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.jetbrains.exposed.v1.jdbc.transactions.transaction
 import org.jetbrains.exposed.v1.jdbc.update
@@ -205,6 +209,46 @@ class GroupRepository(
                 .where { (GroupMembersTable.groupId eq groupId) and GroupMembersTable.leftAt.isNull() }
                 .orderBy(GroupMembersTable.joinedAt to SortOrder.ASC)
                 .map { it[GroupMembersTable.userId] }
+        }
+
+    /**
+     * Everyone in [groupId] right now, in the order they joined, or `null` when [viewer] is not one
+     * of them. One query for all of it (`M24.9`).
+     */
+    fun membersSeenBy(
+        viewer: Uuid,
+        groupId: Uuid,
+    ): List<StoredUser>? =
+        transaction(database) {
+            GroupMembersTable
+                .join(UsersTable, JoinType.INNER, onColumn = GroupMembersTable.userId, otherColumn = UsersTable.id)
+                .select(UsersTable.columns)
+                .where { (GroupMembersTable.groupId eq groupId) and GroupMembersTable.leftAt.isNull() }
+                .orderBy(GroupMembersTable.joinedAt to SortOrder.ASC)
+                .map(::toStoredUser)
+                .takeIf { members -> members.any { it.id == viewer } }
+        }
+
+    /**
+     * The groups [userId] is in right now, oldest first, each with how many people are in it right
+     * now. One query for all of it (`M24.9`).
+     */
+    fun groupsWithMemberCounts(userId: Uuid): List<Pair<StoredGroup, Int>> =
+        transaction(database) {
+            val own = GroupMembersTable.alias("own")
+            val memberCount = GroupMembersTable.userId.count()
+
+            GroupsTable
+                .join(own, JoinType.INNER, onColumn = GroupsTable.id, otherColumn = own[GroupMembersTable.groupId])
+                .join(GroupMembersTable, JoinType.INNER, onColumn = GroupsTable.id, otherColumn = GroupMembersTable.groupId)
+                .select(GroupsTable.columns + memberCount)
+                .where {
+                    (own[GroupMembersTable.userId] eq userId) and
+                        own[GroupMembersTable.leftAt].isNull() and
+                        GroupMembersTable.leftAt.isNull()
+                }.groupBy(*GroupsTable.columns.toTypedArray())
+                .orderBy(GroupsTable.createdAt to SortOrder.ASC)
+                .map { toGroup(it) to it[memberCount].toInt() }
         }
 
     /** The groups [userId] is in right now, oldest first. */
