@@ -1311,6 +1311,52 @@ build ran alone, for 12 seconds a column:
   design, so the new code was broken in five ways, and each was caught: ignoring pins, using the file for the rank,
   missing a mate, forgetting that an en passant capture can answer a check, and leaving the captured pawn on the board.
 
+**Decided by the owner, 2026-12-29: how the CPU limits are judged.** By Google's meter
+(`instance/cpu/usage_time`), with the VM's own count shown beside it, because Google throttles by its own meter. The
+design's section 9 has the rule.
+
+- **The baseline** is 23 ms per request by Google's meter and 14.8 ms as the VM counts it. The limit at 20 players,
+  0.125 vCPU, needs about 19 ms by Google's meter.
+- **With both fixes, by estimate:** about 19.7 ms by Google's meter and 11.5 as the VM counts it, or up to 0.5 ms more if the
+  thread fix costs what the laptop's noise could hide. The laptop cannot measure either count. This takes 88% off
+  the 3.8 ms that notation costs the VM, which is what the laptop saved at move 40.
+- **At 20 players, by estimate:** 0.127 vCPU by Google's meter where the baseline run showed 0.149, and 0.14 to 0.16 where
+  V2 showed 0.166 to 0.189. As the VM counts it, 0.073 where the baseline showed 0.094. So the limit would still be
+  missed, narrowly or by up to about 30%.
+
+**V2's last phase is expected to miss, noted 2026-12-29.** An earlier trial of both fixes on the laptop gave these 95th
+percentiles: 20 players, 281 ms for a load and 655 ms for a move to reach the opponent; 40 players, 375 and 719 ms; 100
+players, 3.7 and 7.3 s. At 100 players the pool of 5 connections is the limit, and it stays at 5.
+
+**Found, 2026-12-29: the player who just moved reloads the game for nothing.** Read from the code. Nothing was changed.
+
+- **What happens:** the server sends every accepted command to all of both players' sockets, and only then reads the
+  opponent and the series and answers. The app's `onRealtimeMessage` reloads the game on screen whatever version was
+  announced, its own move included. With both players looking at the game, a move costs one POST and two GETs. A player who
+  is elsewhere in the app reads the dashboard instead, and the game too if sound or haptics are on.
+- **What it costs, by estimate:** a third of the requests a move causes. At 20 players that is about 2 of 6.5 requests a
+  second, or 0.03 vCPU by Google's meter after both fixes. Without them the estimate above falls from 0.127 to about 0.095,
+  under the limit.
+- **The fix belongs in the app:** skip the reload when the game on screen is already at the announced version or later. The
+  announcement always leaves the server before the answer, so it is held briefly while a command is in flight, then
+  dropped if the answer brings that version. The app reloads if the answer is older, refused, lost or slow.
+- **What must still reload:** a game whose last refresh or command is in doubt (`GameSync` is not `null`), a game not yet
+  drawn, and everything on `connected`. So must a finished game, because its series can end without a new version. Today
+  `SeriesService.leave` announces an unchanged version only when the series' current game is already finished, which the
+  automatic rematch makes rare. A later Leave names the rematch, and that refreshes the dashboard, not the finished game.
+- **Deleted games are safe:** leaving a game nobody moved in announces its version plus one, so the app reloads and finds
+  it gone.
+- **A second device** still gets the announcement and is on an older version, so it reloads.
+- **Sound and motion lose nothing:** the answer to the player's own command already plays them, and the reload that
+  follows finds the version known.
+- **The alternative is the server** not telling the sending device, known by its sign-in subject, which `RealtimeHub` does
+  not hold today. A player whose answer was lost would then not be told, so the owner prefers the app.
+- **The load tool** has the same reload in `scripts/load/players.mjs` and must copy the change, or V2 will not show it. Older
+  APKs keep reloading.
+
+**Stopped, 2026-12-29:** both fixes are committed on `claude-autopilot` and not pushed. The push, and then repeating the
+cost ladder and the 20-player run on stage, and V2 in full, each need the owner's approval. The owner updates `main`.
+
 **V0's results,** from 02:50 to 14:20 America/Chicago on 2026-12-28, with no server on the VM. Every memory reading
 is in `infra/gce/measurements/v0-idle-memory.csv`, labelled with its group.
 

@@ -698,6 +698,12 @@ VM.
 | Security | Only 80 and 443 public. SSH only through IAP. No secret outside Secret Manager and the encrypted credential. Exposure score "OK". CAA admits only `pki.goog`. API 22 succeeds. |
 | Cost | At most $4.50 a month before credits. No unpredicted item above $0.25. A test alert arrives. |
 
+**How the CPU gate is judged** (the owner, 2026-12-29). By Google's meter, `instance/cpu/usage_time`, because that is what
+Google throttles by, with the VM's own count shown beside it. Google's reads 5 to 8 ms a request more. Steal does not show
+throttling. The baseline of 2026-12-29 is 23 ms per request by Google's meter and 14.8 ms as the VM counts it. The limit at
+20 players, half of 0.25 vCPU, needs about 19 ms by Google's meter. A laptop measures neither, so figures from one are
+estimates (`M24.9`).
+
 V8 is a finding, not a gate: either answer decides section 7.3. If memory fails, re-measure
 after each of: disabling optional agents, tuning the heap, replacing Caddy with Nginx. Then
 move to `e2-small`. If CPU fails, move to `e2-small`.
